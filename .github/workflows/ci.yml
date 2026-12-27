@@ -1,27 +1,67 @@
 name: Shared problem types
-on: [push, pull_request]
+on:
+  push:
+    branches: [master, kkss.dev]
+  pull_request:
 permissions:
   contents: read
+
 jobs:
-  cases:
+  verify:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          path: shared
+          repository: loumalouomega/VSCode-MDPA-Preview
+          ref: b616aebace5d834574d75b3951a33f89bf8fdea8
+          path: mesh
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: mesh/problemtypes
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: npm test --prefix shared
-      - uses: actions/checkout@v4
-        with:
-          repository: loumalouomega/VSCode-MDPA-Preview
-          ref: 523d41088699483b52ad40f0e81c1e842206eb7c
-          path: mesh
+      - run: npm test --prefix mesh/problemtypes
       - run: npm ci --prefix mesh
-      - run: node shared/stage.mjs mesh --fixture
+      - run: npm run typecheck --prefix mesh
       - run: npm run build:tests --prefix mesh
-      - run: node shared/catalog.mjs mesh
+      - run: node mesh/problemtypes/catalog.mjs mesh
       - name: Run case and solver integration tests
         working-directory: mesh
         run: node --test --test-concurrency=2 out/test/{problemtype*,case*,materialCatalog,handoff*,contact,industrialPortal}.test.js
+      - name: Build English and Spanish documentation
+        working-directory: mesh
+        run: |
+          npm ci --prefix doc
+          cp problemtypes/doc/roadmap.md doc/problemtypes-roadmap.md
+          cp problemtypes/doc/home.md doc/index.md
+          sed -i "s|base: '/VSCode-MDPA-Preview/'|base: '/KKSS-Problemtypes/'|;s|title: 'Kratos MDPA Preview'|title: 'KKSS Problemtypes'|" doc/.vitepress/config.ts
+          npm run docs:build --prefix doc
+          for page in index problemtypes-roadmap guide/simulation es/guide/simulation reference/problemtypes/structural es/reference/problemtypes/structural; do
+            test -s "doc/.vitepress/dist/$page.html"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: problemtypes-docs
+          path: mesh/doc/.vitepress/dist
+          if-no-files-found: error
+
+  tag-1-0-0:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/kkss.dev'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: e6a0405341e10ff81d9a99ca6dd48d2078c47579
+      - name: Mark the merged 1.0.0 release once
+        run: |
+          test "$(node -p "require('./package.json').version")" = 1.0.0
+          if ! git ls-remote --exit-code origin refs/tags/1.0.0; then
+            git tag 1.0.0 e6a0405341e10ff81d9a99ca6dd48d2078c47579
+            git push origin refs/tags/1.0.0
+          fi

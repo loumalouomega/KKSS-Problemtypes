@@ -29,3 +29,7 @@ npm test
 If declarations change, review and commit the output of `node problemtypes/catalog.mjs . --write` after rebuilding the tests. The Mesh build stages the paths in `mesh-files.json` at their original relative locations to preserve TypeScript, VSIX, solver and VitePress resolution. Those host paths are ignored and regenerated. Edit originals here and restart watch after a change. The remaining guides and images referenced by the shared pages live in the Mesh documentation site.
 
 Keep the CAD, Mesh and KKSS gitlinks at the same commit. In KKSS run `npm run problemtypes:check`. Source and tests were extracted from VSCode-MDPA-Preview at `523d4108` under the [AGPL](LICENSE).
+
+## Documentation build
+
+The Shared problem types workflow runs on pull requests and pushes to master and kkss.dev. It builds the English and Spanish guides with the pinned Mesh documentation dependencies, checks key HTML pages and uploads the rendered site as `problemtypes-docs`. See [workflow runs](https://github.com/loumalouomega/KKSS-Problemtypes/actions/workflows/ci.yml).
