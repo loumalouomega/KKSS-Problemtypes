@@ -268,6 +268,8 @@ export function resetProblemtypeCase(): void {
 /** Adopts the saved case restored by the host (`ptCase`). */
 export function setProblemtypeCase(saved: CaseState | undefined): void {
   if (!saved) return;
+  if (sendDebounce) clearTimeout(sendDebounce);
+  sendDebounce = undefined;
   state = saved;
   const select = el<HTMLSelectElement>("pt-select");
   if (select && catalog.some((e) => e.decl?.id === saved.problemtypeId)) {

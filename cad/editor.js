@@ -31,8 +31,10 @@ export function simulationEditor(post, highlight, ensureIds) {
     const state = currentCaseState();
     if (!state) return;
     const {draft, errors} = bindCase(state, parts, bindings, currentProblemtypeDecl());
-    bindings = draft.bindings;
-    if (!errors.length) setProblemtypeCase(draft.state);
+    if (!errors.length) {
+      bindings = draft.bindings;
+      setProblemtypeCase(draft.state);
+    }
     refresh(errors.join(' '));
     return errors.length ? undefined : draft;
   }
@@ -43,7 +45,10 @@ export function simulationEditor(post, highlight, ensureIds) {
     dirty = true;
     // Remember IDs before a potential rename, even for an unsaved assignment.
     const state = currentCaseState();
-    if (state) bindings = bindCase(state, parts, bindings, currentProblemtypeDecl()).draft.bindings;
+    if (state) {
+      const result = bindCase(state, parts, bindings, currentProblemtypeDecl());
+      if (!result.errors.length) bindings = result.draft.bindings;
+    }
     refresh();
   });
   setConditionPreviewHandler(a => {

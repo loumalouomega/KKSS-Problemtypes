@@ -6,7 +6,7 @@
  * Pure module: no vscode / DOM / vtk.js imports so it stays Node-testable.
  */
 
-import { Assignment, CaseState, CollectionEntry, JsonValue, MaterialAssignment, OutputState } from "./types";
+import type { Assignment, CaseState, CollectionEntry, JsonValue, MaterialAssignment, OutputState } from "./types";
 import type { MaterialPresetSnapshot, MaterialReference, MaterialSource } from "./materialCatalog";
 
 const CASE_VERSION = 1;

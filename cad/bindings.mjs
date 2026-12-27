@@ -7,6 +7,11 @@ export function bindCase(state, parts, previous = [], declaration) {
   const visit = name => {
     if (!name) { errors.add("Choose a Part for each assignment."); return name; }
     const before = previous.filter(b => b.name === name);
+    // With no geometry (decoding a saved draft), require complete identity coverage.
+    if (!parts) {
+      if (before.length !== 1) errors.add('Missing or ambiguous Part binding for “' + name + '”.');
+      return name;
+    }
     const matches = parts.filter(p => before.length ? p.id === before[0].id : p.name === name);
     const part = matches[0];
     if (before.length > 1 || matches.length !== 1 || !part.id ||

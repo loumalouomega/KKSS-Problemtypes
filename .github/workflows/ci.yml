@@ -1,0 +1,27 @@
+name: Shared problem types
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  cases:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: shared
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm test --prefix shared
+      - uses: actions/checkout@v4
+        with:
+          repository: loumalouomega/VSCode-MDPA-Preview
+          ref: 523d41088699483b52ad40f0e81c1e842206eb7c
+          path: mesh
+      - run: npm ci --prefix mesh
+      - run: node shared/stage.mjs mesh --fixture
+      - run: npm run build:tests --prefix mesh
+      - run: node shared/catalog.mjs mesh
+      - name: Run case and solver integration tests
+        working-directory: mesh
+        run: node --test --test-concurrency=2 out/test/{problemtype*,case*,materialCatalog,handoff*,contact,industrialPortal}.test.js

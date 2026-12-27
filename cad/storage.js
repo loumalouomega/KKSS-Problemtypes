@@ -1,15 +1,20 @@
 import { readFileSync, writeFileSync, openSync, closeSync, linkSync, renameSync, unlinkSync } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
-import { parseCaseJson, serializeCase } from '../src/problemtype/caseCodec';
-import declarations from '../declarations.json';
+import { parseCaseJson, serializeCase } from '../src/problemtype/caseCodec.ts';
+import declarations from '../declarations.json' with {type:'json'};
 import { bindCase, checkMesh } from './bindings.mjs';
 
 function parse(raw) {
   if (raw?.version !== 1 || raw.state?.version !== 1 || !Array.isArray(raw.bindings) ||
-      raw.bindings.some(b => !b?.id || typeof b.name !== 'string')) throw Error('Invalid simulation draft.');
+      !Array.isArray(raw.state.assignments) || !Array.isArray(raw.state.materials) ||
+      !raw.state.values || !raw.state.output ||
+      raw.bindings.some(b => typeof b?.id !== 'string' || !b.id || typeof b.name !== 'string' || !b.name)) throw Error('Invalid simulation draft.');
   const {state, warnings} = parseCaseJson(JSON.stringify(raw.state));
   const decl = declarations.find(d => d.id === state?.problemtypeId);
   if (!decl || warnings.length) throw Error(warnings.join(' ') || 'Unsupported simulation type.');
+  // A missing binding must never fall back to a newly-created Part of the same name.
+  const checked = bindCase(state, undefined, raw.bindings, decl);
+  if (checked.errors.length) throw Error(checked.errors.join(' '));
   return {state, decl, bindings: raw.bindings};
 }
 
