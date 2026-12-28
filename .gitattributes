@@ -1,0 +1,2 @@
+# Preserve unified-diff context lines, including a space for blank lines.
+integration.patch text eol=lf -whitespace

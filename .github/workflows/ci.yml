@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: loumalouomega/VSCode-MDPA-Preview
-          ref: a657835d171e4646b1b4cb45f82ba647e7329815
+          ref: bf766b3582e24f26fbc8e07e1541c5dd9b8f2551
           path: mesh
           persist-credentials: false
       - uses: actions/checkout@v4
@@ -24,15 +24,21 @@ jobs:
         with:
           node-version: 24
       - run: npm test --prefix problemtypes
-      - run: npm ci --prefix mesh
-      - run: npm run typecheck --prefix mesh
-      - run: npm run build:tests --prefix mesh
-      - run: node problemtypes/catalog.mjs mesh
+      - name: Assemble outside the viewer checkout
+        run: |
+          node problemtypes/stage.mjs mesh
+          test -z "$(git -C mesh status --porcelain --ignored)"
+          test -f mesh-host/src/ptController.ts
+          test -f mesh-host/src/flowgraphServer.ts
+      - run: npm ci --prefix mesh-host
+      - run: npm run typecheck --prefix mesh-host
+      - run: npm run build:tests --prefix mesh-host
+      - run: node problemtypes/catalog.mjs mesh-host
       - name: Run case and solver integration tests
-        working-directory: mesh
-        run: node --test --test-concurrency=2 out/test/{problemtype*,case*,materialCatalog,handoff*,contact,industrialPortal,cyclicSymmetry}.test.js
+        working-directory: mesh-host
+        run: node --test --test-concurrency=2 out/test/{problemtype*,case*,materialCatalog,handoff*,contact,industrialPortal,cyclicSymmetry,flowgraph*,manualMpc,verifyFluid}.test.js
       - name: Build English and Spanish documentation
-        working-directory: mesh
+        working-directory: mesh-host
         run: |
           npm ci --prefix doc
           cp ../problemtypes/doc/roadmap.md doc/problemtypes-roadmap.md
@@ -45,7 +51,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: problemtypes-docs
-          path: mesh/doc/.vitepress/dist
+          path: mesh-host/doc/.vitepress/dist
           if-no-files-found: error
 
   tag-1-0-0:
