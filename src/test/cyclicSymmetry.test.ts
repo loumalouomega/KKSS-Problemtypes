@@ -213,3 +213,33 @@ End Constraints
   assert.throws(() => constraintRepairBlocks([{ ...model.constraints![0],
     variables: ["DISPLACEMENT_X", "DISPLACEMENT_Y"] }]), /#18/);
 });
+
+test("roller eliminates the larger normal component and generates the mixed process", async () => {
+  const support = { conditionId: "rollerXY", smpPath: "Master", values: { angle: 30 } };
+  const s = state([support]);
+  const { caseModel } = planCaseMesh(structural, model, s, "block", true);
+  const block = caseModel.constraints![0];
+  assert.deepEqual(block.variables, ["DISPLACEMENT_Y", "DISPLACEMENT_X"]);
+  assert.equal(block.rows.length, 2);
+  for (const row of block.rows) {
+    assert.ok(row.kind === "linear");
+    assert.deepEqual(row.masterIds, row.slaveIds);
+    assert.ok(Math.abs(row.weights[0] - Math.tan(Math.PI / 6)) < 1e-12);
+  }
+  const out = await genCase(structural, caseModel, s, "block");
+  assert.ok(out.extraFiles.some(f => f.name === "kkss_linear_constraints.py"));
+  const vertical = planCaseMesh(structural, model, state([{ ...support, values: { angle: 90 } }]), "block", true);
+  assert.equal(vertical.caseModel.constraints![0].variables[0], "DISPLACEMENT_X");
+});
+
+test("roller rejects overlap in either assignment order, undefined axes and missing parts", () => {
+  const roller = { conditionId: "rollerXY", smpPath: "Master", values: { mode: "radial" } };
+  const link = { conditionId: "rigidLink", smpPath: "Slave", values: { masterPart: "Master" } };
+  const plan = (a: CaseState["assignments"]) => planCaseMesh(structural, model, state(a), "block", true);
+  for (const a of [[link, roller], [roller, link], [roller, roller]]) assert.throws(() => plan(a), /conflicts/);
+  assert.throws(() => plan([{ ...roller, values: { mode: "radial", centerX: 1 } }]), /cylinder axis/);
+  assert.throws(() => plan([{ ...roller, smpPath: "Absent" }]), /no nodes/);
+  assert.throws(() => plan([roller, { ...roller, conditionId: "displacement" }]), /conflicts/);
+  assert.ok(!plan([{ ...roller, enabled: false }]).caseModel.constraints?.length);
+  assert.equal(plan([roller]).caseModel.constraints![0].variables[0], "DISPLACEMENT_X");
+});

@@ -606,6 +606,13 @@ CONDITIONS = [
 
               },
               help="NodalConcentrated elements on this part's nodes with NODAL_MASS (roadmap item 95). Emitted into the case mesh as a sibling part.", category="loads", icon="ptLoad", no_process=True),
+    condition("rollerXY", "Roller support (XY)", list="constraints_process_list", target="nodes",
+              fields=[field("mode", "Blocked direction", "enum", default="normal", options=[{"value": "normal", "label": "Normal to slope"}, {"value": "radial", "label": "Radial"}, {"value": "tangential", "label": "Tangential"}]),
+                      field("angle", "Slope angle from +X [deg]", "number", default=0, visible_when={"field": "mode", "equals": "normal"}),
+                      field("centerX", "Centre X [m]", "number", default=0, visible_when={"field": "mode", "one_of": ["radial", "tangential"]}),
+                      field("centerY", "Centre Y [m]", "number", default=0, visible_when={"field": "mode", "one_of": ["radial", "tangential"]})],
+              process_template={},
+              help="Linear statics only. Block one in-plane displacement at each node. Slope is counterclockwise from +X. Cylindrical directions use a Z axis through the centre. Leave these nodes free of other constraints.", category="constraints", icon="ptConstraint", no_process=True),
     condition("rigidLink", "Rigid link", list="constraints_process_list", target="nodes",
               fields=[field("masterPart", "Master part", "smp")],
               process_template={

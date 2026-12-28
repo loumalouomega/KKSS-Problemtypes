@@ -192,6 +192,12 @@ El botón **From field…** de la barra lateral en los valores iniciales abre el
 
 Antes de resolver, el alternador **Show conditions on model** de la tarjeta Conditions dibuja las condiciones asignadas: marcadores de apoyo en partes fijas, flechas para cargas puntuales/línea y presiones de superficie escaladas por magnitud, el punto de una fuerza remota con líneas hasta su cara y la fuerza en él, una flecha de gravedad, y marcadores de entrada/salida —nunca elegibles, ocultos si desactiva su SubModelPart, y fuera en cuanto el alternador se apaga (alternar no cambia ningún archivo del caso)—. El botón **Preview** de cada tarjeta de condición evalúa el valor que escribirá —constante, expresión en x/y/z/t, o tabla temporal— por nodo o por cara al tiempo final del caso y lo muestra como un campo de contorno derivado, para que el gradiente de una presión hidrostática (o una rampa que nunca llega) sea visible antes de una corrida. Solo visualización; la vista previa se descarta con el siguiente fotograma.
 
+## Apoyos deslizantes
+
+En un caso estático lineal de mecánica estructural, asigna **Roller support (XY)** a un grupo de nodos. Con **Normal to slope**, introduce el ángulo de la pendiente en sentido antihorario desde +X. A 30°, el nodo se desliza por la pendiente y cumple `uy = tan(30°) ux`. Para un apoyo cilíndrico, indica el centro XY del eje paralelo a Z. **Radial** impide cambios de radio. **Tangential** permite que un anillo se dilate sin movimiento circunferencial.
+
+Activa la visualización de condiciones para ver una línea corta en la dirección bloqueada. El apoyo deja libre Z. Restringe por separado los movimientos rígidos restantes. Evita solapar los nodos con otras restricciones y excluye los del eje en los modos cilíndricos. Usa elementos cartesianos y el proceso Python generado. La dirección se fija en la geometría inicial.
+
 ## Restricciones multipunto
 
 En modo malla, abre **Ver → Restricciones multipunto…** o accede desde las condiciones de mecánica estructural. Si seleccionas nodos antes de abrir el editor, el primero será el esclavo y los demás serán maestros con pesos iguales. También puedes escribir los ID. Elige la variable esclava, añade una fila por grado de libertad maestro e indica los pesos con su signo y una constante opcional. Si dejas una variable maestra en blanco, se usará la esclava.

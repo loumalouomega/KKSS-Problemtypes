@@ -79,7 +79,7 @@ const regroup = (groups: FieldGroupSpec[] | undefined, prefix: string, owner: st
 // domain owns TEMPERATURE (initial/fixed), and the coupled solver merges the
 // variable onto the shared nodes itself.
 const structConditions: ConditionSpec[] = structural.decl.conditions
-  .filter((c) => c.id !== "temperature")
+  .filter((c) => c.id !== "temperature" && c.id !== "rollerXY")
   .map((c) => ({
     ...c,
     id: S + c.id,

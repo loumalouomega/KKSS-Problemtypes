@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: loumalouomega/VSCode-MDPA-Preview
-          ref: b616aebace5d834574d75b3951a33f89bf8fdea8
+          ref: 5b2ced3d279e26b1b7c05c5d517b129fd60d84fa
           path: mesh
           persist-credentials: false
       - uses: actions/checkout@v4
@@ -30,7 +30,7 @@ jobs:
       - run: node mesh/problemtypes/catalog.mjs mesh
       - name: Run case and solver integration tests
         working-directory: mesh
-        run: node --test --test-concurrency=2 out/test/{problemtype*,case*,materialCatalog,handoff*,contact,industrialPortal}.test.js
+        run: node --test --test-concurrency=2 out/test/{problemtype*,case*,materialCatalog,handoff*,contact,industrialPortal,cyclicSymmetry}.test.js
       - name: Build English and Spanish documentation
         working-directory: mesh
         run: |

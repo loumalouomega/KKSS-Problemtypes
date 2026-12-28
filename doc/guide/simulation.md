@@ -208,6 +208,12 @@ Each condition has a checkbox that switches it off without deleting it: its valu
 
 Before solving, the Conditions card's **Show conditions on model** toggle draws the assigned conditions: support markers on fixed parts, arrows for point/line loads and surface pressures scaled by magnitude, the point of a remote force with lines to its face and the force there, a gravity arrow, and inlet/outlet markers — never pickable, hidden when you turn their SubModelPart off, and gone the moment the toggle is off (toggling changes no case file). Each condition card's **Preview** button evaluates the value it will write — constant, expression in x/y/z/t, or time table — per node or per face at the case end time and shows it as a derived contour field, so a hydrostatic pressure's gradient (or a ramp that never arrives) is visible before a run. Display only; the preview is dropped with the next frame.
 
+## Roller supports
+
+For a linear static Structural Mechanics case, assign **Roller support (XY)** to a node group. Pick **Normal to slope** and enter the slope angle counterclockwise from +X. At 30°, a node can slide along the slope and must satisfy `uy = tan(30°) ux`. For a cylindrical support, enter the XY centre of the Z axis. **Radial** prevents changes in radius. **Tangential** lets a ring expand while preventing circumferential motion.
+
+Turn on **Show conditions on model** to see a short line through each sampled support in the blocked direction. The condition leaves Z free. Restrain remaining rigid motion separately. Keep the selected nodes clear of other displacement constraints and links, and exclude nodes on the cylinder axis for cylindrical directions. Use Cartesian elements with the generated Python process. The direction is fixed in the initial geometry.
+
 ## Multi-point constraints
 
 In Mesh mode, choose **View → Multi-point constraints…** or open the editor from **Structural Mechanics → Conditions**. Select nodes first to use the first node as the slave and the others as equally weighted masters. You can also enter IDs directly. Set the slave variable, add one row per master degree of freedom and enter signed weights and an optional constant. A blank master variable inherits the slave variable.

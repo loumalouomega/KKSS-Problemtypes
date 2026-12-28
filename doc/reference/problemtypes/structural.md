@@ -161,6 +161,17 @@ List: `loads_process_list` — marks a SubModelPart, emits no process
 | `mass` | Mass per node [kg] | number | `1` | kg |  |
 | `inertia` | Rotational inertia [kg·m²] | number | `0` | kg·m² |  |
 
+### Roller support (XY) (`rollerXY`)
+
+List: `constraints_process_list` — marks a SubModelPart, emits no process
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `mode` | Blocked direction | enum | `"normal"` |  | normal, radial, tangential |
+| `angle` | Slope angle from +X [deg] | number | `0` |  |  |
+| `centerX` | Centre X [m] | number | `0` |  |  |
+| `centerY` | Centre Y [m] | number | `0` |  |  |
+
 ### Rigid link (`rigidLink`)
 
 List: `constraints_process_list` — marks a SubModelPart, emits no process

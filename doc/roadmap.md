@@ -54,19 +54,11 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 
 ### 122. Supports in rotated or cylindrical axes — M
 
-**State:** Needs probe · **Depends on:** — · **MCP:** fields on the displacement condition, so existing tools inherit them.
+**Delivered for linear static Cartesian cases.** The `rollerXY` condition blocks the direction normal to a slope or the radial or tangential direction about a Z axis. Mesh displays the blocked direction. The planner refuses overlapping displacement constraints and links, and undefined cylindrical directions.
 
-**Why:** Rollers on inclined faces, and holes free to turn but not to grow, need a support that is not aligned with X, Y, Z. FreeCAD offers both as `FemConstraintTransform`.
+**Verification.** KKSS runs `tools/tutorials/rollerSupport.mjs` with Kratos 10.4.3. The 30° block slides 0.25 mm with zero normal motion and a 500 N reaction at each support. The tangentially supported ring converges to the Lamé plane-stress displacement with maximum relative errors of 0.77% and 0.20% on successive meshes.
 
-**What remains:**
-
-- **Verified in Kratos 10.4.3** — Manual scalar equations can mix displacement components while preserving ordinary ties and SubModelPart membership. Rotated support generation and reaction checks remain open.
-
-- **Probe:** on the pinned Kratos, tie components with the `LinearMasterSlaveConstraint` machinery in `constraintsDriver.ts` and confirm that reactions come back correctly.
-- If it passes, let a displacement support choose global, rotated or cylindrical axes, and draw those axes at the region.
-- Refuse a node that already takes part in a rigid, cyclic or contact link, because two ties on one node conflict.
-
-**Done when:** a block on a 30° roller slides along the slope with zero movement normal to it, and a pressurised ring held only tangentially matches the Lamé solution. If the probe fails, the item records why and moves to Non-goals.
+**Remaining scope.** Arbitrary 3D axes, moving frames and nonzero prescribed local displacements are outside this first implementation.
 
 ### 128. Electrostatics on the diffusion solver — M
 
