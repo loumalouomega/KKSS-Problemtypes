@@ -22,13 +22,14 @@
  */
 
 import { EntityBlock, MdpaModel, SubModelPart } from "../parser/types";
+import { keepFlatBlock } from "./keepFlat";
 import { rollerNormal } from "./rollerNormal";
 import { ConstraintBlock } from "../parser/constraintsParser";
 import type { PropertySet } from "../parser/propertiesParser";
 import { findSubModelPart, subModelPartNodeIds } from "../parser/subModelPartExtract";
 import { lumpedNodalMasses } from "../parser/modalMass";
 import { siblingPathFor } from "./emitLoadConditions";
-import type { Assignment, JsonValue } from "./types";
+import type { Assignment, ContactState, JsonValue } from "./types";
 
 export interface DiscreteEmitRequest {
   smpPath: string;
@@ -550,12 +551,16 @@ export function discreteEmitRequests(
     .map((a) => ({ smpPath: a.smpPath, conditionId: a.conditionId, values: a.values }));
 }
 
-/** Enforce n·u = 0 in the initial XY plane. Eliminate the larger component
- * of n so every master coefficient stays bounded by one, even at the poles. */
-export function emitRollers(model: MdpaModel, assignments: Assignment[]): MdpaModel {
+/** Generate supports after rigid and cyclic links so overlap checks are order-independent. */
+export function emitKinematicConstraints(model: MdpaModel, assignments: Assignment[], contact?: ContactState): MdpaModel {
   const occupied = new Set<number>();
+  for (const pair of contact?.pairs ?? []) {
+    for (const path of [pair.master, pair.slave]) {
+      for (const id of subModelPartNodeIds(model, path) ?? []) occupied.add(id);
+    }
+  }
   for (const block of model.constraints ?? []) for (const row of block.rows) {
-    if (row.kind !== "linear") throw new Error("Cannot check roller conflicts with opaque constraints.");
+    if (row.kind !== "linear") throw new Error("Cannot check support conflicts with opaque constraints.");
     for (const id of [...row.slaveIds, ...row.masterIds]) occupied.add(id);
   }
   for (const a of assignments) {
@@ -567,16 +572,29 @@ export function emitRollers(model: MdpaModel, assignments: Assignment[]): MdpaMo
   model.nodeIds.forEach((id, i) => index.set(id, i));
   let next = nextConstraintId(model);
   const x: ConstraintBlock["rows"] = [], y: ConstraintBlock["rows"] = [];
+  let blocks = model.constraints ?? [];
   for (const { conditionId, smpPath, values } of assignments) {
-    if (conditionId !== "rollerXY") continue;
+    if (conditionId !== "rollerXY" && conditionId !== "keepFlat") continue;
+    const label = conditionId === "keepFlat" ? "Keep flat" : "Roller support";
     const nodes = subModelPartNodeIds(model, smpPath);
-    if (!nodes?.size) throw new Error(`Roller support "${smpPath}" has no nodes.`);
+    if (!nodes?.size) throw new Error(`${label} "${smpPath}" has no nodes.`);
+    for (const id of nodes) {
+      if (occupied.has(id)) throw new Error(`${label} "${smpPath}" conflicts with another constraint at node ${id}.`);
+      if (!index.has(id)) throw new Error(`Missing node ${id} for ${label}.`);
+      occupied.add(id);
+    }
+    if (conditionId === "keepFlat") {
+      const block = keepFlatBlock(Array.from(nodes, id => {
+        const i = index.get(id)! * 3;
+        return { id, xyz: [model.coords[i], model.coords[i + 1], model.coords[i + 2]] };
+      }), smpPath, next);
+      blocks = addConstraintRows(blocks, block.variables, block.rows);
+      next += block.rows.length;
+      continue;
+    }
     const normal = rollerNormal(values, smpPath);
     for (const id of nodes) {
-      if (occupied.has(id)) throw new Error(`Roller support "${smpPath}" conflicts with another constraint at node ${id}.`);
-      occupied.add(id);
-      const i = index.get(id);
-      if (i === undefined) throw new Error(`Missing roller node ${id}.`);
+      const i = index.get(id)!;
       const [nx, ny] = normal(model.coords[i * 3], model.coords[i * 3 + 1]);
       const slaveX = Math.abs(nx) > Math.abs(ny);
       const coefficient = slaveX ? -ny / nx : -nx / ny;
@@ -584,7 +602,6 @@ export function emitRollers(model: MdpaModel, assignments: Assignment[]): MdpaMo
         slaveIds: [id], masterIds: [id], weights: [Math.abs(coefficient) < 1e-15 ? 0 : coefficient] });
     }
   }
-  let blocks = model.constraints ?? [];
   if (x.length) blocks = addConstraintRows(blocks, ["DISPLACEMENT_X", "DISPLACEMENT_Y"], x);
   if (y.length) blocks = addConstraintRows(blocks, ["DISPLACEMENT_Y", "DISPLACEMENT_X"], y);
   return { ...model, constraints: blocks };

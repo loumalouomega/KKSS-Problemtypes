@@ -208,6 +208,14 @@ Each condition has a checkbox that switches it off without deleting it: its valu
 
 Before solving, the Conditions card's **Show conditions on model** toggle draws the assigned conditions: support markers on fixed parts, arrows for point/line loads and surface pressures scaled by magnitude, the point of a remote force with lines to its face and the force there, a gravity arrow, and inlet/outlet markers — never pickable, hidden when you turn their SubModelPart off, and gone the moment the toggle is off (toggling changes no case file). Each condition card's **Preview** button evaluates the value it will write — constant, expression in x/y/z/t, or time table — per node or per face at the case end time and shows it as a derived contour field, so a hydrostatic pressure's gradient (or a ramp that never arrives) is visible before a run. Display only; the preview is dropped with the next frame.
 
+## Keep a face flat
+
+For a 3D linear static **Structural Mechanics** case, create a SubModelPart containing only the end face or cut section. Assign **Keep flat** under **Conditions**. Select at least four nodes, including three that span a triangle. The face can translate, tilt and stretch in its plane. Provide separate supports to prevent rigid motion of the body.
+
+At generation, three well-spaced nodes define the reference plane. Each remaining node gets one equation for its displacement normal to the plane. If the face is warped by more than one millionth of the reference baseline length, generation reports the maximum deviation and tolerance in mesh units. Keep the region clear of other displacement constraints, contact pairs and links.
+
+**Small rotations only.** The equations use the initial normal. For oblique faces run the generated case with its accompanying Python process so Kratos reads each displacement component correctly.
+
 ## Roller supports
 
 For a linear static Structural Mechanics case, assign **Roller support (XY)** to a node group. Pick **Normal to slope** and enter the slope angle counterclockwise from +X. At 30°, a node can slide along the slope and must satisfy `uy = tan(30°) ux`. For a cylindrical support, enter the XY centre of the Z axis. **Radial** prevents changes in radius. **Tangential** lets a ring expand while preventing circumferential motion.
