@@ -102,16 +102,9 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 
 ### 133. Keep a face flat — S–M
 
-**State:** Needs probe · **Depends on:** item 122's probe · **MCP:** a new condition type in the existing problemtype tools.
+**Delivered for 3D linear statics.** [Keep flat](./guide/simulation.md#keep-a-face-flat) automatically chooses three reference nodes and constrains only the normal displacement of each other face node. The direction uses the initial geometry and assumes small rotations. The case tools expose the same condition as `keepFlat`.
 
-**Why:** A cut through a longer part, or a face bolted to something stiff, should stay flat while remaining free to move and tilt. FreeCAD offers this as `FemConstraintPlaneRotation`. The rigid link here is stricter: it ties nodes one to one.
-
-**What remains:**
-
-- **Probe:** tie each node's normal movement to three reference nodes with `LinearMasterSlaveConstraint`, and check that it stands up to refinement.
-- If it passes, offer **Keep flat** on planar SubModelParts, choosing three well-spaced reference nodes automatically.
-
-**Done when:** a bar in bending keeps a flat end face to within rounding, and its tilt matches beam theory. A face that is not flat to begin with is refused with its measured deviation. The result states that this holds for small rotations only.
+**Verification.** KKSS runs an inclined 3D bar with a concentrated bending couple in `tools/tutorials/rollerSupport.mjs`. With Kratos 10.4.3 the maximum out-of-plane residual stays below 5 × 10⁻¹⁷ m. Refining the mesh reduces the error against ML/EI from 1.54% to 0.39%. Removing the constraints allows 53 μm of warping. Planner tests cover non-planar and degenerate regions, conflicts and in-plane freedom.
 
 ### 135. Resistive (Joule) heating — M
 

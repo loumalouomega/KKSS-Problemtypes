@@ -606,6 +606,9 @@ CONDITIONS = [
 
               },
               help="NodalConcentrated elements on this part's nodes with NODAL_MASS (roadmap item 95). Emitted into the case mesh as a sibling part.", category="loads", icon="ptLoad", no_process=True),
+    condition("keepFlat", "Keep flat", list="constraints_process_list", target="nodes",
+              fields=[], process_template={},
+              help="Keep a planar face free to translate and tilt while allowing in-plane deformation. Select at least four nodes. Linear static 3D only, small rotations only.", category="constraints", icon="ptConstraint", no_process=True),
     condition("rollerXY", "Roller support (XY)", list="constraints_process_list", target="nodes",
               fields=[field("mode", "Blocked direction", "enum", default="normal", options=[{"value": "normal", "label": "Normal to slope"}, {"value": "radial", "label": "Radial"}, {"value": "tangential", "label": "Tangential"}]),
                       field("angle", "Slope angle from +X [deg]", "number", default=0, visible_when={"field": "mode", "equals": "normal"}),

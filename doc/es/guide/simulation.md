@@ -192,6 +192,14 @@ El botón **From field…** de la barra lateral en los valores iniciales abre el
 
 Antes de resolver, el alternador **Show conditions on model** de la tarjeta Conditions dibuja las condiciones asignadas: marcadores de apoyo en partes fijas, flechas para cargas puntuales/línea y presiones de superficie escaladas por magnitud, el punto de una fuerza remota con líneas hasta su cara y la fuerza en él, una flecha de gravedad, y marcadores de entrada/salida —nunca elegibles, ocultos si desactiva su SubModelPart, y fuera en cuanto el alternador se apaga (alternar no cambia ningún archivo del caso)—. El botón **Preview** de cada tarjeta de condición evalúa el valor que escribirá —constante, expresión en x/y/z/t, o tabla temporal— por nodo o por cara al tiempo final del caso y lo muestra como un campo de contorno derivado, para que el gradiente de una presión hidrostática (o una rampa que nunca llega) sea visible antes de una corrida. Solo visualización; la vista previa se descarta con el siguiente fotograma.
 
+## Mantener plana una cara
+
+En un caso estático lineal 3D de mecánica estructural, crea un SubModelPart que contenga solo la cara extrema o la sección de corte. Asigna **Keep flat** en las condiciones. Selecciona al menos cuatro nodos, tres de ellos no alineados. La cara puede trasladarse, inclinarse y deformarse en su plano. Añade apoyos independientes para evitar el movimiento rígido del cuerpo.
+
+Al generar el caso, tres nodos bien separados definen el plano de referencia. Los demás reciben una ecuación por nodo para el desplazamiento normal. Si la desviación supera una millonésima de la longitud de la base de referencia, se indican la desviación máxima y la tolerancia en unidades de la malla. Evita solapar la región con otras restricciones de desplazamiento, pares de contacto o enlaces.
+
+**Solo para giros pequeños.** Las ecuaciones usan la normal inicial. Para caras oblicuas, ejecuta el caso con el proceso Python generado para que Kratos interprete correctamente cada componente del desplazamiento.
+
 ## Apoyos deslizantes
 
 En un caso estático lineal de mecánica estructural, asigna **Roller support (XY)** a un grupo de nodos. Con **Normal to slope**, introduce el ángulo de la pendiente en sentido antihorario desde +X. A 30°, el nodo se desliza por la pendiente y cumple `uy = tan(30°) ux`. Para un apoyo cilíndrico, indica el centro XY del eje paralelo a Z. **Radial** impide cambios de radio. **Tangential** permite que un anillo se dilate sin movimiento circunferencial.

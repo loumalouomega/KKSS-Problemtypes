@@ -652,6 +652,18 @@ export const structural = defineProblemtype(
         help: "NodalConcentrated elements on this part's nodes with NODAL_MASS (roadmap item 95). Emitted into the case mesh as a sibling part.",
       },
       {
+        id: "keepFlat",
+        label: "Keep flat",
+        list: "constraints_process_list",
+        target: "nodes",
+        category: "constraints",
+        icon: "ptConstraint",
+        noProcess: true,
+        fields: [],
+        processTemplate: {},
+        help: "Keep a planar face free to translate and tilt while allowing in-plane deformation. Select at least four nodes. Linear static 3D only, small rotations only.",
+      },
+      {
         id: "rollerXY",
         label: "Roller support (XY)",
         list: "constraints_process_list",

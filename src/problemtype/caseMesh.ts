@@ -27,7 +27,7 @@ import { isFieldVisible } from "./layout";
 import { adaptMeshNames, BlockRename, MeshAdaptProblem } from "./meshAdapt";
 import { addInterfacePointLoads } from "./interfacePointLoad";
 import { emitLoadConditions, LoadEmitRequest } from "./emitLoadConditions";
-import { discreteEmitRequests, emitDiscreteConditions, emitRollers } from "./emitDiscreteConditions";
+import { discreteEmitRequests, emitDiscreteConditions, emitKinematicConstraints } from "./emitDiscreteConditions";
 import { CONTACT_LAYER_CONDITION, emitContactLayers, type ContactLayerRequest } from "./emitContactLayer";
 import { STRUCTURAL_ROTATION_FORMULATIONS } from "./builtins/structural";
 
@@ -512,11 +512,14 @@ export function planCaseMesh(
       });
     }
   }
-  if (state.assignments.some(a => a.conditionId === "rollerXY")) {
+  const keepFlat = state.assignments.some(a => a.conditionId === "keepFlat");
+  if (keepFlat && domainSize !== 3) throw new Error("Keep flat requires a 3D mesh.");
+  if (keepFlat || state.assignments.some(a => a.conditionId === "rollerXY")) {
     if (decl.id.replace(/_py$/, "") !== "structural" || values.solverType !== "static" || values.analysisType !== "linear" || String(values.elementBase).startsWith("Axisym")) {
-      throw new Error("Roller support (XY) requires a linear static Cartesian Structural Mechanics case.");
+      throw new Error(`${keepFlat ? "Keep flat" : "Roller support (XY)"} requires a linear static Cartesian Structural Mechanics case.`);
     }
-    discrete.model = emitRollers(discrete.model, state.assignments);
+    if (keepFlat) warnings.push("Keep flat uses the initial face normal and assumes small rotations only.");
+    discrete.model = emitKinematicConstraints(discrete.model, state.assignments, state.contact);
   }
   const caseModel = contactRequests.length ? emitContactLayers(discrete.model, contactRequests).model : discrete.model;
   if (

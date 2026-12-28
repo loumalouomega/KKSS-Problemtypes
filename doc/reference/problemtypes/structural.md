@@ -161,6 +161,10 @@ List: `loads_process_list` — marks a SubModelPart, emits no process
 | `mass` | Mass per node [kg] | number | `1` | kg |  |
 | `inertia` | Rotational inertia [kg·m²] | number | `0` | kg·m² |  |
 
+### Keep flat (`keepFlat`)
+
+List: `constraints_process_list` — marks a SubModelPart, emits no process
+
 ### Roller support (XY) (`rollerXY`)
 
 List: `constraints_process_list` — marks a SubModelPart, emits no process
