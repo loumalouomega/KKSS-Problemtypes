@@ -11,7 +11,7 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 | 122 | 2 | Supports in rotated or cylindrical axes | M | Needs probe |
 | 128 | 2 | Electrostatics on the diffusion solver | M | Needs probe |
 | 129 | 2 | Beam sections from dimensions | S | Ready |
-| 131 | 2 | Hinged member ends | M | Needs probe |
+| 131 | 2 | Hinged member ends | M | Static probe passed |
 | 133 | 2 | Keep a face flat | S–M | Needs probe |
 | 135 | 2 | Resistive (Joule) heating | M | Needs probe |
 | 143 | 2 | Check settings against Kratos's own defaults | M | Needs probe |
@@ -94,14 +94,14 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 
 ### 131. Hinged member ends — M
 
-**State:** Needs probe · **Depends on:** item 130 to check the result · **MCP:** a release field on beam Properties or elements.
+**State:** Static probe passed for two-node CrLinear beams · **Depends on:** item 130 to check the result · **MCP:** a release field on beam Properties or elements.
 
 **Why:** Many real frames have pinned connections, but every beam joint here is rigid. The Kratos 10.4.3 wheel contains `CONDENSED_DOF_LIST`, which its beam element uses to release end rotations. No matching FreeCAD feature was found; the need comes from KKSS's building-frame proposal.
 
 **What remains:**
 
-- **Probe:** confirm which beam elements accept `CONDENSED_DOF_LIST`, in which order, and with which solvers.
-- If it passes, let the user release chosen rotations at either end of a member, and draw a hinge symbol there.
+- **Verified scope.** The [static probe](./guide/simulation.md#beam-end-releases) covers both ends and both bending directions in 3D, with Skyline LU and CG. Keep releases limited to the tested two-node CrLinear elements.
+- Let the user release chosen rotations at either end of a member, and draw a hinge symbol there.
 - Check for mechanisms before a run: a node where every member is released can spin freely.
 
 **Done when:** a beam fixed at one end and hinged at the other carries zero moment at the hinge and matches the closed-form deflection. An unstable frame is refused by naming the free node, and an element type that ignores the setting is not offered it.

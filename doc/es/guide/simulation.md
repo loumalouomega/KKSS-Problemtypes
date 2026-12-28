@@ -292,6 +292,14 @@ node scripts/verify-structural/run.mjs --install ~/src/Kratos/bin/Release --time
 
 El ítem 56 ejecuta una rampa estática de carga puntual y un desplazamiento `csv_table`; el ítem 89 resuelve un problema de autovalores de voladizo con autovectores normalizados por masa y lee su masa modal mediante `case_modes`; el ítem 92 mapea la presión del tutorial fluido del cilindro sobre una presión de superficie estructural y comprueba la fuerza resultante y el rechazo de fuente descubierta; el ítem 95 comprueba un muelle a tierra, una masa puntual y un enlace rígido a través de un hueco; el ítem 96 compara una placa plana `[0/90]s` laminada con CLT y comprueba que una capa a resistencia lee índice de fallo 1; el ítem 98 comprueba las tensiones radial y circunferencial de la corona rotante frente a la forma cerrada; el ítem 99 compara un sector cíclico de 45° con el anillo completo y la solución de Lamé; el ítem 103 libera un voladizo con una velocidad inicial y ajusta su relación de amortiguación desde los picos de desplazamiento de la punta; el ítem 107 comprueba el patch test de error de tensión, la interfaz de dos materiales y los refinamientos de placa con agujero; el ítem 110 ejecuta el barrido de mesa vibradora con 2 % de amortiguamiento y comprueba frecuencia de pico, amplificación y límite estático. Necesita `StructuralMechanicsApplication`, `LinearSolversApplication` y `FluidDynamicsApplication`, imprime PASS/FAIL por comprobación, escribe `verify-structural.json` en el directorio de salida, y sale con 2 cuando el entorno Kratos no es utilizable.
 
+### Rótulas en los extremos de vigas
+
+Ejecuta `python scripts/verify-structural/beam_releases.py` desde el repositorio de Problemtypes con Kratos Structural Mechanics 10.4.3. El editor todavía genera uniones rígidas.
+
+El ensayo usa dos elementos sobre X y una carga puntual P en el centro de una luz L. Mantiene fijos los giros nodales de los apoyos y cambia solo `CONDENSED_DOF_LIST` en el elemento. La rótula reduce la magnitud del momento de PL/8 a cero y aumenta la flecha central de PL³/(192 EI) a 7PL³/(768 EI).
+
+Los índices empiezan en cero. En `CrLinearBeamElement2D2N` se usa 2 al inicio y 5 al final. En `CrLinearBeamElement3D2N` los giros en torno a los ejes locales 2 y 3 usan 4 y 5 al inicio, 10 y 11 al final. Se verificaron Skyline LU y gradiente conjugado. Los elementos de dos nodos `CrBeamElement` y `LinearTimoshenkoBeamElement` conservaron la respuesta empotrada en este ensayo estático lineal. No se verificaron estrategias dinámicas ni no lineales.
+
 ## Verificar los casos térmicos, termo-mecánicos y multi-etapa contra un solver
 
 `scripts/verify-thermal/run.mjs` ejecuta casos térmicos, termo-mecánicos y multi-etapa generados a través de la misma ruta `caseRun` y comprueba los ítems de aceptación del roadmap:
