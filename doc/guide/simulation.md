@@ -308,6 +308,14 @@ node scripts/verify-structural/run.mjs --install ~/src/Kratos/bin/Release --time
 
 Item 56 runs a static point-load ramp and a `csv_table` displacement; item 89 solves a cantilever eigenvalue problem with mass-normalised eigenvectors and reads its modal mass through `case_modes`; item 92 maps the fluid cylinder tutorial's pressure onto a structural surface pressure and checks the resultant force and the uncovered-source refusal; item 95 checks a spring to ground, a point mass and a rigid link across a gap; item 96 matches a flat `[0/90]s` laminate plate to CLT and checks a ply at strength reads failure index 1; item 98 checks the rotating annulus radial and hoop stresses against the closed form; item 99 compares a 45° cyclic sector with the full ring and the Lamé solution; item 103 releases a cantilever with an initial velocity and fits its damping ratio from the tip-displacement peaks; item 107 checks the stress-error patch test, two-material interface and plate-with-hole refinements; item 110 runs the 2 % damped shake-table sweep and checks its peak frequency, amplification and static limit. It needs `StructuralMechanicsApplication`, `LinearSolversApplication` and `FluidDynamicsApplication`, prints PASS/FAIL per check, writes `verify-structural.json` to the output directory, and exits 2 when the Kratos environment is unusable.
 
+### Beam end releases
+
+Run `python scripts/verify-structural/beam_releases.py` from the Problemtypes checkout with Kratos Structural Mechanics 10.4.3. This is a solver check. The case editor still creates rigid connections.
+
+For two linear corotational elements along X under a central point load P, the test keeps both nodal end rotations fixed and changes only the element’s `CONDENSED_DOF_LIST`. A successful release changes the end moment magnitude from PL/8 to zero and the midpoint deflection from PL³/(192 EI) to 7PL³/(768 EI), where L is the full span.
+
+The zero-based indices for `CrLinearBeamElement2D2N` are 2 at the start and 5 at the end. For `CrLinearBeamElement3D2N`, rotations about local axes 2 and 3 use 4 and 5 at the start, 10 and 11 at the end. Both Skyline LU and conjugate gradient passed. The two-node `CrBeamElement` and `LinearTimoshenkoBeamElement` kept their fixed-end response in this linear static test. The result does not cover dynamics or nonlinear solution strategies.
+
 ## Verifying the thermal, thermo-mechanical and multi-stage cases against a solver
 
 `scripts/verify-thermal/run.mjs` runs generated thermal, thermo-mechanical and multi-stage cases through the same `caseRun` path and checks the roadmap acceptance items:
