@@ -192,6 +192,14 @@ El botón **From field…** de la barra lateral en los valores iniciales abre el
 
 Antes de resolver, el alternador **Show conditions on model** de la tarjeta Conditions dibuja las condiciones asignadas: marcadores de apoyo en partes fijas, flechas para cargas puntuales/línea y presiones de superficie escaladas por magnitud, el punto de una fuerza remota con líneas hasta su cara y la fuerza en él, una flecha de gravedad, y marcadores de entrada/salida —nunca elegibles, ocultos si desactiva su SubModelPart, y fuera en cuanto el alternador se apaga (alternar no cambia ningún archivo del caso)—. El botón **Preview** de cada tarjeta de condición evalúa el valor que escribirá —constante, expresión en x/y/z/t, o tabla temporal— por nodo o por cara al tiempo final del caso y lo muestra como un campo de contorno derivado, para que el gradiente de una presión hidrostática (o una rampa que nunca llega) sea visible antes de una corrida. Solo visualización; la vista previa se descarta con el siguiente fotograma.
 
+## Restricciones multipunto
+
+En modo malla, abre **Ver → Restricciones multipunto…** o accede desde las condiciones de mecánica estructural. Si seleccionas nodos antes de abrir el editor, el primero será el esclavo y los demás serán maestros con pesos iguales. También puedes escribir los ID. Elige la variable esclava, añade una fila por grado de libertad maestro e indica los pesos con su signo y una constante opcional. Si dejas una variable maestra en blanco, se usará la esclava.
+
+Por ejemplo, impón al desplazamiento X del nodo 3 la mitad del desplazamiento Y del nodo 1 menos el doble de su desplazamiento X más 3. Revisa la ecuación, elige un SubModelPart si procede y crea la restricción. Inspecciona los enlaces en la vista o despliega las restricciones existentes para buscar y borrar una por ID. Guarda el MDPA para conservar las ecuaciones independientemente del JSON del caso.
+
+Usa grados de libertad disponibles en el solver. Si combinas variables, ejecuta el caso generado de mecánica estructural con su proceso Python. El lector MDPA de Kratos 10.4.3 puede asignar componentes maestros incorrectos al leer solo el MDPA.
+
 ## Muelles, masas puntuales, enlaces rígidos (estructural)
 
 Tres condiciones sintetizan sus entidades Kratos en la malla del caso en Generate (roadmap item 95; la malla ordinaria rara vez las porta), cada una en una parte hermana junto a la asignada:

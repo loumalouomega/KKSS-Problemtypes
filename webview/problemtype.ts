@@ -162,6 +162,12 @@ export function setConditionPreviewHandler(fn: ((assignment: Assignment) => void
   conditionPreviewHandler = fn;
 }
 
+/** Mesh-owned equations are edited through the host's undoable mesh operations. */
+let openConstraintEditor: (() => void) | undefined;
+export function setConstraintEditorHandler(open: () => void): void {
+  openConstraintEditor = open;
+}
+
 /** Glyphs toggle handler (roadmap item 100), registered by the viewer page. */
 let conditionGlyphsToggleHandler: ((on: boolean) => void) | undefined;
 export function setConditionGlyphsToggleHandler(fn: ((on: boolean) => void) | undefined): void {
@@ -2119,6 +2125,15 @@ function renderAssignments(decl: ProblemtypeDeclaration): void {
       }
     )
   );
+  if (openConstraintEditor && decl.id.replace(/_py$/, "") === "structural") {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.id = "pt-mpc";
+    button.className = "edit-btn";
+    button.textContent = t("Multi-point constraints…");
+    button.addEventListener("click", openConstraintEditor);
+    body.appendChild(button);
+  }
   if (conditionGlyphsToggleHandler) {
     const toggleRow = document.createElement("label");
     toggleRow.className = "edit-check";

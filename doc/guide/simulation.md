@@ -208,6 +208,14 @@ Each condition has a checkbox that switches it off without deleting it: its valu
 
 Before solving, the Conditions card's **Show conditions on model** toggle draws the assigned conditions: support markers on fixed parts, arrows for point/line loads and surface pressures scaled by magnitude, the point of a remote force with lines to its face and the force there, a gravity arrow, and inlet/outlet markers — never pickable, hidden when you turn their SubModelPart off, and gone the moment the toggle is off (toggling changes no case file). Each condition card's **Preview** button evaluates the value it will write — constant, expression in x/y/z/t, or time table — per node or per face at the case end time and shows it as a derived contour field, so a hydrostatic pressure's gradient (or a ramp that never arrives) is visible before a run. Display only; the preview is dropped with the next frame.
 
+## Multi-point constraints
+
+In Mesh mode, choose **View → Multi-point constraints…** or open the editor from **Structural Mechanics → Conditions**. Select nodes first to use the first node as the slave and the others as equally weighted masters. You can also enter IDs directly. Set the slave variable, add one row per master degree of freedom and enter signed weights and an optional constant. A blank master variable inherits the slave variable.
+
+For example, set node 3's X displacement to half of node 1's Y displacement minus twice its X displacement plus 3. Check the equation preview, optionally select an existing SubModelPart and choose **Create constraint**. Inspect the links in the viewport or expand **Existing constraints** to find and delete a row by ID. Save the MDPA to persist the equations independently of the case JSON.
+
+Use degrees of freedom available in your solver. For mixed variables, run the generated Structural Mechanics case with its accompanying Python process. The [Kratos MDPA reader](https://github.com/KratosMultiphysics/Kratos/blob/master/kratos/sources/model_part_io.cpp#L2421) in 10.4.3 can assign the wrong master components when reading the MDPA alone.
+
 ## Springs, point masses, rigid links (structural)
 
 Three conditions synthesize their Kratos entities into the case mesh at Generate (roadmap item 95; the ordinary mesh rarely carries them), each into a sibling part beside the assigned one:
