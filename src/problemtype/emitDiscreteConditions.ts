@@ -22,6 +22,7 @@
  */
 
 import { EntityBlock, MdpaModel, SubModelPart } from "../parser/types";
+import { rollerNormal } from "./rollerNormal";
 import { ConstraintBlock } from "../parser/constraintsParser";
 import type { PropertySet } from "../parser/propertiesParser";
 import { findSubModelPart, subModelPartNodeIds } from "../parser/subModelPartExtract";
@@ -547,4 +548,44 @@ export function discreteEmitRequests(
   return assignments
     .filter((a) => known.has(a.conditionId) && (a.conditionId === "spring" || a.conditionId === "pointMass" || a.conditionId === "rigidLink" || a.conditionId === "cyclicLink" || a.conditionId === "baseExcitation"))
     .map((a) => ({ smpPath: a.smpPath, conditionId: a.conditionId, values: a.values }));
+}
+
+/** Enforce n·u = 0 in the initial XY plane. Eliminate the larger component
+ * of n so every master coefficient stays bounded by one, even at the poles. */
+export function emitRollers(model: MdpaModel, assignments: Assignment[]): MdpaModel {
+  const occupied = new Set<number>();
+  for (const block of model.constraints ?? []) for (const row of block.rows) {
+    if (row.kind !== "linear") throw new Error("Cannot check roller conflicts with opaque constraints.");
+    for (const id of [...row.slaveIds, ...row.masterIds]) occupied.add(id);
+  }
+  for (const a of assignments) {
+    if (a.conditionId === "displacement" || /contact/i.test(a.conditionId)) {
+      for (const id of subModelPartNodeIds(model, a.smpPath) ?? []) occupied.add(id);
+    }
+  }
+  const index = new Map<number, number>();
+  model.nodeIds.forEach((id, i) => index.set(id, i));
+  let next = nextConstraintId(model);
+  const x: ConstraintBlock["rows"] = [], y: ConstraintBlock["rows"] = [];
+  for (const { conditionId, smpPath, values } of assignments) {
+    if (conditionId !== "rollerXY") continue;
+    const nodes = subModelPartNodeIds(model, smpPath);
+    if (!nodes?.size) throw new Error(`Roller support "${smpPath}" has no nodes.`);
+    const normal = rollerNormal(values, smpPath);
+    for (const id of nodes) {
+      if (occupied.has(id)) throw new Error(`Roller support "${smpPath}" conflicts with another constraint at node ${id}.`);
+      occupied.add(id);
+      const i = index.get(id);
+      if (i === undefined) throw new Error(`Missing roller node ${id}.`);
+      const [nx, ny] = normal(model.coords[i * 3], model.coords[i * 3 + 1]);
+      const slaveX = Math.abs(nx) > Math.abs(ny);
+      const coefficient = slaveX ? -ny / nx : -nx / ny;
+      (slaveX ? x : y).push({ kind: "linear", id: next++, constant: 0,
+        slaveIds: [id], masterIds: [id], weights: [Math.abs(coefficient) < 1e-15 ? 0 : coefficient] });
+    }
+  }
+  let blocks = model.constraints ?? [];
+  if (x.length) blocks = addConstraintRows(blocks, ["DISPLACEMENT_X", "DISPLACEMENT_Y"], x);
+  if (y.length) blocks = addConstraintRows(blocks, ["DISPLACEMENT_Y", "DISPLACEMENT_X"], y);
+  return { ...model, constraints: blocks };
 }

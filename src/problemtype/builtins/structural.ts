@@ -652,6 +652,27 @@ export const structural = defineProblemtype(
         help: "NodalConcentrated elements on this part's nodes with NODAL_MASS (roadmap item 95). Emitted into the case mesh as a sibling part.",
       },
       {
+        id: "rollerXY",
+        label: "Roller support (XY)",
+        list: "constraints_process_list",
+        target: "nodes",
+        category: "constraints",
+        icon: "ptConstraint",
+        noProcess: true,
+        fields: [
+          { id: "mode", label: "Blocked direction", type: "enum", default: "normal", options: [
+            { value: "normal", label: "Normal to slope" },
+            { value: "radial", label: "Radial" },
+            { value: "tangential", label: "Tangential" },
+          ] },
+          { id: "angle", label: "Slope angle from +X [deg]", type: "number", default: 0, visibleWhen: { field: "mode", equals: "normal" } },
+          { id: "centerX", label: "Centre X [m]", type: "number", default: 0, visibleWhen: { field: "mode", oneOf: ["radial", "tangential"] } },
+          { id: "centerY", label: "Centre Y [m]", type: "number", default: 0, visibleWhen: { field: "mode", oneOf: ["radial", "tangential"] } },
+        ],
+        processTemplate: {},
+        help: "Linear statics only. Block one in-plane displacement at each node. Slope is counterclockwise from +X. Cylindrical directions use a Z axis through the centre. Leave these nodes free of other constraints.",
+      },
+      {
         id: "rigidLink",
         label: "Rigid link",
         list: "constraints_process_list",

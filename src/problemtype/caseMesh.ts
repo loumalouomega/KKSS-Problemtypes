@@ -27,7 +27,7 @@ import { isFieldVisible } from "./layout";
 import { adaptMeshNames, BlockRename, MeshAdaptProblem } from "./meshAdapt";
 import { addInterfacePointLoads } from "./interfacePointLoad";
 import { emitLoadConditions, LoadEmitRequest } from "./emitLoadConditions";
-import { discreteEmitRequests, emitDiscreteConditions } from "./emitDiscreteConditions";
+import { discreteEmitRequests, emitDiscreteConditions, emitRollers } from "./emitDiscreteConditions";
 import { CONTACT_LAYER_CONDITION, emitContactLayers, type ContactLayerRequest } from "./emitContactLayer";
 import { STRUCTURAL_ROTATION_FORMULATIONS } from "./builtins/structural";
 
@@ -511,6 +511,12 @@ export function planCaseMesh(
         domainSize,
       });
     }
+  }
+  if (state.assignments.some(a => a.conditionId === "rollerXY")) {
+    if (decl.id.replace(/_py$/, "") !== "structural" || values.solverType !== "static" || values.analysisType !== "linear" || String(values.elementBase).startsWith("Axisym")) {
+      throw new Error("Roller support (XY) requires a linear static Cartesian Structural Mechanics case.");
+    }
+    discrete.model = emitRollers(discrete.model, state.assignments);
   }
   const caseModel = contactRequests.length ? emitContactLayers(discrete.model, contactRequests).model : discrete.model;
   if (
