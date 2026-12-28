@@ -195,3 +195,21 @@ test("generate refuses master = slave and a zero angle; plan forces a case copy"
   assert.equal(plan.shouldWriteMesh, true);
   assert.ok((plan.caseModel.constraints?.length ?? 0) >= 3);
 });
+
+test("manual MPC repair targets only mixed rows and retains repeated master nodes and offsets", async () => {
+  const { constraintRepairBlocks } = await import("../problemtype/constraintsDriver");
+  const model = parseMdpa(SECTOR + `
+Begin Constraints LinearMasterSlaveConstraint DISPLACEMENT_X DISPLACEMENT_Y DISPLACEMENT_X
+  18 2.5 [0.25, -1.5] 3 1 1
+End Constraints
+Begin Constraints LinearMasterSlaveConstraint DISPLACEMENT_Y DISPLACEMENT_Y
+  19 0 [1] 4 2
+End Constraints
+`);
+  assert.deepEqual(constraintRepairBlocks(model.constraints), [{
+    variables: ["DISPLACEMENT_X", "DISPLACEMENT_Y", "DISPLACEMENT_X"],
+    rows: [{ id: 18, slave: 3, masters: [1, 1], weights: [0.25, -1.5], constant: 2.5 }],
+  }]);
+  assert.throws(() => constraintRepairBlocks([{ ...model.constraints![0],
+    variables: ["DISPLACEMENT_X", "DISPLACEMENT_Y"] }]), /#18/);
+});

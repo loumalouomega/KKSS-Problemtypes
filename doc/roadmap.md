@@ -60,6 +60,8 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 
 **What remains:**
 
+- **Verified in Kratos 10.4.3** — Manual scalar equations can mix displacement components while preserving ordinary ties and SubModelPart membership. Rotated support generation and reaction checks remain open.
+
 - **Probe:** on the pinned Kratos, tie components with the `LinearMasterSlaveConstraint` machinery in `constraintsDriver.ts` and confirm that reactions come back correctly.
 - If it passes, let a displacement support choose global, rotated or cylindrical axes, and draw those axes at the region.
 - Refuse a node that already takes part in a rigid, cyclic or contact link, because two ties on one node conflict.
