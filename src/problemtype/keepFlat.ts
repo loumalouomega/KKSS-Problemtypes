@@ -27,7 +27,7 @@ export function keepFlatBlock(points: Point[], path: string, firstId: number): C
     }
     return best;
   }
-  const seed = points.reduce((a, b) => a.id < b.id ? a : b);
+  const seed = points.reduce((a, b) => a.id < b.id ? a : b, points[0]);
   const a = farthest(p => norm(sub(p, seed.xyz)));
   const b = farthest(p => norm(sub(p, a.xyz)));
   const u = sub(b.xyz, a.xyz);
@@ -45,7 +45,7 @@ export function keepFlatBlock(points: Point[], path: string, firstId: number): C
 
   // Solve n·u_i = sum(lambda_j n·u_j) for the largest normal component.
   // For an inclined face, the other DOFs of node i are also masters.
-  const pivot = [0, 1, 2].reduce((i, j) => Math.abs(n[j]) > Math.abs(n[i]) ? j : i);
+  const pivot = [1, 2].reduce((i, j) => Math.abs(n[j]) > Math.abs(n[i]) ? j : i, 0);
   const axes = [0, 1, 2].filter(j => n[j] !== 0);
   const local = axes.filter(j => j !== pivot);
   const ratio = (j: number) => n[j] / n[pivot];
