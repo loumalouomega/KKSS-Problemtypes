@@ -512,26 +512,24 @@ export function suggestHandoffAssignments(
   for (const p of manifest.parts) {
     if (p.section) sectionEntries.push({ part: p.name, section: p.section });
   }
-  if (sectionEntries.length > 0 && lawsForMatch.length > 0) {
-    const beamLaw =
-      lawsForMatch.find((l) => l.variables.some((v) => v.id === "sectionShape")) ?? lawsForMatch[0];
-    for (const entry of sectionEntries) {
-      const secFields = handoffSectionToFields(entry.section);
-      if (Object.keys(secFields).length === 0) continue;
-      const existing = suggestions.find((s) => s.kind === "material" && s.part === entry.part);
-      if (existing && existing.kind === "material") {
-        existing.values = { ...existing.values, ...secFields };
-        existing.description += ` Section: ${entry.section.shape ?? "custom"}.`;
-      } else if (!state.materials.some((m) => m.smpPath === entry.part)) {
-        const values = { ...defaultLawValues(beamLaw), ...secFields };
-        suggestions.push({
-          kind: "material",
-          part: entry.part,
-          lawId: beamLaw.id,
-          values,
-          description: `Assign ${entry.section.shape ?? "custom"} beam section (${beamLaw.name || beamLaw.id}) to "${entry.part}".`,
-        });
-      }
+  // A planar CAD frame still exports 3D beam elements. Its z coordinates
+  // alone cannot select the law. Never put beam fields on a solid or fluid.
+  const frame3D = model.blocks.some(b => b.kind === "Elements" && b.name.includes("BeamElement3D"));
+  const beamLaw = decl.materialLaws.find(l => l.id === (frame3D || model.is3D ? "beam_3d" : "beam_2d"));
+  if (beamLaw) {
+    for (const { part, section } of sectionEntries) {
+      const path = pathOf(part);
+      const fields = handoffSectionToFields(section);
+      if (!Object.keys(fields).length || !modelPartByPath(model, path)?.elementIds.length ||
+          state.materials.some(m => m.smpPath === path)) continue;
+      const existing = suggestions.findIndex(s => s.kind === "material" && s.part === path);
+      const material = manifest.parts.find(p => p.name === part)?.material ?? manifest.material;
+      const suggestion = buildMaterialSuggestion(path, material ?? {}, [beamLaw], presets);
+      if (!suggestion) continue;
+      Object.assign(suggestion.values, fields);
+      suggestion.description = `Assign ${section.shape ?? "custom"} beam section (${beamLaw.name}) to "${path}".`;
+      if (existing < 0) suggestions.push(suggestion);
+      else suggestions[existing] = suggestion;
     }
   }
 

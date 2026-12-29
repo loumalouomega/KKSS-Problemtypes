@@ -178,6 +178,14 @@ A real structural static solve confirms both time-dependent forms: a point load 
 
 Every process does not take every form: the load processes Kratos drives through a modulus (`assign_vector_by_direction_to_condition_process`, the fluid inlet) take a constant or a function but **no table**, and Kratos' scalar field process (a pressure or flux on conditions) parses a function only. A table typed on such a field is refused by name before anything is generated, with the reason. The moving load takes a function for its travel velocity; its load vector is composed from the numeric modulus and direction.
 
+## Beam section preview
+
+In KKSS, open a frame MDPA with its CAD handoff beside it and apply the structural material suggestions. You can also assign a 2D or 3D beam material directly to a SubModelPart. Choose a rectangle, box, ellipse, circle or pipe and enter dimensions in metres.
+
+Open **Beams** and set **Thickness** to **1** for true size. Local axis 2 follows the height and axis 3 the width. Rotate the view to check the bore of a pipe or box. **Detail** changes the tessellation of curved sections. The preview follows the displayed member endpoints. Neither the scale nor the tessellation changes the solver input.
+
+If the shape is unknown, the dimensions are invalid or assignments overlap, the viewer uses the mesh profile or fallback radius. In particular, area and inertias alone cannot reconstruct a custom outline.
+
 ## Initial conditions from a field
 
 An initial condition (`Initial temperature`, `Initial velocity`, … — `interval: INITIAL`) is constant per SubModelPart by default, and item 29's restart carries a whole state or nothing. The middle case — a temperature distribution from a previous thermal result, a velocity field from a coarser mesh, a prestress from a formula — takes three forms (former roadmap item 58):

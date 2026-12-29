@@ -1,6 +1,6 @@
 # Problemtypes roadmap
 
-These open items moved from the [Mesh roadmap](https://github.com/loumalouomega/VSCode-MDPA-Preview/blob/kkss.dev/doc/roadmap.md). IDs and acceptance tests are preserved. Start with section dimensions (129) and load steps (155). Reproduce the failed buckling probe (120) before changing any solver declarations. The [KKSS roadmap](https://github.com/loumalouomega/KKSS/blob/master/doc/roadmap.md) tracks the dependent studies and benchmarks.
+These open items moved from the [Mesh roadmap](https://github.com/loumalouomega/VSCode-MDPA-Preview/blob/kkss.dev/doc/roadmap.md). IDs and acceptance tests are preserved. Continue the load stepping investigation (155). Reproduce the failed buckling probe (120) before changing any solver declarations. The [KKSS roadmap](https://github.com/loumalouomega/KKSS/blob/master/doc/roadmap.md) tracks the dependent studies and benchmarks.
 
 Changes to the case format must preserve existing v1 cases. Check both CAD Parts and mesh SubModelParts. Geometry and result rendering stay with the viewers. Update the generated catalog, tests, English and Spanish guides and affected headless tools together.
 
@@ -10,7 +10,6 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 | 121 | 2 | Bearing, gear and belt loads on cylinders | M | Ready |
 | 122 | 2 | Supports in rotated or cylindrical axes | M | Needs probe |
 | 128 | 2 | Electrostatics on the diffusion solver | M | Needs probe |
-| 129 | 2 | Beam sections from dimensions | S | Ready |
 | 131 | 2 | Hinged member ends | M | Static probe passed |
 | 133 | 2 | Keep a face flat | S–M | Needs probe |
 | 135 | 2 | Resistive (Joule) heating | M | Needs probe |
@@ -21,6 +20,8 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 | 156 | 2 | Keep or empty regions in topology optimisation | M | Needs probe |
 | 158 | 2 | Supports that only push | M | Needs probe |
 | 159 | 2 | Energy balance of a dynamic run | M | Needs probe |
+
+**Delivered (129).** [Beam sections from dimensions](./guide/simulation.md#beam-section-preview) now follow the member axes in the integrated 3D view. The CAD frame regression covers a rolled rectangular tube split into two elements. Custom inertia-only sections still need an outline for an exact preview.
 
 ## Analysis and case generation
 
@@ -73,18 +74,6 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 - Derive the electric field and capacitance from the stored energy. Magnetics and time-varying fields are excluded.
 
 **Done when:** concentric spheres match 4πε·ab/(b−a), and two separate spheres (radius 100 mm, centres 600 mm apart) match the image-charge value of 6.68 × 10⁻¹² F that FreeCAD's example also quotes, both within 2% and improving on refinement. FreeCAD encloses its spheres in a 1 m sphere, so report the effect of that outer boundary separately. ElmerStudio's two-ball case tests the whole capacitance matrix against an exact series: for radius 0.5 m and centres 2 m apart, 5.043·ε₀ to ground and 1.692·ε₀ between the balls (in metres). No result, unit or report field still says temperature. If the solver cannot work at a permittivity near 10⁻¹¹ without scaling, the probe records the scaling needed.
-
-### 129. Beam sections from dimensions — S
-
-**State:** Ready · **Depends on:** — · **MCP:** a section field on the existing Properties and case tools.
-
-**Why:** Shape dimensions, computed constants, the preflight warning for an untouched `1.0`, CAD-Preview handoff `sections` ingestion (`handoff.ts`, `handoffSuggestions.ts`), and `sectionProfilePolygon` in `beamSection.ts` are done.
-
-**What remains:**
-
-- Draw a beam at its true section shape in the 3D renderer using `sectionProfilePolygon`.
-
-**Done when:** a case made from a CAD frame export carries each member's section without typing and renders its cross-section shape.
 
 ### 131. Hinged member ends — M
 

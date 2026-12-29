@@ -12369,7 +12369,6 @@ index 8c573974..273957a1 100644
  
    if (sel.constraint) {
 diff --git b/webview/main.ts a/webview/main.ts
-index 4d718cbd..fbdeb3e1 100644
 --- b/webview/main.ts
 +++ a/webview/main.ts
 @@ -1,4 +1,6 @@
@@ -12379,12 +12378,13 @@ index 4d718cbd..fbdeb3e1 100644
  import {openDesigner} from "./sectionDesigner";
  import { shapes, partKind } from "./outlineKinds";
  import { topologyChecks } from "../src/parser/topologyChecks";
-@@ -70,10 +72,18 @@ import {
+@@ -70,10 +72,19 @@
  import { buildStreamlineTubes } from "../src/parser/streamlineTubes";
  import { renderFlowBalancePanel, FlowBalancePanelState } from "./flowBalancePanel";
  import { renderAlePanel, type AlePanelState } from "./alePanel";
 -import type { LoadStepInfo } from "../src/results/loadSteps";
 +import type { LoadStepInfo } from "../src/problemtype/loadSteps";
++import { beamSizeRange, caseBeamProfiles, matchBeamProfiles, sweepBeamProfiles } from "../src/parser/caseBeamProfiles";
 +import { conditionGlyphs as computeConditionGlyphs, previewConditionField } from "../src/parser/conditionGlyphs";
  import { renderShapeHistoryPanel, shapeHistoryColor, type ShapeHistoryPanelState } from "./shapeHistoryPanel";
  import type { ShapeHistoryResult } from "../src/parser/shapeHistory";
@@ -12399,7 +12399,7 @@ index 4d718cbd..fbdeb3e1 100644
  import { buildFlowBalanceRequest, defaultFlowBalanceForm } from "../src/parser/flowBalanceForm";
  import type { FlowBalance } from "../src/parser/flowBalance";
  import { renderModeAnimationPanel, updateModePhase, type ModePanelState } from "./modeAnimationPanel";
-@@ -236,7 +246,7 @@ import { SeriesPanelState, renderSeriesPanel } from "./seriesPanel";
+@@ -236,7 +247,7 @@
  import { initPlotPane } from "./plots/pane";
  import { femPlotContext } from "../src/parser/plot/fem";
  import { extractSubModelParts, findSubModelPart } from "../src/parser/subModelPartExtract";
@@ -12408,7 +12408,7 @@ index 4d718cbd..fbdeb3e1 100644
  import { ProbePanelState, renderProbePanel, probeResultToCsv } from "./probePanel";
  import type { ProbeResult } from "../src/parser/pathProbe";
  import { RecordPanelState, renderRecordPanel } from "./recordPanel";
-@@ -362,6 +372,33 @@ import {
+@@ -362,6 +373,33 @@
  import { noteFieldFire, drainPendingFieldFire } from "./fieldRegistry";
  import { setRuntimeLocale, t } from "../src/parser/i18n/runtime";
  import { initOpQueue, stageLoadedOps } from "./opQueue";
@@ -12442,7 +12442,7 @@ index 4d718cbd..fbdeb3e1 100644
  
  declare function acquireVsCodeApi(): { postMessage(msg: unknown): void };
  const vscode = acquireVsCodeApi();
-@@ -539,6 +576,7 @@ const appEl = document.getElementById("app") as HTMLElement;
+@@ -539,6 +577,7 @@
  const renderRoot = document.getElementById("render-root") as HTMLElement;
  const viewport = document.getElementById("viewport") as HTMLElement;
  // The VTK canvas + its overlays live in #vtk-sub, the top/left half of #viewport;
@@ -12450,7 +12450,7 @@ index 4d718cbd..fbdeb3e1 100644
  // parent to #vtk-sub so they stay pinned to the mesh view when the split opens.
  const vtkSub = (document.getElementById("vtk-sub") as HTMLElement) ?? viewport;
  const outlineEl = document.getElementById("outline") as HTMLElement;
-@@ -672,6 +710,14 @@ const linkPanelEl = document.createElement("div");
+@@ -672,6 +711,14 @@
  linkPanelEl.id = "link-panel";
  linkPanelEl.style.display = "none";
  vtkSub.appendChild(linkPanelEl);
@@ -12465,7 +12465,7 @@ index 4d718cbd..fbdeb3e1 100644
  
  const inspectPanelEl = document.createElement("div");
  inspectPanelEl.id = "inspect-panel";
-@@ -1265,6 +1311,7 @@ let shapeHistoryState: ShapeHistoryPanelState = {
+@@ -1265,6 +1312,7 @@
  };
  // Condition glyphs + preview (roadmap item 100): overlay state + a previewed
  // derived field held like the recovered flux (never in model/hostModel).
@@ -12473,7 +12473,7 @@ index 4d718cbd..fbdeb3e1 100644
  let previewField: FieldData | undefined;
  // Recovered flux (roadmap item 45): a DISPLAY-ONLY nodal field. It is held here, appended to
  // `fieldInfos` and never put in `model`/`hostModel`, so no save, export or op ever sees it.
-@@ -2562,6 +2609,7 @@ function handleHostMessage(event: MessageEvent): void {
+@@ -2562,6 +2610,7 @@
        setMeshModFields(model.fields, model.globals);
        setMeshModParts(model.subModelParts);
        setMeshModSpheres(spheres().cells > 0);
@@ -12481,7 +12481,7 @@ index 4d718cbd..fbdeb3e1 100644
        setVariablesModel(model.fields, model.subModelParts, model.globals);
        {
          const focusKey = consumePendingFocus();
-@@ -2663,6 +2711,7 @@ function handleHostMessage(event: MessageEvent): void {
+@@ -2663,6 +2712,7 @@
        setMeshModFields(model.fields, model.globals);
        setMeshModParts(model.subModelParts);
        setMeshModSpheres(spheres().cells > 0);
@@ -12489,7 +12489,7 @@ index 4d718cbd..fbdeb3e1 100644
        setVariablesModel(model.fields, model.subModelParts, model.globals);
        {
          const focusKey = consumePendingFocus();
-@@ -2905,6 +2954,17 @@ function handleHostMessage(event: MessageEvent): void {
+@@ -2905,6 +2955,17 @@
      case "linkState":
        onLinkState(msg as Record<string, unknown>);
        break;
@@ -12507,7 +12507,7 @@ index 4d718cbd..fbdeb3e1 100644
      case "selectionSeed":
        applySelectionSeed(msg as Record<string, unknown>);
        break;
-@@ -2966,6 +3026,51 @@ function handleHostMessage(event: MessageEvent): void {
+@@ -2966,6 +3027,51 @@
        else setMergeMeshPaths(paths, target);
        break;
      }
@@ -12559,7 +12559,7 @@ index 4d718cbd..fbdeb3e1 100644
      case "resetCamera":
        resetCamera();
        break;
-@@ -2982,6 +3087,7 @@ function handleHostMessage(event: MessageEvent): void {
+@@ -2982,6 +3088,7 @@
        toggleSpherePanel();
        break;
      case "beamDesigner": openDesigner(); break;
@@ -12567,7 +12567,15 @@ index 4d718cbd..fbdeb3e1 100644
      case "beams":
        toggleBeamPanel();
        break;
-@@ -3577,6 +3683,7 @@ function buildScene(resetCam = true): void {
+@@ -3524,6 +3631,7 @@
+   // a boundary condition that merely shares a structural part's Properties id
+   // cannot switch the whole rendering on. A sectionless line mesh (a 2D fluid
+   // skin, an imported wireframe) stays as plain lines.
++  refreshCaseBeams();
+   if (beams().elementsWithSection > 0) beamState.enabled = true;
+   if (beamState.enabled) applyBeamLayer();
+   if (beamVisible) renderBeamUI();
+@@ -3577,6 +3685,7 @@
    }
    // Condition glyphs (roadmap item 100) belong to the case; a rebuild drops
    // their pane props, so re-draw them while the toggle is on.
@@ -12575,7 +12583,7 @@ index 4d718cbd..fbdeb3e1 100644
    // A saved view waiting for its scene lands now; then whatever the scene
    // looks like becomes the baseline, so a rebuild (new frame, edit) that
    // merely re-created layers does not read as a user change worth saving.
-@@ -5370,6 +5477,21 @@ initOpQueue((msg) => vscode.postMessage(msg));
+@@ -5370,6 +5479,25 @@
  
  // --- Variables panel -----------------------------------------------------
  initVariablesPanel((msg) => vscode.postMessage(msg));
@@ -12592,12 +12600,16 @@ index 4d718cbd..fbdeb3e1 100644
 +// Condition glyphs + load preview (roadmap item 100): the sidebar owns the
 +// case state; the viewer draws from it through these accessors.
 +setCaseStateListener(() => {
++  if (model && prepared && refreshCaseBeams()) {
++    applyBeamLayer();
++    if (beamVisible) renderBeamUI();
++  }
 +  if (conditionGlyphsOn) applyConditionGlyphs();
 +});
  function editConstraints(): void {
    if (!model) return;
    const ids = activeSelectionSet()?.nodes;
-@@ -5382,6 +5504,46 @@ function editConstraints(): void {
+@@ -5382,6 +5510,46 @@
      selectConstraintForInspect(id);
    });
  }
@@ -12644,7 +12656,7 @@ index 4d718cbd..fbdeb3e1 100644
  function highlightPlotRegion(path:string):void {
    removeLayer("plot:region");if(!path||!model)return;
    const part=findSubModelPart(model,path);if(!part)return;
-@@ -5561,6 +5723,7 @@ function dispatchToolbarAction(action: string | undefined, _target?: HTMLElement
+@@ -5561,6 +5729,7 @@
    }
    else if (action === "spheres") toggleSpherePanel();
    else if (action === "beamDesigner") openDesigner();
@@ -12652,7 +12664,7 @@ index 4d718cbd..fbdeb3e1 100644
    else if (action === "beams") toggleBeamPanel();
    else if (action === "shells") toggleShellPanel();
    else if (action === "axes") toggleAxesPanel();
-@@ -5576,6 +5739,8 @@ function dispatchToolbarAction(action: string | undefined, _target?: HTMLElement
+@@ -5576,6 +5745,8 @@
    else if (action === "aleQuality") toggleAlePanel();
    else if (action === "shapeHistory") toggleShapeHistoryPanel();
    else if (action === "linkPreviews") toggleLinkPanel();
@@ -12661,7 +12673,7 @@ index 4d718cbd..fbdeb3e1 100644
    else if (action === "compareSplit") toggleCompare();
    else if (action === "dataTable") toggleDataTablePanel();
    else if (action === "plots") void plotPane.open();
-@@ -5933,6 +6098,8 @@ const LEFT_DOCK: { action: string; dismiss: () => void }[] = [
+@@ -5933,6 +6104,8 @@
    { action: "aleQuality", dismiss: () => dismissAlePanel() },
    { action: "shapeHistory", dismiss: () => dismissShapeHistoryPanel() },
    { action: "linkPreviews", dismiss: () => dismissLinkPanel() },
@@ -12670,7 +12682,7 @@ index 4d718cbd..fbdeb3e1 100644
  ];
  
  function closeLeftDockExcept(action: string): void {
-@@ -5976,7 +6143,8 @@ function showQualityPanel(): void {
+@@ -5976,7 +6149,8 @@
      onExport: () => postAnalysisCsv(qualityToCsv(report), "quality"),
      onGate: (require,maxInverted,maxDegenerate) => requestAnalysis({kind:"qualityGate",require,maxInverted,maxDegenerate}),
      onSelectCheck: (check) => applySelectionSeed({ name: check.label, kinds: { Elements: check.elements, Conditions: check.conditions } }),
@@ -12680,7 +12692,7 @@ index 4d718cbd..fbdeb3e1 100644
    qualityPanelEl.style.display = "";
    qualityVisible = true;
    scheduleViewSave();
-@@ -5984,6 +6152,42 @@ function showQualityPanel(): void {
+@@ -5984,6 +6158,42 @@
  }
  
  /** The rigid motions the case's supports leave, with one field per motion added for the animation. */
@@ -12723,7 +12735,7 @@ index 4d718cbd..fbdeb3e1 100644
  
  /** Take the panel off screen. Nothing else — see LEFT_DOCK. */
  function dismissQualityPanel(): void {
-@@ -6546,6 +6750,13 @@ function hideIntegralPanel(): void {
+@@ -6546,6 +6756,13 @@
  
  /** Ask the host, and show the pending state until it answers. */
  function requestIntegrals(): void {
@@ -12737,7 +12749,7 @@ index 4d718cbd..fbdeb3e1 100644
    integralState = { revolveAbout: integralState.revolveAbout };
    renderIntegrals();
    vscode.postMessage({ type: "meshAnalysis", kind: "integrate", ...(integralState.revolveAbout ? { revolveAbout: integralState.revolveAbout } : {}) });
-@@ -7979,6 +8190,102 @@ function renderShapeHistory(): void {
+@@ -7979,6 +8196,102 @@
    });
  }
  
@@ -12840,7 +12852,117 @@ index 4d718cbd..fbdeb3e1 100644
  function renderFlow(): void {
    renderFlowBalancePanel(flowPanelEl, flowState, {
      onClose: hideFlowPanel,
-@@ -11550,6 +11857,25 @@ function renderInspectUI(): void {
+@@ -8515,6 +8828,7 @@
+ 
+ function hideBeamPanel(): void {
+   dismissBeamPanel();
++  autoCaseBeams = false;
+   beamState.enabled = false;
+   applyBeamLayer();
+ }
+@@ -8530,6 +8844,11 @@
+     includeConditions: beamState.includeConditions,
+     fallbackDiameter: 2 * beamConstant(),
+   });
++  if (assignedProfiles.size) {
++    const frames = beamLocalAxes(model, { includeConditions: beamState.includeConditions });
++    const matched = matchBeamProfiles(assignedProfiles, frames, profiles.length);
++    if (matched.size) return { ...info, assigned: matched.size, ...beamSizeRange(profiles, matched) };
++  }
+   const shapes = { circle: 0, rect: 0, ibeam: 0, equivalent: 0 };
+   for (const p of profiles) {
+     if (p.shape === 0) shapes.circle++;
+@@ -8545,10 +8864,12 @@
+   const state: BeamPanelState = {
+     ...beamState,
+     constant: beamConstant(),
+-    showDetail: !beamsUseImpostors(),
++    showDetail: !!info.assigned || !beamsUseImpostors(),
+   };
+   const update = (patch: Partial<typeof beamState>): void => {
+     Object.assign(beamState, patch);
++    if (patch.enabled !== undefined) autoCaseBeams = false;
++    if (patch.resolution !== undefined) refreshCaseBeams();
+     renderBeamUI();
+     applyBeamLayer();
+   };
+@@ -8769,7 +9090,23 @@
+ }
+ 
+ /** One overlay layer per drawn profile shape (a glyph set has one source). */
+-const BEAM_LAYER_IDS = [BEAM_LAYER_ID, "beam:glyphs:rect", "beam:glyphs:ibeam"] as const;
++const BEAM_LAYER_IDS = [BEAM_LAYER_ID, "beam:glyphs:rect", "beam:glyphs:ibeam", "beam:case"] as const;
++
++let assignedProfiles: ReturnType<typeof caseBeamProfiles> = new Map();
++let autoCaseBeams = false;
++function refreshCaseBeams(): boolean {
++  if (!model) return false;
++  const previous = assignedProfiles.size;
++  assignedProfiles = caseBeamProfiles(model, currentCaseState()?.materials ?? [], beamState.resolution);
++  if (!previous && assignedProfiles.size && !beamState.enabled) {
++    autoCaseBeams = true;
++    beamState.enabled = true;
++  } else if (autoCaseBeams && !assignedProfiles.size) {
++    autoCaseBeams = false;
++    beamState.enabled = beams().elementsWithSection > 0;
++  }
++  return previous > 0 || assignedProfiles.size > 0;
++}
+ 
+ function applyBeamLayer(): void {
+   for (const id of BEAM_LAYER_IDS) removeLayer(id);
+@@ -8789,13 +9126,10 @@
+       // kept or dropped whole by its centre — so any non-circle profile forces
+       // the tessellated path even where the backend could ray-cast.
+       const impostors = beamsUseImpostors() && drawing.profiles.every((p) => p.shape === 0);
+-      let rMin = Infinity;
+-      let rMax = -Infinity;
+-      for (const p of drawing.profiles) {
+-        const r = Math.max(p.h, p.w) / 2;
+-        if (r < rMin) rMin = r;
+-        if (r > rMax) rMax = r;
+-      }
++      const frames = assignedProfiles.size ? beamLocalAxes(model, { includeConditions: beamState.includeConditions, coordOf }) : undefined;
++      const matched: ReturnType<typeof matchBeamProfiles> = frames
++        ? matchBeamProfiles(assignedProfiles, frames, drawing.profiles.length) : new Map();
++      let { radiusMin: rMin, radiusMax: rMax } = beamSizeRange(drawing.profiles, matched);
+       if (!(rMax > rMin)) {
+         rMin = 0;
+         rMax = Math.max(rMax, 1e-12);
+@@ -8804,7 +9138,7 @@
+       // scale covers mixed shapes instead of clipping the profiles.
+       const coloring = radiusColoring(
+         BEAM_COLOR,
+-        beamState.colorBySection && info.withSection > 0
++        beamState.colorBySection && (info.withSection > 0 || matched.size > 0)
+           ? {
+               stops: getColormap(beamState.colormap).stops,
+               min: rMin,
+@@ -8812,8 +9146,13 @@
+             }
+           : undefined
+       );
++      if (frames && matched.size) {
++        const geometry = backend.createGeometry(sweepBeamProfiles(drawing, frames, matched, beamState.thickness));
++        registerGlobalOverlay(BEAM_LAYER_IDS[3], () => glyphProp(geometry, coloring), geometry);
++      }
+       const groups = new Map<0 | 1 | 2, number[]>();
+       drawing.profiles.forEach((p, i) => {
++        if (matched.has(i)) return;
+         const list = groups.get(p.shape);
+         if (list) list.push(i);
+         else groups.set(p.shape, [i]);
+@@ -8848,6 +9187,9 @@
+       }
+     }
+   }
++  // The camera was fitted to the centreline. A newly assigned section
++  // can extend beyond its near plane, especially on inclined members.
++  if (layers.has(BEAM_LAYER_IDS[3])) eachPane(p => p.view.resetCameraClippingRange());
+   render();
+ }
+ 
+@@ -11550,6 +11892,25 @@
        const kind=target==="node"?"Nodal":inspectSelection?.entity?.kind==="Condition"?"Conditional":"Elemental";
        plotPane.plotPoint(kind,selection.id,variable);
      },
@@ -12866,7 +12988,7 @@ index 4d718cbd..fbdeb3e1 100644
      onFollowNode: (nodeId) => {
        if (followNodeId === nodeId) stopFollow();
        else startFollow(nodeId);
-@@ -12673,6 +12999,216 @@ function renderLinkUI(): void {
+@@ -12673,6 +13034,216 @@
    });
  }
  
@@ -13083,7 +13205,7 @@ index 4d718cbd..fbdeb3e1 100644
  function toggleLinkPanel(): void {
    if (linkPanelVisible) hideLinkPanel();
    else showLinkPanel();
-@@ -12756,6 +13292,7 @@ function panelOpen(id: PanelId): boolean {
+@@ -12756,6 +13327,7 @@
      case "bookmarks": return bookmarksVisible;
      case "record": return recordVisible;
      case "link": return linkPanelVisible;
@@ -13091,7 +13213,7 @@ index 4d718cbd..fbdeb3e1 100644
    }
  }
  
-@@ -12784,6 +13321,7 @@ function openPanel(id: PanelId): void {
+@@ -12784,6 +13356,7 @@
      case "bookmarks": if (!bookmarksVisible) showBookmarksPanel(); break;
      case "record": if (!recordVisible) showRecordPanel(); break;
      case "link": if (!linkPanelVisible) showLinkPanel(); break;
@@ -14556,3 +14678,64 @@ index 037a7950..c413fd72 100644
  
  export interface TimelineCallbacks {
    onResample?: (message: unknown) => void;
+diff --git b/webview/beamPanel.ts a/webview/beamPanel.ts
+--- b/webview/beamPanel.ts
++++ a/webview/beamPanel.ts
+@@ -47,6 +47,7 @@
+  */
+ export interface BeamPanelInfo extends BeamStats {
+   /** The suggested constant (a twentieth of the median element length). */
++  assigned?: number;
+   suggested: number;
+   /** Drawn shapes this session: circles (equivalent where named), rectangles, I-beams. */
+   shapes?: { circle: number; rect: number; ibeam: number; equivalent: number };
+@@ -107,14 +108,15 @@
+   // --- where the sections come from ---
+   const summary = document.createElement("div");
+   summary.className = "meshsize-summary";
+-  summary.textContent =
+-    info.withSection > 0
++  summary.textContent = info.assigned
++    ? `${info.assigned} of ${info.cells} line cells use case dimensions. Other members use mesh profiles or the fallback radius.`
++    : info.withSection > 0
+       ? `CROSS_AREA — ${info.withSection.toLocaleString()} of ${info.cells.toLocaleString()} line cells ` +
+         `(radius ${fmt(info.radiusMin)} … ${fmt(info.radiusMax)})`
+       : `No CROSS_AREA — ${info.cells.toLocaleString()} line cells drawn at the constant below`;
+   container.appendChild(summary);
+ 
+-  if (info.withSection > 0 && info.elementsWithSection === 0) {
++  if (!info.assigned && info.withSection > 0 && info.elementsWithSection === 0) {
+     // The mesh resolves sections, but only on conditions — i.e. it looks like a
+     // boundary skin sharing a part's Properties. Say so, rather than leaving
+     // the user wondering why nothing turned on by itself.
+@@ -161,8 +163,8 @@
+       state.constant,
+       Math.max(1e-9, info.suggested / 10),
+       handlers.onConstant,
+-      info.withSection > 0
+-        ? "Used for line cells with no CROSS_AREA"
++      info.assigned || info.withSection > 0
++        ? "Used for line cells without a case section or CROSS_AREA"
+         : "Used for every line cell (this mesh declares no section)"
+     )
+   );
+@@ -212,7 +214,7 @@
+   }
+ 
+   // --- colour ---
+-  if (info.withSection > 0 && info.radiusMax > info.radiusMin) {
++  if ((info.assigned || info.withSection > 0) && info.radiusMax > info.radiusMin) {
+     container.appendChild(sectionLabel("Colour"));
+     const colorRow = document.createElement("div");
+     colorRow.className = "meshsize-actions";
+@@ -233,7 +235,9 @@
+   // --- the limit worth stating ---
+   const note = document.createElement("div");
+   note.className = "meshsize-summary";
+-  if (info.shapes && (info.shapes.rect > 0 || info.shapes.ibeam > 0)) {
++  if (info.assigned) {
++    note.textContent = "Case sections use local axis 2 for height and axis 3 for width. Set thickness to 1 for true size.";
++  } else if (info.shapes && (info.shapes.rect > 0 || info.shapes.ibeam > 0)) {
+     const parts: string[] = [];
+     if (info.shapes.circle > 0) parts.push(`${info.shapes.circle.toLocaleString()} circular`);
+     if (info.shapes.rect > 0) parts.push(`${info.shapes.rect.toLocaleString()} rectangular`);
