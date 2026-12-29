@@ -1,0 +1,1702 @@
+{
+  "name": "vscode-mdpa",
+  "displayName": "%displayName%",
+  "description": "%description%",
+  "version": "6.12.0",
+  "icon": "images/icon_transparency.png",
+  "publisher": "kratos-multiphysics",
+  "license": "AGPL-3.0-or-later",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/loumalouomega/VSCode-MDPA-Preview.git"
+  },
+  "engines": {
+    "vscode": "^1.150.0"
+  },
+  "categories": [
+    "Visualization",
+    "Programming Languages"
+  ],
+  "keywords": [
+    "kratos",
+    "mdpa",
+    "mesh",
+    "finite element",
+    "fem",
+    "vtk",
+    "vtu",
+    "paraview",
+    "stl",
+    "obj",
+    "ply",
+    "gmsh",
+    "abaqus",
+    "nastran",
+    "meshio",
+    "unv",
+    "su2",
+    "xdmf",
+    "medit",
+    "exodus"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "mdpa",
+        "aliases": [
+          "Kratos MDPA",
+          "mdpa"
+        ],
+        "extensions": [
+          ".mdpa"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "mdpa",
+        "scopeName": "source.mdpa",
+        "path": "./syntaxes/mdpa.tmLanguage.json"
+      }
+    ],
+    "customEditors": [
+      {
+        "viewType": "kratos.mdpaPreview",
+        "displayName": "%customEditor.kratos.mdpaPreview.displayName%",
+        "selector": [
+          {
+            "filenamePattern": "*.mdpa"
+          }
+        ],
+        "priority": "option"
+      },
+      {
+        "viewType": "kratos.vtkPreview",
+        "displayName": "%customEditor.kratos.vtkPreview.displayName%",
+        "selector": [
+          {
+            "filenamePattern": "*.vtk"
+          },
+          {
+            "filenamePattern": "*.vtu"
+          },
+          {
+            "filenamePattern": "*.vtp"
+          },
+          {
+            "filenamePattern": "*.vti"
+          },
+          {
+            "filenamePattern": "*.vts"
+          },
+          {
+            "filenamePattern": "*.vtr"
+          },
+          {
+            "filenamePattern": "*.vtm"
+          },
+          {
+            "filenamePattern": "*.stl"
+          },
+          {
+            "filenamePattern": "*.obj"
+          },
+          {
+            "filenamePattern": "*.ply"
+          },
+          {
+            "filenamePattern": "*.msh"
+          },
+          {
+            "filenamePattern": "*.inp"
+          },
+          {
+            "filenamePattern": "*.avs"
+          },
+          {
+            "filenamePattern": "*.bdf"
+          },
+          {
+            "filenamePattern": "*.case"
+          },
+          {
+            "filenamePattern": "*.cgns"
+          },
+          {
+            "filenamePattern": "*.dat"
+          },
+          {
+            "filenamePattern": "*.dato"
+          },
+          {
+            "filenamePattern": "*.dex"
+          },
+          {
+            "filenamePattern": "*.e"
+          },
+          {
+            "filenamePattern": "*.ele"
+          },
+          {
+            "filenamePattern": "*.ex2"
+          },
+          {
+            "filenamePattern": "*.exo"
+          },
+          {
+            "filenamePattern": "*.f3grid"
+          },
+          {
+            "filenamePattern": "*.fem"
+          },
+          {
+            "filenamePattern": "*.foam"
+          },
+          {
+            "filenamePattern": "*.foamcloud"
+          },
+          {
+            "filenamePattern": "*.geo"
+          },
+          {
+            "filenamePattern": "*.h5m"
+          },
+          {
+            "filenamePattern": "*.hmf"
+          },
+          {
+            "filenamePattern": "*.ip"
+          },
+          {
+            "filenamePattern": "*.med"
+          },
+          {
+            "filenamePattern": "*.mesh"
+          },
+          {
+            "filenamePattern": "*.meshb"
+          },
+          {
+            "filenamePattern": "*.mff"
+          },
+          {
+            "filenamePattern": "*.mfm"
+          },
+          {
+            "filenamePattern": "*.mphtxt"
+          },
+          {
+            "filenamePattern": "*.nas"
+          },
+          {
+            "filenamePattern": "*.node"
+          },
+          {
+            "filenamePattern": "*.off"
+          },
+          {
+            "filenamePattern": "*.pf3"
+          },
+          {
+            "filenamePattern": "*.poly"
+          },
+          {
+            "filenamePattern": "*.post"
+          },
+          {
+            "filenamePattern": "*.su2"
+          },
+          {
+            "filenamePattern": "*.tec"
+          },
+          {
+            "filenamePattern": "*.ugrid"
+          },
+          {
+            "filenamePattern": "*.unv"
+          },
+          {
+            "filenamePattern": "*.vol"
+          },
+          {
+            "filenamePattern": "*.wkt"
+          },
+          {
+            "filenamePattern": "*.xdmf"
+          },
+          {
+            "filenamePattern": "*.xmf"
+          },
+          {
+            "filenamePattern": "*.xml"
+          },
+          {
+            "filenamePattern": "*.post.msh"
+          },
+          {
+            "filenamePattern": "*.post.res"
+          },
+          {
+            "filenamePattern": "*.post.bin"
+          },
+          {
+            "filenamePattern": "*.post.h5"
+          },
+          {
+            "filenamePattern": "*.frd"
+          },
+          {
+            "filenamePattern": "*.hdf"
+          },
+          {
+            "filenamePattern": "*.dyn"
+          },
+          {
+            "filenamePattern": "*.k"
+          },
+          {
+            "filenamePattern": "*.key"
+          },
+          {
+            "filenamePattern": "*.pcd"
+          },
+          {
+            "filenamePattern": "*.dxf"
+          },
+          {
+            "filenamePattern": "*.vtkhdf"
+          },
+          {
+            "filenamePattern": "*.xyz"
+          },
+          {
+            "filenamePattern": "*.xyzn"
+          },
+          {
+            "filenamePattern": "*.xyzrgb"
+          },
+          {
+            "filenamePattern": "*.pvd"
+          },
+          {
+            "filenamePattern": "*.pvtu"
+          },
+          {
+            "filenamePattern": "*.pvtp"
+          },
+          {
+            "filenamePattern": "*.h5"
+          },
+          {
+            "filenamePattern": "*.fil"
+          },
+          {
+            "filenamePattern": "*.cad.json"
+          },
+          {
+            "filenamePattern": "*.step"
+          },
+          {
+            "filenamePattern": "*.stp"
+          },
+          {
+            "filenamePattern": "*.igs"
+          },
+          {
+            "filenamePattern": "*.iges"
+          },
+          {
+            "filenamePattern": "*.csg"
+          },
+          {
+            "filenamePattern": "*.sol"
+          },
+          {
+            "filenamePattern": "*.solb"
+          },
+          {
+            "filenamePattern": "*.glb"
+          },
+          {
+            "filenamePattern": "*.gltf"
+          },
+          {
+            "filenamePattern": "*.rst"
+          },
+          {
+            "filenamePattern": "*.rth"
+          },
+          {
+            "filenamePattern": "*.d3plot"
+          },
+          {
+            "filenamePattern": "*.t19"
+          },
+          {
+            "filenamePattern": "*.op2"
+          },
+          {
+            "filenamePattern": "*.xplt"
+          },
+          {
+            "filenamePattern": "*.mail"
+          },
+          {
+            "filenamePattern": "*.feb"
+          },
+          {
+            "filenamePattern": "*.neu"
+          },
+          {
+            "filenamePattern": "*.xda"
+          },
+          {
+            "filenamePattern": "*.xdr"
+          },
+          {
+            "filenamePattern": "*.xda.gz"
+          },
+          {
+            "filenamePattern": "*.xda.bz2"
+          },
+          {
+            "filenamePattern": "*.xdr.gz"
+          },
+          {
+            "filenamePattern": "*.xdr.bz2"
+          },
+          {
+            "filenamePattern": "*.mphbin"
+          },
+          {
+            "filenamePattern": "*.pat"
+          },
+          {
+            "filenamePattern": "*.out"
+          },
+          {
+            "filenamePattern": "*.rad"
+          },
+          {
+            "filenamePattern": "*.z88"
+          },
+          {
+            "filenamePattern": "*.elmer"
+          },
+          {
+            "filenamePattern": "z88i1.txt"
+          },
+          {
+            "filenamePattern": "z88structure.txt"
+          },
+          {
+            "filenamePattern": "mesh.header"
+          },
+          {
+            "filenamePattern": "*.mesh.??????"
+          },
+          {
+            "filenamePattern": "*.3mf"
+          },
+          {
+            "filenamePattern": "*.grd"
+          },
+          {
+            "filenamePattern": "*.14"
+          },
+          {
+            "filenamePattern": "*.gii"
+          },
+          {
+            "filenamePattern": "*.las"
+          },
+          {
+            "filenamePattern": "*.re2"
+          },
+          {
+            "filenamePattern": "*.fld"
+          },
+          {
+            "filenamePattern": "*.pyfrm"
+          },
+          {
+            "filenamePattern": "*.slf"
+          },
+          {
+            "filenamePattern": "*.srf"
+          },
+          {
+            "filenamePattern": "*.nc"
+          },
+          {
+            "filenamePattern": "*.p3d"
+          },
+          {
+            "filenamePattern": "*.p3dfmt"
+          },
+          {
+            "filenamePattern": "*.pial"
+          },
+          {
+            "filenamePattern": "*.white"
+          },
+          {
+            "filenamePattern": "*.inflated"
+          },
+          {
+            "filenamePattern": "*.orig"
+          },
+          {
+            "filenamePattern": "*.smoothwm"
+          },
+          {
+            "filenamePattern": "*.sphere"
+          },
+          {
+            "filenamePattern": "*.vdb"
+          },
+          {
+            "filenamePattern": "*.pvti"
+          },
+          {
+            "filenamePattern": "*.pvtr"
+          },
+          {
+            "filenamePattern": "*.pvts"
+          },
+          {
+            "filenamePattern": "*.cas"
+          }
+        ],
+        "priority": "option"
+      }
+    ],
+    "views": {
+      "kratosMdpa": [
+        {
+          "id": "kratos.start",
+          "name": "%view.kratos.start.name%"
+        },
+        {
+          "id": "kratos.recentMeshes",
+          "name": "%view.kratos.recentMeshes.name%",
+          "when": "kratos.hasRecentMeshes"
+        },
+        {
+          "id": "kratos.runsSidebar",
+          "name": "%view.kratos.runsSidebar.name%",
+          "when": "kratos.hasRuns"
+        }
+      ],
+      "explorer": [
+        {
+          "id": "kratos.runs",
+          "name": "%view.kratos.runs.name%",
+          "when": "kratos.hasRuns"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "kratos.materials.previewTables",
+        "title": "%command.kratos.materials.previewTables.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
+        "command": "kratos.mesh.plotBuilder",
+        "title": "%command.kratos.mesh.plotBuilder.title%"
+      },
+      {
+        "command": "kratos.mdpa.openPreview",
+        "title": "%command.kratos.mdpa.openPreview.title%",
+        "category": "%category.KratosMdpa%",
+        "icon": {
+          "light": "images/icon_transparency.png",
+          "dark": "images/icon_transparency.png"
+        }
+      },
+      {
+        "command": "kratos.mesh.open",
+        "title": "%command.kratos.mesh.open.title%",
+        "category": "%category.KratosMesh%"
+      },
+      {
+        "command": "kratos.mesh.openFoamCloud",
+        "title": "%command.kratos.mesh.openFoamCloud.title%",
+        "category": "%category.KratosMesh%"
+      },
+      {
+        "command": "kratos.mesh.reload",
+        "title": "%command.kratos.mesh.reload.title%",
+        "category": "%category.KratosMesh%"
+      },
+      {
+        "command": "kratos.mesh.save",
+        "title": "%command.kratos.mesh.save.title%",
+        "category": "%category.KratosMesh%"
+      },
+      {
+        "command": "kratos.mesh.saveAs",
+        "title": "%command.kratos.mesh.saveAs.title%",
+        "category": "%category.KratosMesh%"
+      },
+      {
+        "command": "kratos.mesh.undo",
+        "title": "%command.kratos.mesh.undo.title%",
+        "category": "%category.KratosMesh%"
+      },
+      {
+        "command": "kratos.mesh.redo",
+        "title": "%command.kratos.mesh.redo.title%",
+        "category": "%category.KratosMesh%"
+      },
+      {
+        "command": "kratos.mesh.export",
+        "title": "%command.kratos.mesh.export.title%",
+        "category": "%category.KratosMesh%"
+      },
+      {
+        "command": "kratos.mesh.exportSkin",
+        "title": "%command.kratos.mesh.exportSkin.title%",
+        "category": "%category.KratosMesh%"
+      },
+      {
+        "command": "kratos.mesh.exportPartitions",
+        "title": "%command.kratos.mesh.exportPartitions.title%",
+        "category": "%category.KratosMesh%"
+      },
+      {
+        "command": "kratos.mesh.splitMesh",
+        "title": "%command.kratos.mesh.splitMesh.title%",
+        "category": "%category.KratosMesh%"
+      },
+      {
+        "command": "kratos.mesh.exportSimplified",
+        "title": "%command.kratos.mesh.exportSimplified.title%",
+        "category": "%category.KratosMesh%"
+      },
+      {
+        "command": "kratos.mesh.exportTessellated",
+        "title": "%command.kratos.mesh.exportTessellated.title%",
+        "category": "%category.KratosMesh%"
+      },
+      {
+        "command": "kratos.mesh.exportGrid",
+        "title": "%command.kratos.mesh.exportGrid.title%",
+        "category": "%category.KratosMesh%"
+      },
+      {
+        "command": "kratos.mesh.exportOctree",
+        "title": "%command.kratos.mesh.exportOctree.title%",
+        "category": "%category.KratosMesh%"
+      },
+      {
+        "command": "kratos.mesh.exportKernelOp",
+        "title": "%command.kratos.mesh.exportKernelOp.title%",
+        "category": "%category.KratosMesh%"
+      },
+      {
+        "command": "kratos.mesh.exportCadSurface",
+        "title": "%command.kratos.mesh.exportCadSurface.title%",
+        "category": "%category.KratosMesh%"
+      },
+      {
+        "command": "kratos.mesh.generate",
+        "title": "%command.kratos.mesh.generate.title%",
+        "category": "%category.KratosMesh%"
+      },
+      {
+        "command": "kratos.mesh.packSeries",
+        "title": "%command.kratos.mesh.packSeries.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
+        "command": "kratos.mesh.batchTransform",
+        "title": "%command.kratos.mesh.batchTransform.title%",
+        "category": "%category.KratosMesh%"
+      },
+      {
+        "command": "kratos.mesh.exportTable",
+        "title": "%command.kratos.mesh.exportTable.title%",
+        "category": "%category.KratosMesh%"
+      },
+      {
+        "command": "kratos.problem.save",
+        "title": "%command.kratos.problem.save.title%",
+        "category": "%category.KratosMesh%"
+      },
+      {
+        "command": "kratos.problem.load",
+        "title": "%command.kratos.problem.load.title%",
+        "category": "%category.KratosMesh%"
+      },
+      {
+        "command": "kratos.mdpa.resetCamera",
+        "title": "%command.kratos.mdpa.resetCamera.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
+        "command": "kratos.mdpa.toggleNodeIds",
+        "title": "%command.kratos.mdpa.toggleNodeIds.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
+        "command": "kratos.mdpa.computeQuality",
+        "title": "%command.kratos.mdpa.computeQuality.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
+        "command": "kratos.mdpa.fieldVisualization",
+        "title": "%command.kratos.mdpa.fieldVisualization.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
+        "command": "kratos.mdpa.sphereGlyphs",
+        "title": "%command.kratos.mdpa.sphereGlyphs.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
+        "command": "kratos.mdpa.beamGlyphs",
+        "title": "%command.kratos.mdpa.beamGlyphs.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
+        "command": "kratos.mdpa.beamDesigner",
+        "title": "%command.kratos.mdpa.beamDesigner.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
+        "command": "kratos.mdpa.industrialPortal",
+        "title": "%command.kratos.mdpa.industrialPortal.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
+        "command": "kratos.mdpa.shellSections",
+        "title": "%command.kratos.mdpa.shellSections.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
+        "command": "kratos.mdpa.localAxes",
+        "title": "%command.kratos.mdpa.localAxes.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
+        "command": "kratos.mdpa.meshSize",
+        "title": "%command.kratos.mdpa.meshSize.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
+        "command": "kratos.mdpa.findEntity",
+        "title": "%command.kratos.mdpa.findEntity.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
+        "command": "kratos.mdpa.screenshot",
+        "title": "%command.kratos.mdpa.screenshot.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
+        "command": "kratos.mdpa.commandLine",
+        "title": "%command.kratos.mdpa.commandLine.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
+        "command": "kratos.mdpa.faceNormals",
+        "title": "%command.kratos.mdpa.faceNormals.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
+        "command": "kratos.mdpa.fieldIntegrals",
+        "title": "%command.kratos.mdpa.fieldIntegrals.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
+        "command": "kratos.mdpa.streamlines",
+        "title": "%command.kratos.mdpa.streamlines.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
+        "command": "kratos.mdpa.optimizationProgress",
+        "title": "%command.kratos.mdpa.optimizationProgress.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
+        "command": "kratos.mdpa.windTunnel",
+        "title": "%command.kratos.mdpa.windTunnel.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
+        "command": "kratos.mdpa.flowBalance",
+        "title": "%command.kratos.mdpa.flowBalance.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
+        "command": "kratos.mdpa.recoverFlux",
+        "title": "%command.kratos.mdpa.recoverFlux.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
+        "command": "kratos.mdpa.sectionResultant",
+        "title": "%command.kratos.mdpa.sectionResultant.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
+        "command": "kratos.mdpa.loadCombine",
+        "title": "%command.kratos.mdpa.loadCombine.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
+        "command": "kratos.mdpa.modeAnimation",
+        "title": "%command.kratos.mdpa.modeAnimation.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
+        "command": "kratos.mdpa.aleQuality",
+        "title": "%command.kratos.mdpa.aleQuality.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
+        "command": "kratos.mdpa.shapeHistory",
+        "title": "%command.kratos.mdpa.shapeHistory.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
+        "command": "kratos.mdpa.linkPreviews",
+        "title": "%command.kratos.mdpa.linkPreviews.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
+        "command": "kratos.mdpa.compareInSplit",
+        "title": "%command.kratos.mdpa.compareInSplit.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
+        "command": "kratos.mdpa.dataTable",
+        "title": "%command.kratos.mdpa.dataTable.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
+        "command": "kratos.mdpa.exportReport",
+        "title": "%command.kratos.mdpa.exportReport.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
+        "command": "kratos.mdpa.volume",
+        "title": "%command.kratos.mdpa.volume.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
+        "command": "kratos.mdpa.lighting",
+        "title": "%command.kratos.mdpa.lighting.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
+        "command": "kratos.mdpa.propertiesEditor",
+        "title": "%command.kratos.mdpa.propertiesEditor.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
+        "command": "kratos.mdpa.cameraBookmarks",
+        "title": "%command.kratos.mdpa.cameraBookmarks.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
+        "command": "kratos.mdpa.record",
+        "title": "%command.kratos.mdpa.record.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
+        "command": "kratos.mdpa.whatsNew",
+        "title": "%command.kratos.mdpa.whatsNew.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
+        "command": "kratos.vtk.openPreview",
+        "title": "%command.kratos.vtk.openPreview.title%",
+        "category": "%category.KratosVtk%",
+        "icon": {
+          "light": "images/icon_transparency.png",
+          "dark": "images/icon_transparency.png"
+        }
+      },
+      {
+        "command": "kratos.case.generate",
+        "title": "%command.kratos.case.generate.title%",
+        "category": "%category.KratosCase%"
+      },
+      {
+        "command": "kratos.case.run",
+        "title": "%command.kratos.case.run.title%",
+        "category": "%category.KratosCase%"
+      },
+      {
+        "command": "kratos.case.stop",
+        "title": "%command.kratos.case.stop.title%",
+        "category": "%category.KratosCase%",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "kratos.case.exportResults",
+        "title": "%command.kratos.case.exportResults.title%",
+        "category": "%category.KratosCase%"
+      },
+      {
+        "command": "kratos.case.openResults",
+        "title": "%command.kratos.case.openResults.title%",
+        "category": "%category.KratosCase%"
+      },
+      {
+        "command": "kratos.case.selectKratosPath",
+        "title": "%command.kratos.case.selectKratosPath.title%",
+        "category": "%category.KratosCase%"
+      },
+      {
+        "command": "kratos.runs.stopAll",
+        "title": "%command.kratos.runs.stopAll.title%",
+        "category": "%category.KratosRuns%",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "kratos.runs.clearFinished",
+        "title": "%command.kratos.runs.clearFinished.title%",
+        "category": "%category.KratosRuns%",
+        "icon": "$(clear-all)"
+      },
+      {
+        "command": "kratos.runs.refresh",
+        "title": "%command.kratos.runs.refresh.title%",
+        "category": "%category.KratosRuns%",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "kratos.runs.stop",
+        "title": "%command.kratos.runs.stop.title%",
+        "category": "%category.KratosRuns%",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "kratos.runs.showLog",
+        "title": "%command.kratos.runs.showLog.title%",
+        "category": "%category.KratosRuns%",
+        "icon": "$(output)"
+      },
+      {
+        "command": "kratos.runs.openResults",
+        "title": "%command.kratos.runs.openResults.title%",
+        "category": "%category.KratosRuns%",
+        "icon": "$(graph)"
+      },
+      {
+        "command": "kratos.runs.openStageResults",
+        "title": "%command.kratos.runs.openStageResults.title%",
+        "category": "%category.KratosRuns%",
+        "icon": "$(layers)"
+      },
+      {
+        "command": "kratos.runs.remove",
+        "title": "%command.kratos.runs.remove.title%",
+        "category": "%category.KratosRuns%"
+      },
+      {
+        "command": "kratos.runs.packResults",
+        "title": "%command.kratos.runs.packResults.title%",
+        "category": "%category.KratosRuns%"
+      },
+      {
+        "command": "kratos.runs.exportResults",
+        "title": "%command.kratos.runs.exportResults.title%",
+        "category": "%category.KratosRuns%"
+      },
+      {
+        "command": "kratos.runs.exportConvergence",
+        "title": "%command.kratos.runs.exportConvergence.title%",
+        "category": "%category.KratosRuns%"
+      },
+      {
+        "command": "kratos.runs.plotConvergence",
+        "title": "%command.kratos.runs.plotConvergence.title%",
+        "category": "%category.KratosRuns%"
+      },
+      {
+        "command": "kratos.runs.plotOptimization",
+        "title": "%command.kratos.runs.plotOptimization.title%",
+        "category": "%category.KratosRuns%"
+      },
+      {
+        "command": "kratos.runs.openDesignFields",
+        "title": "%command.kratos.runs.openDesignFields.title%",
+        "category": "%category.KratosRuns%"
+      },
+      {
+        "command": "kratos.runs.exportOptimizedCad",
+        "title": "%command.kratos.runs.exportOptimizedCad.title%",
+        "category": "%category.KratosRuns%"
+      },
+      {
+        "command": "kratos.runs.plotSingularValues",
+        "title": "%command.kratos.runs.plotSingularValues.title%",
+        "category": "%category.KratosRuns%"
+      },
+      {
+        "command": "kratos.runs.showHromElements",
+        "title": "%command.kratos.runs.showHromElements.title%",
+        "category": "%category.KratosRuns%"
+      },
+      {
+        "command": "kratos.runs.exportMonitors",
+        "title": "%command.kratos.runs.exportMonitors.title%",
+        "category": "%category.KratosRuns%"
+      },
+      {
+        "command": "kratos.runs.plotMonitors",
+        "title": "%command.kratos.runs.plotMonitors.title%",
+        "category": "%category.KratosRuns%"
+      },
+      {
+        "command": "kratos.runs.plotMonitorPair",
+        "title": "%command.kratos.runs.plotMonitorPair.title%",
+        "category": "%category.KratosRuns%"
+      },
+      {
+        "command": "kratos.runs.revealCase",
+        "title": "%command.kratos.runs.revealCase.title%",
+        "category": "%category.KratosRuns%"
+      },
+      {
+        "command": "kratos.runs.compare",
+        "title": "%command.kratos.runs.compare.title%",
+        "category": "%category.KratosRuns%"
+      },
+      {
+        "command": "kratos.runs.quantityAcrossRuns",
+        "title": "%command.kratos.runs.quantityAcrossRuns.title%",
+        "category": "%category.KratosRuns%"
+      },
+      {
+        "command": "kratos.preview.openEmpty",
+        "title": "%command.kratos.preview.openEmpty.title%",
+        "category": "%category.KratosMesh%"
+      },
+      {
+        "command": "kratos.recent.open",
+        "title": "%command.kratos.recent.open.title%",
+        "category": "%category.KratosMesh%"
+      },
+      {
+        "command": "kratos.recent.remove",
+        "title": "%command.kratos.recent.remove.title%",
+        "category": "%category.KratosMesh%",
+        "icon": "$(close)"
+      },
+      {
+        "command": "kratos.recent.clear",
+        "title": "%command.kratos.recent.clear.title%",
+        "category": "%category.KratosMesh%",
+        "icon": "$(clear-all)"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "kratos.mesh.open",
+        "key": "ctrl+o",
+        "mac": "cmd+o",
+        "when": "activeCustomEditorId == 'kratos.mdpaPreview' || activeCustomEditorId == 'kratos.vtkPreview'"
+      },
+      {
+        "command": "kratos.mesh.reload",
+        "key": "ctrl+alt+r",
+        "mac": "cmd+alt+r",
+        "when": "activeCustomEditorId == 'kratos.mdpaPreview' || activeCustomEditorId == 'kratos.vtkPreview'"
+      },
+      {
+        "command": "kratos.mesh.save",
+        "key": "ctrl+s",
+        "mac": "cmd+s",
+        "when": "activeCustomEditorId == 'kratos.mdpaPreview' || activeCustomEditorId == 'kratos.vtkPreview'"
+      },
+      {
+        "command": "kratos.mesh.saveAs",
+        "key": "ctrl+shift+s",
+        "mac": "cmd+shift+s",
+        "when": "activeCustomEditorId == 'kratos.mdpaPreview' || activeCustomEditorId == 'kratos.vtkPreview'"
+      },
+      {
+        "command": "kratos.mesh.undo",
+        "key": "ctrl+z",
+        "mac": "cmd+z",
+        "when": "activeCustomEditorId == 'kratos.mdpaPreview' || activeCustomEditorId == 'kratos.vtkPreview'"
+      },
+      {
+        "command": "kratos.mesh.redo",
+        "key": "ctrl+shift+z",
+        "mac": "cmd+shift+z",
+        "when": "activeCustomEditorId == 'kratos.mdpaPreview' || activeCustomEditorId == 'kratos.vtkPreview'"
+      },
+      {
+        "command": "kratos.mesh.export",
+        "key": "ctrl+e",
+        "mac": "cmd+e",
+        "when": "activeCustomEditorId == 'kratos.mdpaPreview' || activeCustomEditorId == 'kratos.vtkPreview'"
+      },
+      {
+        "command": "kratos.problem.save",
+        "key": "ctrl+alt+s",
+        "mac": "cmd+alt+s",
+        "when": "activeCustomEditorId == 'kratos.mdpaPreview' || activeCustomEditorId == 'kratos.vtkPreview'"
+      },
+      {
+        "command": "kratos.problem.load",
+        "key": "ctrl+alt+o",
+        "mac": "cmd+alt+o",
+        "when": "activeCustomEditorId == 'kratos.mdpaPreview' || activeCustomEditorId == 'kratos.vtkPreview'"
+      },
+      {
+        "command": "kratos.mdpa.screenshot",
+        "key": "ctrl+alt+p",
+        "mac": "cmd+alt+p",
+        "when": "activeCustomEditorId == 'kratos.mdpaPreview' || activeCustomEditorId == 'kratos.vtkPreview'"
+      }
+    ],
+    "configuration": {
+      "title": "%configuration.title%",
+      "properties": {
+        "kratos.showWhatsNew": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "%config.kratos.showWhatsNew.markdownDescription%"
+        },
+        "kratos.pythonPath": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "%config.kratos.pythonPath.markdownDescription%"
+        },
+        "kratos.pythonCompanionPath": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "%config.kratos.pythonCompanionPath.markdownDescription%"
+        },
+        "kratos.installPath": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "%config.kratos.installPath.markdownDescription%"
+        },
+        "kratos.extraEnv": {
+          "type": "object",
+          "default": {},
+          "additionalProperties": {
+            "type": "string"
+          },
+          "markdownDescription": "%config.kratos.extraEnv.markdownDescription%"
+        },
+        "kratos.problemtypes.extraPaths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            ".kratos/problemtypes"
+          ],
+          "markdownDescription": "%config.kratos.problemtypes.extraPaths.markdownDescription%"
+        },
+        "kratos.materials.extraPaths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            ".kratos/materials"
+          ],
+          "markdownDescription": "%config.kratos.materials.extraPaths.markdownDescription%"
+        },
+        "kratos.recipes.extraPaths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            ".kratos/recipes"
+          ],
+          "markdownDescription": "%config.kratos.recipes.extraPaths.markdownDescription%"
+        },
+        "kratos.flowgraph.splitOrientation": {
+          "type": "string",
+          "enum": [
+            "horizontal",
+            "vertical"
+          ],
+          "enumDescriptions": [
+            "%config.kratos.flowgraph.splitOrientation.enumDescriptions.0%",
+            "%config.kratos.flowgraph.splitOrientation.enumDescriptions.1%"
+          ],
+          "default": "horizontal",
+          "markdownDescription": "%config.kratos.flowgraph.splitOrientation.markdownDescription%"
+        },
+        "kratos.flowgraph.assetPathOverride": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "%config.kratos.flowgraph.assetPathOverride.markdownDescription%"
+        },
+        "kratos.preview.autoSave": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "%config.kratos.preview.autoSave.markdownDescription%"
+        },
+        "kratos.export.provenance": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "sidecar",
+            "none"
+          ],
+          "enumDescriptions": [
+            "%config.kratos.export.provenance.enumDescriptions.0%",
+            "%config.kratos.export.provenance.enumDescriptions.1%",
+            "%config.kratos.export.provenance.enumDescriptions.2%"
+          ],
+          "default": "auto",
+          "markdownDescription": "%config.kratos.export.provenance.markdownDescription%"
+        },
+        "kratos.preview.summaryThresholdMb": {
+          "type": "number",
+          "default": 250,
+          "minimum": 0,
+          "markdownDescription": "%config.kratos.preview.summaryThresholdMb.markdownDescription%"
+        },
+        "kratos.preview.frameCacheMb": {
+          "type": "number",
+          "default": 256,
+          "minimum": 0,
+          "markdownDescription": "%config.kratos.preview.frameCacheMb.markdownDescription%"
+        },
+        "kratos.plots.persistentCache": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "%config.kratos.plots.persistentCache.markdownDescription%"
+        },
+        "kratos.preview.renderer": {
+          "type": "string",
+          "enum": [
+            "vtkwasm",
+            "vtkjs"
+          ],
+          "enumDescriptions": [
+            "%config.kratos.preview.renderer.enumDescriptions.0%",
+            "%config.kratos.preview.renderer.enumDescriptions.1%"
+          ],
+          "default": "vtkwasm",
+          "scope": "window",
+          "markdownDescription": "%config.kratos.preview.renderer.markdownDescription%"
+        },
+        "kratos.preview.ribbon": {
+          "type": "boolean",
+          "default": false,
+          "scope": "window",
+          "markdownDescription": "%config.kratos.preview.ribbon.markdownDescription%"
+        },
+        "kratos.preview.ribbonCommands": {
+          "type": "string",
+          "enum": [
+            "essential",
+            "full"
+          ],
+          "enumDescriptions": [
+            "%config.kratos.preview.ribbonCommands.essential%",
+            "%config.kratos.preview.ribbonCommands.full%"
+          ],
+          "default": "essential",
+          "scope": "window",
+          "markdownDescription": "%config.kratos.preview.ribbonCommands.markdownDescription%"
+        },
+        "kratos.run.launchMode": {
+          "type": "string",
+          "enum": [
+            "output",
+            "terminal"
+          ],
+          "default": "output",
+          "enumDescriptions": [
+            "%config.kratos.run.launchMode.enumDescriptions.0%",
+            "%config.kratos.run.launchMode.enumDescriptions.1%"
+          ],
+          "markdownDescription": "%config.kratos.run.launchMode.markdownDescription%"
+        },
+        "kratos.run.isolate": {
+          "type": "boolean",
+          "default": false,
+          "scope": "resource",
+          "markdownDescription": "%config.kratos.run.isolate.markdownDescription%"
+        },
+        "kratos.run.runsFolder": {
+          "type": "string",
+          "default": "runs",
+          "scope": "resource",
+          "markdownDescription": "%config.kratos.run.runsFolder.markdownDescription%"
+        },
+        "kratos.run.stopOnWindowClose": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "%config.kratos.run.stopOnWindowClose.markdownDescription%"
+        },
+        "kratos.run.guardWallClockSeconds": {
+          "type": "number",
+          "default": 0,
+          "scope": "resource",
+          "markdownDescription": "%config.kratos.run.guardWallClockSeconds.markdownDescription%"
+        },
+        "kratos.run.guardDivergenceFactor": {
+          "type": "number",
+          "default": 0,
+          "scope": "resource",
+          "markdownDescription": "%config.kratos.run.guardDivergenceFactor.markdownDescription%"
+        },
+        "kratos.run.guardPlateauWindowFrames": {
+          "type": "integer",
+          "default": 0,
+          "scope": "resource",
+          "markdownDescription": "%config.kratos.run.guardPlateauWindowFrames.markdownDescription%"
+        },
+        "kratos.run.guardPlateauTolerance": {
+          "type": "number",
+          "default": 0,
+          "scope": "resource",
+          "markdownDescription": "%config.kratos.run.guardPlateauTolerance.markdownDescription%"
+        }
+      }
+    },
+    "menus": {
+      "editor/title": [
+        {
+          "command": "kratos.mdpa.openPreview",
+          "when": "resourceExtname == .mdpa && activeCustomEditorId != kratos.mdpaPreview",
+          "group": "navigation"
+        },
+        {
+          "command": "kratos.vtk.openPreview",
+          "when": "(resourceExtname =~ /^\\.(mail|feb|neu|xda|xdr|mphbin|pat|out|rad|z88|elmer|vtk|vtu|vtp|vti|vts|vtr|vtm|vtkhdf|stl|obj|ply|msh|inp|avs|bdf|case|csg|cgns|dat|dato|d3plot|dex|dxf|dyn|e|ele|ex2|exo|f3grid|fil|fem|foam|foamcloud|frd|geo|glb|gltf|h5|h5m|hdf|hmf|iges|igs|ip|k|key|med|mesh|meshb|mff|mfm|mphtxt|nas|node|off|op2|pcd|pf3|poly|post|pvd|rst|rth|pvtp|pvtu|pvti|pvtr|pvts|step|stp|su2|t19|tec|ugrid|unv|vol|wkt|xdmf|xmf|xplt|xml|xyz|xyzn|xyzrgb|3mf|grd|14|gii|las|re2|fld|pyfrm|slf|srf|nc|p3d|p3dfmt|pial|white|inflated|orig|smoothwm|sphere|vdb|cas|sol|solb)$/i || resourceFilename =~ /\\.post\\.(msh|res|bin|h5)$/i || resourceFilename =~ /\\.(xda|xdr)\\.(gz|bz2)$/i || resourceFilename =~ /^(z88i1\\.txt|z88structure\\.txt|mesh\\.header)$/i || resourceFilename =~ /\\.mesh\\.\\d{6}$/i) && activeCustomEditorId != kratos.vtkPreview",
+          "group": "navigation"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "kratos.materials.previewTables",
+          "when": "resourceExtname == .json && resourceFilename =~ /material/i",
+          "group": "navigation"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "kratos.materials.previewTables",
+          "when": "resourceExtname == .json && resourceFilename =~ /material/i",
+          "group": "navigation"
+        },
+        {
+          "command": "kratos.mdpa.openPreview",
+          "when": "resourceExtname == .mdpa",
+          "group": "navigation"
+        },
+        {
+          "command": "kratos.vtk.openPreview",
+          "when": "(resourceExtname =~ /^\\.(mail|feb|neu|xda|xdr|mphbin|pat|out|rad|z88|elmer|vtk|vtu|vtp|vti|vts|vtr|vtm|vtkhdf|stl|obj|ply|msh|inp|avs|bdf|case|csg|cgns|dat|dato|d3plot|dex|dxf|dyn|e|ele|ex2|exo|f3grid|fil|fem|foam|foamcloud|frd|geo|glb|gltf|h5|h5m|hdf|hmf|iges|igs|ip|k|key|med|mesh|meshb|mff|mfm|mphtxt|nas|node|off|op2|pcd|pf3|poly|post|pvd|rst|rth|pvtp|pvtu|pvti|pvtr|pvts|step|stp|su2|t19|tec|ugrid|unv|vol|wkt|xdmf|xmf|xplt|xml|xyz|xyzn|xyzrgb|3mf|grd|14|gii|las|re2|fld|pyfrm|slf|srf|nc|p3d|p3dfmt|pial|white|inflated|orig|smoothwm|sphere|vdb|cas|sol|solb)$/i || resourceFilename =~ /\\.post\\.(msh|res|bin|h5)$/i || resourceFilename =~ /\\.(xda|xdr)\\.(gz|bz2)$/i || resourceFilename =~ /^(z88i1\\.txt|z88structure\\.txt|mesh\\.header)$/i || resourceFilename =~ /\\.mesh\\.\\d{6}$/i)",
+          "group": "navigation"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "kratos.runs.stopAll",
+          "when": "(view == kratos.runs || view == kratos.runsSidebar)",
+          "group": "navigation@1"
+        },
+        {
+          "command": "kratos.runs.clearFinished",
+          "when": "(view == kratos.runs || view == kratos.runsSidebar)",
+          "group": "navigation@2"
+        },
+        {
+          "command": "kratos.runs.refresh",
+          "when": "(view == kratos.runs || view == kratos.runsSidebar)",
+          "group": "navigation@3"
+        },
+        {
+          "command": "kratos.recent.clear",
+          "when": "view == kratos.recentMeshes",
+          "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "kratos.runs.stop",
+          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\.(starting|running|detached)$/",
+          "group": "inline@1"
+        },
+        {
+          "command": "kratos.runs.showLog",
+          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\./",
+          "group": "inline@2"
+        },
+        {
+          "command": "kratos.runs.openResults",
+          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\./",
+          "group": "inline@3"
+        },
+        {
+          "command": "kratos.runs.openStageResults",
+          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem == stageResult"
+        },
+        {
+          "command": "kratos.runs.packResults",
+          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\.(finished|failed|cancelled|orphaned)$/"
+        },
+        {
+          "command": "kratos.runs.exportResults",
+          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\./"
+        },
+        {
+          "command": "kratos.runs.exportConvergence",
+          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\./"
+        },
+        {
+          "command": "kratos.runs.plotConvergence",
+          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\./"
+        },
+        {
+          "command": "kratos.runs.plotOptimization",
+          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\./"
+        },
+        {
+          "command": "kratos.runs.openDesignFields",
+          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\./"
+        },
+        {
+          "command": "kratos.runs.exportOptimizedCad",
+          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\./"
+        },
+        {
+          "command": "kratos.runs.plotSingularValues",
+          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\./"
+        },
+        {
+          "command": "kratos.runs.showHromElements",
+          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\./"
+        },
+        {
+          "command": "kratos.runs.exportMonitors",
+          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\./"
+        },
+        {
+          "command": "kratos.runs.plotMonitors",
+          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\./"
+        },
+        {
+          "command": "kratos.runs.plotMonitorPair",
+          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\./"
+        },
+        {
+          "command": "kratos.runs.revealCase",
+          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\./"
+        },
+        {
+          "command": "kratos.runs.compare",
+          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\.(finished|failed|cancelled)$/"
+        },
+        {
+          "command": "kratos.runs.quantityAcrossRuns",
+          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\.(finished|failed|cancelled)$/"
+        },
+        {
+          "command": "kratos.runs.remove",
+          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\.(finished|failed|cancelled|orphaned)$/"
+        },
+        {
+          "command": "kratos.recent.remove",
+          "when": "view == kratos.recentMeshes && viewItem == kratosRecentMesh",
+          "group": "inline"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "kratos.runs.stop",
+          "when": "false"
+        },
+        {
+          "command": "kratos.runs.showLog",
+          "when": "false"
+        },
+        {
+          "command": "kratos.runs.openResults",
+          "when": "false"
+        },
+        {
+          "command": "kratos.runs.openStageResults",
+          "when": "false"
+        },
+        {
+          "command": "kratos.runs.remove",
+          "when": "false"
+        },
+        {
+          "command": "kratos.runs.revealCase",
+          "when": "false"
+        },
+        {
+          "command": "kratos.runs.compare",
+          "when": "false"
+        },
+        {
+          "command": "kratos.runs.quantityAcrossRuns",
+          "when": "false"
+        },
+        {
+          "command": "kratos.runs.refresh",
+          "when": "false"
+        },
+        {
+          "command": "kratos.recent.open",
+          "when": "false"
+        },
+        {
+          "command": "kratos.recent.remove",
+          "when": "false"
+        },
+        {
+          "command": "kratos.runs.packResults",
+          "when": "false"
+        },
+        {
+          "command": "kratos.runs.exportResults",
+          "when": "false"
+        },
+        {
+          "command": "kratos.runs.exportConvergence",
+          "when": "false"
+        },
+        {
+          "command": "kratos.runs.plotConvergence",
+          "when": "false"
+        },
+        {
+          "command": "kratos.runs.plotOptimization",
+          "when": "false"
+        },
+        {
+          "command": "kratos.runs.openDesignFields",
+          "when": "false"
+        },
+        {
+          "command": "kratos.runs.exportOptimizedCad",
+          "when": "false"
+        },
+        {
+          "command": "kratos.runs.plotSingularValues",
+          "when": "false"
+        },
+        {
+          "command": "kratos.runs.showHromElements",
+          "when": "false"
+        },
+        {
+          "command": "kratos.runs.exportMonitors",
+          "when": "false"
+        },
+        {
+          "command": "kratos.runs.plotMonitors",
+          "when": "false"
+        },
+        {
+          "command": "kratos.runs.plotMonitorPair",
+          "when": "false"
+        }
+      ]
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "kratosMdpa",
+          "title": "%viewsContainer.kratosMdpa.title%",
+          "icon": "images/kratos-activitybar.svg"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "kratos.start",
+        "contents": "%viewsWelcome.kratos.start%"
+      }
+    ]
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run package",
+    "compile": "node esbuild.js",
+    "watch": "node esbuild.js --watch",
+    "package": "node esbuild.js --production",
+    "typecheck": "tsc --noEmit -p ./",
+    "build:icons": "cd icons && make ts",
+    "icons:sheet": "node icons/icon-sheet.mjs",
+    "build:mdpa-wasm": "node scripts/build-mdpa-wasm.mjs",
+    "vtkwasm:fetch": "node scripts/vtk-wasm/fetch.mjs --candidate latest-9.7.20261220",
+    "vtkwasm:prepare": "node scripts/vtk-wasm/prepare-assets.mjs",
+    "build:tests": "tsc -p ./tsconfig.test.json",
+    "test": "npm run build:tests && node --test out/test/",
+    "docs:reference": "npm run build:tests && node scripts/gen-docs-reference.mjs",
+    "docs:workflow-gif": "node scripts/screenshots/workflow-gif.mjs",
+    "mcp": "node dist/mcpServer.js",
+    "bench:heartbeat": "node scripts/bench/host-heartbeat.mjs",
+    "bench:transfer": "node scripts/bench/transfer-bench.mjs",
+    "bench:plot": "node scripts/bench/plot-budget.mjs",
+    "bench:large-mesh": "node scripts/bench/large-mesh.mjs",
+    "bench:stream-mesh": "node scripts/bench/large-mdpa-stream.mjs",
+    "bench:mesh-normals-wasm": "node scripts/bench/mesh-normals-wasm-bench.mjs",
+    "bench:part-measures-wasm": "node scripts/bench/part-measures-wasm-bench.mjs",
+    "bench:connected-components-wasm": "node scripts/bench/connected-components-wasm-bench.mjs",
+    "bench:tensor-invariants-wasm": "node scripts/bench/tensor-invariants-wasm-bench.mjs",
+    "bench:simplexify-wasm": "node scripts/bench/simplexify-wasm-bench.mjs",
+    "bench:polyhedron-decompose-wasm": "node scripts/bench/polyhedron-decompose-wasm-bench.mjs",
+    "bench:stress-error-wasm": "node scripts/bench/stress-error-wasm-bench.mjs",
+    "bench:mesh-compare-wasm": "node scripts/bench/mesh-compare-wasm-bench.mjs",
+    "bench:revolved-integrate-wasm": "node scripts/bench/revolved-integrate-wasm-bench.mjs",
+    "bench:section-resultant-wasm": "node scripts/bench/section-resultant-wasm-bench.mjs",
+    "bench:plane-cut-wasm": "node scripts/bench/plane-cut-wasm-bench.mjs",
+    "bench:solid-section-resultant-wasm": "node scripts/bench/solid-section-resultant-wasm-bench.mjs",
+    "bench:flow-balance-wasm": "node scripts/bench/flow-balance-wasm-bench.mjs",
+    "bench:predicted-field-wasm": "node scripts/bench/predicted-field-wasm-bench.mjs",
+    "bench:boundary-flux-wasm": "node scripts/bench/boundary-flux-wasm-bench.mjs",
+    "bench:streamlines-wasm": "node scripts/bench/streamlines-wasm-bench.mjs",
+    "bench:particle-trace-wasm": "node scripts/bench/particle-trace-wasm-bench.mjs",
+    "bench:stress-linearize-wasm": "node scripts/bench/stress-linearize-wasm-bench.mjs",
+    "bench:remesh-fields-wasm": "node scripts/bench/remesh-fields-wasm-bench.mjs",
+    "bench:nodal-sample-wasm": "node scripts/bench/nodal-sample-wasm-bench.mjs",
+    "bench:average-field-wasm": "node scripts/bench/average-field-wasm-bench.mjs",
+    "bench:field-calc-wasm": "node scripts/bench/field-calc-wasm-bench.mjs",
+    "bench:refine-uniform-wasm": "node scripts/bench/refine-uniform-wasm-bench.mjs",
+    "bench:refine-selective-wasm": "node scripts/bench/refine-selective-wasm-bench.mjs",
+    "bench:merge-nodes-wasm": "node scripts/bench/merge-nodes-wasm-bench.mjs",
+    "bench:renumber-mesh-wasm": "node scripts/bench/renumber-mesh-wasm-bench.mjs",
+    "bench:collapse-slivers-wasm": "node scripts/bench/collapse-slivers-wasm-bench.mjs",
+    "bench:crop-mesh-wasm": "node scripts/bench/crop-mesh-wasm-bench.mjs",
+    "bench:element-measures-wasm": "node scripts/bench/element-measures-wasm-bench.mjs",
+    "bench:select-cells-wasm": "node scripts/bench/select-cells-wasm-bench.mjs",
+    "bench:linearize-wasm": "node scripts/bench/linearize-wasm-bench.mjs",
+    "bench:transform-coords-wasm": "node scripts/bench/transform-coords-wasm-bench.mjs",
+    "bench:transform-field-wasm": "node scripts/bench/transform-field-wasm-bench.mjs",
+    "bench:apply-displacement-wasm": "node scripts/bench/apply-displacement-wasm-bench.mjs",
+    "bench:cell-inversion-wasm": "node scripts/bench/cell-inversion-wasm-bench.mjs",
+    "bench:limit-check-wasm": "node scripts/bench/limit-check-wasm-bench.mjs",
+    "bench:condition-field-wasm": "node scripts/bench/condition-field-wasm-bench.mjs",
+    "bench:field-histogram-wasm": "node scripts/bench/field-histogram-wasm-bench.mjs",
+    "bench:load-case-combine-wasm": "node scripts/bench/load-case-combine-wasm-bench.mjs",
+    "bench:field-series-stats-wasm": "node scripts/bench/field-series-stats-wasm-bench.mjs",
+    "bench:global-reduce-wasm": "node scripts/bench/global-reduce-wasm-bench.mjs",
+    "bench:threshold-cells-wasm": "node scripts/bench/threshold-cells-wasm-bench.mjs",
+    "bench:ale-quality-wasm": "node scripts/bench/ale-quality-wasm-bench.mjs",
+    "bench:field-convert-units-wasm": "node scripts/bench/field-convert-units-wasm-bench.mjs",
+    "bench:set-element-radius-wasm": "node scripts/bench/set-element-radius-wasm-bench.mjs",
+    "bench:sphere-stats-wasm": "node scripts/bench/sphere-stats-wasm-bench.mjs",
+    "bench:default-sphere-radius-wasm": "node scripts/bench/default-sphere-radius-wasm-bench.mjs",
+    "bench:formula-select-wasm": "node scripts/bench/formula-select-wasm-bench.mjs",
+    "bench:beam-elements-wasm": "node scripts/bench/beam-elements-wasm-bench.mjs",
+    "bench:frequency-response-wasm": "node scripts/bench/frequency-response-wasm-bench.mjs",
+    "bench:sections-wasm": "node scripts/bench/sections-wasm-bench.mjs",
+    "bench:time-extrude-wasm": "node scripts/bench/time-extrude-wasm-bench.mjs",
+    "bench:image-lattice-wasm": "node scripts/bench/image-lattice-wasm-bench.mjs",
+    "bench:feature-normals-wasm": "node scripts/bench/feature-normals-wasm-bench.mjs",
+    "bench:shell-cells-wasm": "node scripts/bench/shell-cells-wasm-bench.mjs",
+    "bench:shell-slab-wasm": "node scripts/bench/shell-slab-wasm-bench.mjs",
+    "bench:deform-outline-wasm": "node scripts/bench/deform-outline-wasm-bench.mjs",
+    "bench:explode-display-wasm": "node scripts/bench/explode-display-wasm-bench.mjs",
+    "bench:ply-failure-wasm": "node scripts/bench/ply-failure-wasm-bench.mjs",
+    "bench:merge-mesh-wasm": "node scripts/bench/merge-mesh-wasm-bench.mjs",
+    "bench:remesh-stage-wasm": "node scripts/bench/remesh-stage-wasm-bench.mjs",
+    "bench:remesh-rebuild-wasm": "node scripts/bench/remesh-rebuild-wasm-bench.mjs",
+    "bench:wasm-ab": "node scripts/bench/wasm-ab-bench.mjs",
+    "bench:parallel": "node scripts/bench/parallel-bench.mjs",
+    "bench:ascii-numbers-wasm": "node scripts/bench/ascii-numbers-wasm-bench.mjs",
+    "bench:mdpa-wasm": "node scripts/bench/mdpa-wasm-bench.mjs",
+    "bench:obj-wasm": "node scripts/bench/obj-wasm-bench.mjs",
+    "bench:ply-wasm": "node scripts/bench/ply-wasm-bench.mjs",
+    "bench:vtk-wasm": "node scripts/bench/vtk-wasm-bench.mjs",
+    "bench:vtk-writer-wasm": "node scripts/bench/vtk-writer-bench.mjs",
+    "bench:vtk-xml-writer-wasm": "node scripts/bench/vtk-xml-writer-bench.mjs",
+    "bench:stl-writer-wasm": "node scripts/bench/stl-writer-bench.mjs",
+    "bench:objply-writer-wasm": "node scripts/bench/objply-writer-bench.mjs",
+    "bench:iso-wasm": "node scripts/bench/iso-wasm-bench.mjs",
+    "bench:display-wasm": "node scripts/bench/display-wasm-bench.mjs",
+    "bench:curved-display-wasm": "node scripts/bench/curved-display-wasm-bench.mjs",
+    "bench:pipeline-eval": "node scripts/bench/pipeline-eval-bench.mjs",
+    "ui:tokens": "node scripts/ui-tokens.mjs",
+    "check:ui-drift": "node scripts/ui-drift-check.mjs",
+    "bench:metrics-wasm": "node scripts/bench/metrics-wasm-bench.mjs",
+    "bench:modal-probe-wasm": "node scripts/bench/modal-probe-wasm-bench.mjs",
+    "bench:skin-wasm": "node scripts/bench/skin-wasm-bench.mjs",
+    "bench:stl-wasm": "node scripts/bench/stl-wasm-bench.mjs",
+    "bench:quadratic-wasm": "node scripts/bench/quadratic-wasm-bench.mjs",
+    "bench:geom-wasm": "node scripts/bench/geom-wasm-bench.mjs",
+    "bench:surface-tris-wasm": "node scripts/bench/surface-tris-wasm-bench.mjs",
+    "bench:surface-defects-wasm": "node scripts/bench/surface-defects-wasm-bench.mjs",
+    "check:staged": "node scripts/staged/check-staged-mcp.mjs",
+    "check:staged:providers": "node scripts/staged/check-staged-providers.mjs",
+    "install-ext": "bash install.sh",
+    "reinstall": "bash scripts/reinstall-local.sh"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.17",
+    "@types/ejs": "^3.1.5",
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.12",
+    "@types/vscode": "^1.150.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2"
+  },
+  "dependencies": {
+    "@kitware/vtk.js": "^38.3.1",
+    "@kratos-flowgraph/flowgraph": "^1.1.0",
+    "@loumalouomega/mmg-wasm": "^0.1.0",
+    "@meshioplusplus/wasm": "^23.0.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "cdt2d": "^1.0.0",
+    "cors": "^2.8.5",
+    "ejs": "^7.0.2",
+    "express": "^5.3.0",
+    "gifenc": "1.0.3",
+    "mediabunny": "1.66.8",
+    "plotly.js-strict-dist-min": "4.3.1",
+    "polygon-clipping": "^0.15.7",
+    "pyodide": "^314.0.8",
+    "seek-bzip": "^2.0.0",
+    "zod": "^4.6.7"
+  },
+  "allowScripts": {
+    "esbuild@0.20.2": true,
+    "keytar@7.9.0": true
+  },
+  "overrides": {
+    "@azure/msal-node": "^7.1.1",
+    "@modelcontextprotocol/sdk": {
+      "@hono/node-server": "^2.0.5"
+    },
+    "postcss": "^8.5.29",
+    "proxy-addr": "^2.0.8",
+    "source-map-js": "^1.2.2",
+    "brace-expansion@^5.0.0": "^5.0.8",
+    "nanoid": "^3.3.20",
+    "hono": "^4.13.26",
+    "js-yaml": "^4.3.2",
+    "qs": "^6.16.0",
+    "browserslist": "^4.28.8",
+    "fast-uri": "^3.1.8",
+    "cross-spawn": "^8.0.0",
+    "@kitware/vtk.js": {
+      "shelljs": "^0.10.0"
+    },
+    "@kratos-flowgraph/flowgraph": {
+      "ejs": "^6.0.1"
+    },
+    "@vscode/vsce": {
+      "minimatch": "^11.0.1"
+    }
+  }
+}

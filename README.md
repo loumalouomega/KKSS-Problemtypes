@@ -16,19 +16,20 @@ In CAD, give the body and boundary regions unique Part names. Open **Simulation*
 
 Use Node 22.18+ or 24 for `npm test`. The standalone suite covers the CAD adapter and case codec without viewer dependencies. The registry lives in `src/problemtype/builtins`. CAD bundles its generated declaration-only catalog and the shared forms, with no solver or user scripts. Mesh supplies the full runtime, parser, test harness, icons and host APIs.
 
-KKSS provides `problemtypes/` next to `mesh/` and `cad/`. For standalone development, clone this repository as `../problemtypes` from the Mesh checkout. Edit shared files here and run these commands from Mesh.
+KKSS pins this repository once, next to CAD and Mesh. CAD imports the shared adapters directly. Mesh remains a standalone viewer. From the parent of the three checkouts, run
 
 ```sh
-npm ci
-npm run typecheck
-npm run build:tests
-node ../problemtypes/catalog.mjs .
-npm test
+node problemtypes/stage.mjs mesh
+npm ci --prefix mesh-host
+npm run typecheck --prefix mesh-host
+npm run build:tests --prefix mesh-host
+node problemtypes/catalog.mjs mesh-host
+npm test --prefix problemtypes
 ```
 
-If declarations change, review and commit the output of `node ../problemtypes/catalog.mjs . --write` after rebuilding the tests. The Mesh build stages the paths in `mesh-files.json` at their original relative locations to preserve TypeScript, VSIX, solver and VitePress resolution. Those host paths are ignored and regenerated. Edit originals here and restart watch after a change. The remaining guides and images referenced by the shared pages live in the Mesh documentation site.
+The staging script assembles a disposable sibling directory named `mesh-host/`. It requires Git and works without repository metadata in the source tree. It applies `integration.patch` to shared entry points, adds the controllers, scripts, manifests, tests and assets in `host/`, then copies the sources listed in `mesh-files.json`. Edit the originals here and restage after changes. Keep standalone viewer changes in Mesh. A patch conflict means the viewer and integration revisions need reconciling before the build can proceed. Staging preserves installed dependencies and build outputs. Run a fresh install when the host lockfile changes.
 
-Only KKSS pins this repository as a submodule. CAD and Mesh read the sibling checkout. In KKSS run `npm run problemtypes:check`. Source and tests were extracted from VSCode-MDPA-Preview at `523d4108` under the [AGPL](LICENSE).
+For a declaration change, rebuild the tests, run `node problemtypes/catalog.mjs mesh-host --write`, and review the catalog diff. Source and tests were originally extracted from VSCode-MDPA-Preview under AGPL-3.0-or-later.
 
 ## Documentation build
 

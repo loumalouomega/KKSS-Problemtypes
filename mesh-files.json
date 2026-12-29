@@ -25,7 +25,6 @@
   "doc/guide/problemtype-python.md",
   "doc/guide/running-a-case.md",
   "scripts/problemtype-to-python.mjs",
-  "src/parser/sizeExpr.ts",
   "src/test/additionalSettings.test.ts",
   "src/test/applications.test.ts",
   "src/test/beamSection.test.ts",
