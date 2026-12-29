@@ -204,3 +204,8 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 - Plot the parts and the total over time, with the drift as a share of the largest energy.
 
 **Done when:** a beam released from a bent shape, without damping, keeps its total energy within 1% over ten swings. The same case with a time step 20 times larger shows a drift that the plot reports. Quantities that cannot be computed are listed as missing and are not drawn as zero, and no balance is claimed without them.
+
+## Section geometry
+
+- [x] Reuse the standalone viewer's profile, triangulation, DXF and results code in the assembled host. Keep assignment, solver generation and portal policy in Problemtypes.
+- [ ] Extend the shared parity fixtures to imported multi-material profiles and nested holes before migrating contour validation to Common.

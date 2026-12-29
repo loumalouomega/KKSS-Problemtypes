@@ -133,7 +133,7 @@ index c75871f8..832f1643 100644
  | `problem_unpack` | Extract a problem archive (the extension's File ▸ Load problem…) into a folder and report the contained mesh and ops recipe. Refuses to overwrite existing files unless `overwrite` is set. Apply the returned opsRecipePath with mesh_transform to reproduce the edited mesh. |
  <!-- END GENERATED: mcp-tools -->
  
-@@ -471,15 +514,49 @@ Remeshing is powered by [MMG](https://www.mmgtools.org/) through the unmodified
+@@ -471,6 +514,7 @@ Remeshing is powered by [MMG](https://www.mmgtools.org/) through the unmodified
  
  The experimental **VTK-wasm renderer** ships the [VTK](https://vtk.org/) rendering engine compiled to WebAssembly, from Kitware's [VTK-wasm](https://github.com/Kitware/vtk-wasm) distribution (VTK 9.7.20260920, fetched by commit and verified file by file). VTK is licensed under **BSD-3-Clause**; the notices of the third-party libraries compiled into the binary and of the Emscripten runtime are reproduced in `media/vtk-wasm/THIRD_PARTY_NOTICES.md`.
  
@@ -141,13 +141,7 @@ index c75871f8..832f1643 100644
  
  </details>
  
- ## License
- 
--This extension is licensed under the **GNU Affero General Public License, version 3 or later (AGPL-3.0-or-later)**. See [LICENSE](LICENSE).
-+This extension is licensed under the **GNU Affero General Public License, version 3 or later (AGPL-3.0-or-later)** — see [LICENSE](LICENSE). It previously shipped under MIT; the change is required because it now bundles the AGPL-3.0 Flowgraph editor, and an AGPL component makes the combined work AGPL.
- 
- Under the AGPL's network-use clause (§13), users who interact with the software must be able to obtain its complete corresponding source. This is satisfied by the public repository at <https://github.com/loumalouomega/VSCode-MDPA-Preview>.
- 
+@@ -483,3 +527,36 @@
  Extended mesh-format support comes from [`@meshioplusplus/wasm`](https://www.npmjs.com/package/@meshioplusplus/wasm) 23.0.0 — meshio++'s C++ core compiled to WebAssembly, shipped verbatim under `dist/meshio/` as lean and full artifact pairs (sequential and multi-threaded builds). The **lean** pair is licensed **MIT AND MPL-2.0** — meshio++ 17.13.0 compiles Eigen into the lean build for the MED transpose, and Eigen's MPL-2.0 is file-level copyleft, so its own source stays available under that licence. The **full** pair (the one the CAD reads, the fitted STEP export and the codec fallbacks use) adds OpenCASCADE, Netgen and MMG (meshio++ 18.0.0 links the last two statically for `tetrahedralize` and the kernel's MMG operations) and is licensed **MIT AND (LGPL-2.1-only WITH OCCT-exception-1.0) AND LGPL-2.1-only AND LGPL-3.0-or-later**, the expression the package itself carries; MMG is linked without its GPL-3.0 ELAS library, so the kernel's `move` is unavailable. The extension's own in-place remeshing keeps using the separate `@loumalouomega/mmg-wasm` package. Both pairs' exact component list, versions and licences are reproduced in `dist/meshio/THIRD_PARTY_NOTICES.md`. New structural routes cover Code_Aster, Elmer, FEBio, Femap, libMesh, Marc reads, MFEM, COMSOL binary, Patran, Radioss reads, and Z88; bzip2 libMesh files are decoded in the host because the lean WASM build does not link bzip2.
  
  Copyright © 2026 Vicente Mataix Ferrándiz and contributors.
@@ -13275,16 +13269,6 @@ index e2c1fef4..6d5df65a 100644
  
  export function colour(value: number, limit: number, signed: boolean) {
    const t = limit ? (signed ? 0.5 + (0.5 * value) / limit : value / limit) : 0.5;
-diff --git b/webview/sectionWorker.ts a/webview/sectionWorker.ts
-index 3515fc40..6b2e5b23 100644
---- b/webview/sectionWorker.ts
-+++ a/webview/sectionWorker.ts
-@@ -1,4 +1,4 @@
--import { analyse } from "../src/sections/analysis";
-+import { analyse } from "../src/problemtype/sections/analysis";
- self.onmessage = ({ data }) => {
-   try {
-     self.postMessage({ analysis: analyse(data) });
 diff --git b/webview/sidebar.ts a/webview/sidebar.ts
 index cbf63231..a5b472e0 100644
 --- b/webview/sidebar.ts
