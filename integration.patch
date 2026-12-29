@@ -2779,7 +2779,7 @@ index 9b9785fb..709e0119 100644
 +        casePath: z.string().optional().describe("Path to a .kratoscase.json file"),
 +        quality: z.boolean().optional().describe("Run the mesh-quality checks (default true)"),
 +        qualityMaxElements: z.number().int().positive().optional().describe("Skip the quality checks above this many cells (default 200000)"),
-+        checkInstall: z.boolean().optional().describe("Also ask the configured Python which of the case's Kratos applications (reported as `applications`) it cannot import; the answer is `install.missingApplications`"),
++        checkInstall: z.boolean().optional().describe("Check missing applications and compare supported settings with installed Kratos defaults. See install.missingApplications and install.defaults, including unchecked paths."),
 +        python: z.string().optional().describe("Python executable for checkInstall (default python3 / python)"),
 +        installPath: z.string().optional().describe("Compiled Kratos build root for checkInstall (empty = pip-installed Kratos)"),
 +        extraEnv: z.record(z.string(), z.string()).optional().describe("Extra environment variables for checkInstall"),
@@ -3480,7 +3480,7 @@ index 96218551..1f0b44f6 100644
      // peaks ride an inline log-log recipe (roadmap item 110).
      const p = (args.params ?? {}) as { path?: unknown; variable?: unknown; stressVariable?: unknown; regions?: unknown; layout?: unknown; shear?: unknown; eigenFrequencies?: unknown };
      if (typeof p.path !== "string" || !p.path) throw new Error("frequencyResponse needs params.path (mesh or result file).");
-@@ -4484,133 +4624,2246 @@ export async function plotPreset(args: { preset: string; params: unknown; evalua
+@@ -4484,133 +4624,2256 @@ export async function plotPreset(args: { preset: string; params: unknown; evalua
    return { preset: args.preset, recipe, ...(pairNotes.length > 0 ? { notes: pairNotes } : {}), ...(worstPart ? { worstPart } : {}), ...(dataset.comparisons ? { comparisons: dataset.comparisons } : {}), diagnostics: dataset.diagnostics, partial: dataset.partial, ...(threshold ? { threshold } : {}), ...(differences ? { differences: differences.map(d => ({ ...d, totalPoints: d.points.length, points: d.points.slice(0, limit) })) } : {}), outputPath: args.outputPath, jsonLimit: limit, series: dataset.series.map(s => ({ id: s.id, name: s.name, statistics: s.statistics, diagnostics: s.diagnostics, totalPoints: s.points.length, points: s.points.slice(0, limit) })) };
  }
  
@@ -3739,7 +3739,9 @@ index 96218551..1f0b44f6 100644
 +  // to generate); a missing one only warns.
 +  const ruleEval = evaluatedRules(model, args.meshPath);
 +  warnings.push(...ruleEval.warnings);
++  let generatedParameters: string | undefined;
 +  const report = await preflightCase(runtime, model, restartCheck.state, meshStem(args.meshPath), {
++    onParameters: json => { generatedParameters = json; },
 +    restartProblems: restartCheck.problems,
 +    isMdpaSource: meshExtname(args.meshPath) === ".mdpa",
 +    quality: args.quality,
@@ -3768,7 +3770,15 @@ index 96218551..1f0b44f6 100644
 +      applications: report.applications,
 +      modules: report.pythonModules ?? [],
 +    });
++    const { checkSolverDefaults } = await import("../problemtype/solverDefaults");
++    const defaults = await checkSolverDefaults(args.python || defaultPythonPath(process.platform), envDelta,
++      probe.unavailable || probe.missing.includes("KratosMultiphysics") ? undefined : generatedParameters);
++    for (const message of defaults.warnings) {
++      report.findings.splice(report.counts.error + report.counts.warning, 0, { severity: "warning", code: "solver-default", message });
++      report.counts.warning++;
++    }
 +    install = {
++      defaults,
 +      checked: probe.unavailable === undefined,
 +      missingApplications: probe.missing,
 +      ...(probe.unavailable ? { unavailable: probe.unavailable } : {}),

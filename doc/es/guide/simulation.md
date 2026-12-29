@@ -36,6 +36,14 @@ Dos preparaciones comunes:
 - **Kratos instalado con pip** (recomendado): `pip install KratosMultiphysics-all` en cualquier Python, apunte `kratos.pythonPath` a ese intérprete, deje `kratos.installPath` vacío.
 - **Kratos compilado a medida**: ejecute **Kratos Case: Select Kratos Installation Folder…** desde la Paleta de comandos y elija o bien la raíz de instalación (el directorio que retiene `KratosMultiphysics/` y `libs/`) o su **checkout fuente** de Kratos —una build en árbol bajo `bin/Release` (o `RelWithDebInfo`/`Debug`/`FullDebug`) se detecta automáticamente—. El comando valida la disposición y escribe `kratos.installPath` (ajustes del espacio de trabajo cuando un espacio está abierto). El terminal de ejecución recibe entonces `PYTHONPATH` más la ruta de bibliotecas compartidas de la plataforma (`LD_LIBRARY_PATH` en Linux, `DYLD_LIBRARY_PATH` en macOS, `PATH` en Windows). Note que la System Integrity Protection de macOS despoja las variables `DYLD_*` para binarios protegidos —una instalación pip evita el problema por completo—.
 
+## Comprobar la configuración del solver instalado
+
+Usa `case_validate` con `checkInstall: true` y el ejecutable de Python de la instalación de destino. La comprobación lee el archivo principal `ProjectParameters.json` generado, incluidos los ajustes adicionales, sin iniciar el cálculo. Por ejemplo, para `solver_settings.max_iteraton` sugiere `max_iteration` si el solver publica esa clave.
+
+Los avisos `solver-default` de `findings` no bloquean la generación. En `install.defaults`, `checked` enumera las secciones comprobadas y `different` las rutas con valores distintos de los predeterminados. Las rutas de `unchecked` quedan **sin comprobar**, también cuando Python o Kratos no están disponibles.
+
+Se comprueban las claves directas y los tipos JSON de algunos solvers en serie, de la salida VTK y del proceso de deslizamiento de fluidos. Quedan fuera las opciones anidadas, el contenido de listas, los archivos auxiliares y los solvers especializados de contacto y MPI. La ausencia de avisos no garantiza que el caso se pueda ejecutar.
+
 ## Construir un caso
 
 1. Abra la malla en su vista previa (`.mdpa` o cualquier otro formato de malla) y expanda la sección **Problemtype**.
