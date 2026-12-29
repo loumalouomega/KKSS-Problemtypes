@@ -143,18 +143,18 @@ export function sectionProfilePolygon(
     const r = num("sectionDiameter") / 2;
     const t = num("sectionWall");
     const ri = r - t;
-    return r > 0 && ri > 0 ? { outer: ring(r, r), inner: ring(ri, ri) } : undefined;
+    return t > 0 && r > 0 && ri > 0 ? { outer: ring(r, r), inner: ring(ri, ri) } : undefined;
   }
   const b = num("sectionWidth");
   const h = num("sectionHeight");
   if (!(b > 0 && h > 0)) return undefined;
-  if (shape === "rectangle") return { outer: rect(b, h) };
-  if (shape === "ellipse") return { outer: ring(b / 2, h / 2) };
+  if (shape === "rectangle") return { outer: rect(h, b) };
+  if (shape === "ellipse") return { outer: ring(h / 2, b / 2) };
   if (shape === "box") {
     const t = num("sectionWall");
     const bi = b - 2 * t;
     const hi = h - 2 * t;
-    return bi > 0 && hi > 0 ? { outer: rect(b, h), inner: rect(bi, hi) } : undefined;
+    return t > 0 && bi > 0 && hi > 0 ? { outer: rect(h, b), inner: rect(hi, bi) } : undefined;
   }
   return undefined;
 }

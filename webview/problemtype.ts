@@ -266,6 +266,7 @@ export function resetProblemtypeCase(): void {
   if (sendDebounce) clearTimeout(sendDebounce);
   sendDebounce = undefined;
   state = undefined;
+  notifyCaseChanged();
   const select = el<HTMLSelectElement>("pt-select");
   if (select) select.value = "";
   render();
@@ -277,6 +278,7 @@ export function setProblemtypeCase(saved: CaseState | undefined): void {
   if (sendDebounce) clearTimeout(sendDebounce);
   sendDebounce = undefined;
   state = saved;
+  notifyCaseChanged();
   const select = el<HTMLSelectElement>("pt-select");
   if (select && catalog.some((e) => e.decl?.id === saved.problemtypeId)) {
     select.value = saved.problemtypeId;

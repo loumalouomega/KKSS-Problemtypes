@@ -178,6 +178,14 @@ Una corrida estructural estática real confirma ambas formas dependientes del ti
 
 No todo proceso acepta toda forma: los procesos de carga que Kratos impulsa a través de un módulo (`assign_vector_by_direction_to_condition_process`, la entrada fluida) aceptan una constante o una función pero **ninguna tabla**, y el proceso escalar de campo de Kratos (una presión o flujo sobre conditions) analiza solo una función. Una tabla escrita en tal campo se rechaza por nombre antes de generar nada, con el motivo. La carga móvil acepta una función para su velocidad de desplazamiento; su vector de carga se compone desde el módulo numérico y la dirección.
 
+## Vista previa de la sección de una viga
+
+En KKSS, abre el MDPA del pórtico junto con el archivo de transferencia de CAD y aplica las sugerencias de materiales estructurales. También puedes asignar un material de viga 2D o 3D a un SubModelPart. Elige un rectángulo, un tubo rectangular, una elipse, un círculo o un tubo circular e introduce las dimensiones en metros.
+
+En **Beams**, ajusta **Thickness** a **1** para ver el tamaño real. El eje local 2 corresponde a la altura y el 3 a la anchura. Gira la vista para comprobar el hueco del tubo. **Detail** cambia la discretización de las secciones curvas. La vista previa sigue los extremos visibles de la viga. La escala y la discretización no modifican los datos del cálculo.
+
+Si se desconoce la forma, las dimensiones no son válidas o las asignaciones se solapan, el visor utiliza el perfil de la malla o el radio predeterminado. El área y las inercias por sí solas no definen el contorno de una sección personalizada.
+
 ## Condiciones iniciales desde un campo
 
 Una condición inicial (`Initial temperature`, `Initial velocity`, … — `interval: INITIAL`) es constante por SubModelPart por defecto, y el reinicio del item 29 porta un estado entero o nada. El caso intermedio —una distribución de temperatura desde un resultado térmico previo, un campo de velocidad desde una malla más gruesa, una pretensión desde una fórmula— toma tres formas (antiguo item 58 del roadmap):
