@@ -104,6 +104,8 @@ export interface PreflightReport {
 }
 
 export interface PreflightOptions {
+  /** Optional host inspection of the dry run after additional settings are applied. */
+  onParameters?: (json: string) => void;
   /** Whether the source mesh is an `.mdpa` (selects the case-mesh policy). Default true. */
   isMdpaSource?: boolean;
   /** Run the mesh-quality checks (default true). */
@@ -352,6 +354,7 @@ export async function preflightCase(
     applications = out.applications;
     pythonModules = out.pythonModules;
     generatedParameters = out.projectParameters;
+    if (generatedParameters) opts.onParameters?.(generatedParameters);
     for (const document of out.additionalSettings?.documents ?? []) {
       for (const change of document.changes) {
         if (change.existing) {

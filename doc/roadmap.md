@@ -110,15 +110,12 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 
 ### 143. Check settings against Kratos's own defaults — M
 
-**State:** Needs probe · **Depends on:** — · **MCP:** new findings in `case_validate`.
+**State:** Partial · **MCP:** `case_validate` with `checkInstall: true`.
 
-**Why:** A misspelt or outdated setting is found only when Kratos stops at start-up. Preflight checks the case, but not every name and type in `ProjectParameters.json`, and **Additional solver settings** accepts any JSON. SALOME's EFICAS shows the value of checking a parameter file against a catalogue while it is edited. Kratos already holds that catalogue: its solvers and processes publish default parameters. ElmerStudio goes one step further: a test builds every feature and study it offers and checks each keyword it writes against the solver's own list.
+The configured Python reads published default parameters without building a model. The probe checks the final primary document after additional settings are applied. Unknown keys include a close match when available. Type mismatches are warnings. The structured report separates different values from unchecked paths.
 
-**What remains:**
-
-- **Probe:** in the user's configured Python, read the defaults of the solver and processes used by each built-in case type. Count how many can be read without building a model.
-- If most can, cache them per Kratos version and report unknown names, wrong types and settings that differ from the default.
-- Show the closest known name beside an unknown one.
+- **Measured coverage.** With Kratos 10.4.3, `node scripts/verify-settings.mjs /path/to/python /path/to/KKSS-Examples` inspected 77 primary documents at Examples commit `cb3d3d5`. It checked 48 solver and 75 process sections, left 332 sections unchecked and produced no warnings. A live cantilever check caught both a misspelled iteration key and a string in a numeric field.
+- **Still open.** Extend coverage to more process classes, specialized solvers, companion documents and nested settings. Test every built-in problem type. Reuse defaults within one probe today. Evaluate caching across probes keyed by interpreter, installation and Kratos version.
 
 **Done when:** a misspelt setting in each built-in case type is reported before the run with its full path, and none of the shipped example cases produces a false error. When Kratos is not installed, or a class publishes no defaults, the report says **not checked**.
 

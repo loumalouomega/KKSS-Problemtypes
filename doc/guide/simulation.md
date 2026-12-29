@@ -34,6 +34,14 @@ Two common setups:
 - **pip-installed Kratos** (recommended): `pip install KratosMultiphysics-all` into any Python, point `kratos.pythonPath` at that interpreter, leave `kratos.installPath` empty.
 - **Custom-compiled Kratos**: run **Kratos Case: Select Kratos Installation Folder…** from the Command Palette and pick either the install root (the directory holding `KratosMultiphysics/` and `libs/`) or your Kratos **source checkout** — an in-tree build under `bin/Release` (or `RelWithDebInfo`/`Debug`/`FullDebug`) is detected automatically. The command validates the layout and writes `kratos.installPath` (workspace settings when a workspace is open). The run terminal then gets `PYTHONPATH` plus the platform's shared-library path (`LD_LIBRARY_PATH` on Linux, `DYLD_LIBRARY_PATH` on macOS, `PATH` on Windows). Note macOS System Integrity Protection strips `DYLD_*` variables for protected binaries — a pip install avoids the issue entirely.
 
+## Check installed solver settings
+
+Use `case_validate` with `checkInstall: true` and the Python executable for the target installation. The probe checks the generated primary `ProjectParameters.json`, including **Additional solver settings**, without starting a solve or importing modules named by the case. For example, `solver_settings.max_iteraton` suggests `max_iteration` when the installed solver publishes that key.
+
+Look for `solver-default` warnings in `findings`. They do not block generation. Under `install.defaults`, `checked` lists the sections compared and `different` lists paths with non-default values. A difference can be intentional. Treat `unchecked` paths as **not checked**, including when Python or Kratos is unavailable.
+
+The check covers immediate keys and JSON types in selected serial solver settings and VTK output and fluid slip process parameters. It does not validate nested options, array contents, companion files or specialized contact and MPI solver settings. An empty warning list alone does not establish that the case will run.
+
 ## Build a case
 
 1. Open the mesh in its preview (`.mdpa` or any other mesh format) and expand the **Problemtype** section.
