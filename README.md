@@ -1,4 +1,7 @@
-# KKSS-Problemtypes
+<div align="center">
+  <img src="assets/logo.png" alt="Load arrows over a meshed cube above KKSS" width="96" height="96" />
+  <h1>KKSS-Problemtypes</h1>
+</div>
 
 Shared Kratos case definitions, case generation and the declaration-driven editor for [KKSS](https://github.com/loumalouomega/KKSS), [CAD-Preview](https://github.com/loumalouomega/CAD-Preview) and [Kratos MDPA Preview](https://github.com/loumalouomega/VSCode-MDPA-Preview).
 
