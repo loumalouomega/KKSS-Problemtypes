@@ -26,11 +26,19 @@ jobs:
       - run: npm test --prefix problemtypes
       - name: Assemble outside the viewer checkout
         run: |
+          # CAD imports the shared sources directly, before any host is staged.
+          cmp problemtypes/src/parser/sizeExpr.ts mesh/src/parser/sizeExpr.ts
           node problemtypes/stage.mjs mesh
           test -z "$(git -C mesh status --porcelain --ignored)"
           test -f mesh-host/src/ptController.ts
           test -f mesh-host/src/flowgraphServer.ts
       - run: npm ci --prefix mesh-host
+      - name: Bundle CAD adapters and restage with installed dependencies
+        run: |
+          mesh-host/node_modules/.bin/esbuild problemtypes/cad/storage.js --bundle --platform=node --outfile="$RUNNER_TEMP/storage.cjs"
+          mesh-host/node_modules/.bin/esbuild problemtypes/cad/editor.js --bundle --platform=browser --outfile="$RUNNER_TEMP/editor.js"
+          node problemtypes/stage.mjs mesh
+          test -x mesh-host/node_modules/.bin/tsc
       - run: npm run typecheck --prefix mesh-host
       - run: npm run build:tests --prefix mesh-host
       - run: node problemtypes/catalog.mjs mesh-host

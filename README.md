@@ -27,6 +27,8 @@ node problemtypes/catalog.mjs mesh-host
 npm test --prefix problemtypes
 ```
 
+CAD bundles the expression evaluator directly from `src/parser/sizeExpr.ts` before staging. Keep that file identical to the pinned Mesh parser. The integrated host uses the viewer’s copy. CI compares the two files and bundles both CAD adapters.
+
 The staging script assembles a disposable sibling directory named `mesh-host/`. It requires Git and works without repository metadata in the source tree. It applies `integration.patch` to shared entry points, adds the controllers, scripts, manifests, tests and assets in `host/`, then copies the sources listed in `mesh-files.json`. Edit the originals here and restage after changes. Keep standalone viewer changes in Mesh. A patch conflict means the viewer and integration revisions need reconciling before the build can proceed. Staging preserves installed dependencies and build outputs. Run a fresh install when the host lockfile changes.
 
 For a declaration change, rebuild the tests, run `node problemtypes/catalog.mjs mesh-host --write`, and review the catalog diff. Source and tests were originally extracted from VSCode-MDPA-Preview under AGPL-3.0-or-later.
