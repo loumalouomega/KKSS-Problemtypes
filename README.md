@@ -36,6 +36,8 @@ The staging script assembles a disposable sibling directory named `mesh-host/`. 
 
 For a declaration change, rebuild the tests, run `node problemtypes/catalog.mjs mesh-host --write`, and review the catalog diff. Source and tests were originally extracted from VSCode-MDPA-Preview under AGPL-3.0-or-later.
 
+During staging, the section modules re-export the viewer’s profile, analysis, DXF and result functions from `src/sections/`. The standalone viewer has no dependency on Problemtypes. Its section worker and the host use the same pinned `kkss-common` package (MIT). Case-specific assignments and solver drivers remain here.
+
 ## Documentation build
 
 The Shared problem types workflow runs on pull requests and pushes to master and kkss.dev. It builds the English and Spanish guides with the pinned Mesh documentation dependencies, checks key HTML pages and uploads the rendered site as `problemtypes-docs`. See [workflow runs](https://github.com/loumalouomega/KKSS-Problemtypes/actions/workflows/ci.yml).

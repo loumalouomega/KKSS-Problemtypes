@@ -31,6 +31,17 @@ try {
   execFileSync('git', ['apply', '--whitespace=nowarn', join(here, 'integration.patch')], {
     cwd: temp, stdio: 'inherit', env: { ...process.env, GIT_CEILING_DIRECTORIES: parent },
   });
+  // Standalone Mesh may carry an MIT license. Keep its notice alongside
+  // the assembled host's AGPL license, without touching the source checkout.
+  if (JSON.parse(readFileSync(join(mesh, 'package.json'), 'utf8')).license === 'MIT') {
+    cpSync(join(mesh, 'LICENSE'), join(temp, 'LICENSE-Mesh'));
+    cpSync(join(here, 'LICENSE'), join(temp, 'LICENSE'));
+    const readme = join(temp, 'README.md');
+    writeFileSync(readme, readFileSync(readme, 'utf8').replace(
+      'This extension is licensed under the **MIT License**. See [LICENSE](LICENSE).',
+      'The assembled KKSS host is [AGPL-3.0-or-later](LICENSE). Standalone Mesh retains its [MIT license](LICENSE-Mesh).',
+    ));
+  }
   cpSync(join(here, 'host'), temp, { recursive: true, filter: src => !skip.has(basename(src)) });
   for (const rel of paths) {
     if (!/^(src|webview|scripts|assets|doc|example|flowgraph-bridge)\/[\w./-]+$/.test(rel) || rel.includes('..')) throw Error('Invalid source path ' + rel);
