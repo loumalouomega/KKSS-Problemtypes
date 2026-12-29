@@ -208,4 +208,4 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 ## Section geometry
 
 - [x] Reuse the standalone viewer's profile, triangulation, DXF and results code in the assembled host. Keep assignment, solver generation and portal policy in Problemtypes.
-- [ ] Extend the shared parity fixtures to imported multi-material profiles and nested holes before migrating contour validation to Common.
+- [x] Check an imported steel jacket with a hollow concrete core against the viewer and analytical area, axial and bending stiffness, and mass per length in SI (`caseSharedSections.test.ts`).
