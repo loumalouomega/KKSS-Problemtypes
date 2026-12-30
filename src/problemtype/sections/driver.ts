@@ -35,6 +35,14 @@ export function beamDriver(driver: string, ctx: Pick<GenContext, "domainSize" | 
             forces[my] = [-value for value in forces[my]]
             source = "Kratos (My sign reversed)"`
       : "forces = [read(name) for name in names]";
+  // Only CrLinear bending rotations have been verified. A zero moment alone
+  // says nothing about whether the element has a release at that end.
+  const releaseData = staticLinear ? String.raw`
+        if el.Has(condensed):
+            indices = set(el.GetValue(condensed))
+            axes = ${d === 2 ? '["z" if i in indices else "" for i in (2, 5)]' : '["".join(axis for i,axis in ((4,"y"), (5,"z")) if offset+i in indices) for offset in (0, 6)]'}
+            if any(axes):
+                frame["members"][-1]["releasedAxes"] = axes` : "";
   const helpers = String.raw`
 _BEAM_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "beam-results.jsonl")
 _BEAM_HEADER = json.loads(${header})
@@ -56,7 +64,7 @@ def _beam_start():
 
 def _beam_write(part):
     km = KratosMultiphysics
-    info = part.ProcessInfo
+    info = part.ProcessInfo${staticLinear ? '\n    condensed = km.KratosGlobals.GetVariable("CONDENSED_DOF_LIST")' : ""}
     frame = {"step": int(info[km.STEP]), "time": float(info[km.TIME]), "members": []}
     for el in part.Elements:
         nodes = list(el.GetNodes())
@@ -85,7 +93,7 @@ def _beam_write(part):
             "nodes": [{"id": n.Id, "x": [n.X0,n.Y0,n.Z0], "u": list(n.GetSolutionStepValue(km.DISPLACEMENT)),
                        "r": list(n.GetSolutionStepValue(km.ROTATION))} for n in nodes],
             "samples": [{"x":list(x), "values":[v[i] for v in forces]} for i,x in enumerate(points)]
-        })
+        })${releaseData}
     if frame["members"]:
         with open(_BEAM_PATH, "a", encoding="utf-8") as file:
             file.write(json.dumps(frame,allow_nan=False)+"\n")

@@ -356,6 +356,10 @@ In 3D, a cantilever along +X loaded toward −Z at its tip has negative Vz and p
 
 ### Beam end releases
 
+For static two-node CrLinear beams, the generated driver saves the bending rotations listed in each element’s `CONDENSED_DOF_LIST`. A member with a release has an optional `releasedAxes` pair in `beam-results.jsonl`, in connectivity order. For example, `["z", "yz"]` releases local z at the first node and both bending rotations at the second. An empty string indicates no reported bending release at that end. Older files lack this information. A zero moment alone does not identify a hinge.
+
+The staged `caseBeamResults.test.js` test also checks each released end of a 2 m span with a central 1000 N load. Extrapolating the interior samples on each element gives moment magnitudes of 0 N·m at the hinge, 312.5 N·m at midspan and 375 N·m at the fixed support. The exporter keeps the measured stations.
+
 Run `python scripts/verify-structural/beam_releases.py` from the Problemtypes checkout with Kratos Structural Mechanics 10.4.3. This is a solver check. The case editor still creates rigid connections.
 
 For two linear corotational elements along X under a central point load P, the test keeps both nodal end rotations fixed and changes only the element’s `CONDENSED_DOF_LIST`. A successful release changes the end moment magnitude from PL/8 to zero and the midpoint deflection from PL³/(192 EI) to 7PL³/(768 EI), where L is the full span.
