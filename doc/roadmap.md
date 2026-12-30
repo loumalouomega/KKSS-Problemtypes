@@ -84,8 +84,8 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 **What remains:**
 
 - **Verified scope.** The [static probe](./guide/simulation.md#beam-end-releases) covers both ends and both bending directions in 3D, with Skyline LU and CG. Keep releases limited to the tested two-node CrLinear elements.
-- The diagram probe in `caseBeamResults.test.ts` checks signed shear and bending for static 2D and 3D CrLinear and linear Timoshenko beams. The 3D cantilevers also check Vz, My and torque against equilibrium and the tip rotations against FL²/(2EI) and TL/(GJ). Add a released-end diagram check before enabling release editing.
-- Let the user release chosen rotations at either end of a member, and draw a hinge symbol there.
+- The diagram probe in `caseBeamResults.test.ts` checks signed shear and bending for static 2D and 3D CrLinear and linear Timoshenko beams. The 3D cantilevers also check Vz, My and torque against equilibrium and the tip rotations against FL²/(2EI) and TL/(GJ). The exporter records local bending releases at each member end. The diagram probe checks zero moment at the released support, continuity under the point load and the opposite fixed-end moment for both ends in 2D and both bending axes in 3D.
+- Let the user edit rotations at either end of a member and preview releases before solving.
 - Check for mechanisms before a run: a node where every member is released can spin freely.
 
 **Done when:** a beam fixed at one end and hinged at the other carries zero moment at the hinge and matches the closed-form deflection. An unstable frame is refused by naming the free node, and an element type that ignores the setting is not offered it.

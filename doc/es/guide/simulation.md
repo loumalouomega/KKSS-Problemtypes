@@ -340,6 +340,10 @@ En 3D, un voladizo orientado hacia +X con carga hacia −Z en la punta tiene Vz 
 
 ### Rótulas en los extremos de vigas
 
+Para vigas CrLinear estáticas de dos nodos, el controlador lee los giros de flexión liberados en `CONDENSED_DOF_LIST` de cada elemento. En `beam-results.jsonl`, el par opcional `releasedAxes` sigue el orden de los nodos. Por ejemplo, `["z", "yz"]` libera el giro local z al inicio y ambos giros de flexión al final. Una cadena vacía indica que no se ha registrado ninguna liberación en ese extremo. Los archivos antiguos carecen de esta información. Un momento nulo por sí solo no identifica una rótula.
+
+El ensayo `caseBeamResults.test.js` aplica 1000 N en el centro de una luz de 2 m. Al extrapolar las muestras interiores de cada elemento se obtienen magnitudes de 0 N·m en la rótula, 312,5 N·m en el centro y 375 N·m en el empotramiento.
+
 Ejecuta `python scripts/verify-structural/beam_releases.py` desde el repositorio de Problemtypes con Kratos Structural Mechanics 10.4.3. El editor todavía genera uniones rígidas.
 
 El ensayo usa dos elementos sobre X y una carga puntual P en el centro de una luz L. Mantiene fijos los giros nodales de los apoyos y cambia solo `CONDENSED_DOF_LIST` en el elemento. La rótula reduce la magnitud del momento de PL/8 a cero y aumenta la flecha central de PL³/(192 EI) a 7PL³/(768 EI).

@@ -90,3 +90,57 @@ for axis, support in cases:
     });
   }
 }
+
+test("only static CrLinear exports explicit end releases", () => {
+  assert.match(generate("CrLinearBeamElement", 2), /for i in \(2, 5\)/);
+  assert.match(generate("CrLinearBeamElement", 3), /for offset in \(0, 6\)/);
+  assert.doesNotMatch(generate("LinearTimoshenkoBeamElement", 3), /releasedAxes/);
+});
+
+for (const dim of [2, 3] as const) {
+  test(`CrLinear ${dim}D released-end diagrams match the propped cantilever`, { skip: !python }, () => {
+    const cwd = mkdtempSync(join(tmpdir(), "beam-hinges-"));
+    try {
+      writeFileSync(join(cwd, "beam_output.py"), generate("CrLinearBeamElement", dim));
+      const axes = dim === 2 ? ["Z"] : ["Z", "Y"];
+      execFileSync(python!, ["-c", `
+import sys
+sys.path.insert(0, sys.argv[1])
+from beam_releases import solve_model, K
+from beam_output import _beam_start, _beam_write
+_beam_start()
+for axis in sys.argv[3:]:
+    for end in (0, 1):
+        model, part, *_ = solve_model(sys.argv[2], axis, end, True, K.SkylineLUFactorizationSolver)
+        _beam_write(part)
+`, resolve("scripts/verify-structural"), `CrLinearBeamElement${dim}D2N`, ...axes], { cwd });
+      const { frames, labels } = readRun(readFileSync(join(cwd, "beam-results.jsonl"), "utf8"));
+      assert.equal(frames.length, axes.length * 2);
+      for (const [i, frame] of frames.entries()) {
+        const axis = axes[Math.floor(i / 2)];
+        const end = i % 2;
+        const members = paths(frame.members)[0];
+        const expected = ["", ""];
+        expected[end] = axis.toLowerCase();
+        assert.deepEqual(Reflect.get(members[end], "releasedAxes"), expected);
+        assert.equal(Reflect.get(members[1 - end], "releasedAxes"), undefined);
+        // F = 1000 N, L = 2 m. Check each element independently so a
+        // moment jump at the load or a release on the wrong side fails.
+        const moment = labels.indexOf("M" + axis.toLowerCase());
+        assert.ok(moment >= 0);
+        const sign = axis === "Z" ? 1 : -1;
+        const joints = end === 0 ? [0, 312.5, -375] : [-375, 312.5, 0];
+        for (const [j, member] of members.entries()) {
+          const [a, b] = stations([member]);
+          const slope = (b.values[moment] - a.values[moment]) / (b.t - a.t);
+          for (const t of [0, 1]) {
+            const value = a.values[moment] + (t - a.t) * slope;
+            assert.ok(Math.abs(value - sign * joints[j + t]) < 1e-6, `M${axis} at joint ${j + t} = ${value}`);
+          }
+        }
+      }
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+}
