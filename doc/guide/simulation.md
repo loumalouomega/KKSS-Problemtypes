@@ -346,6 +346,12 @@ node scripts/verify-structural/run.mjs --install ~/src/Kratos/bin/Release --time
 
 Item 56 runs a static point-load ramp and a `csv_table` displacement; item 89 solves a cantilever eigenvalue problem with mass-normalised eigenvectors and reads its modal mass through `case_modes`; item 92 maps the fluid cylinder tutorial's pressure onto a structural surface pressure and checks the resultant force and the uncovered-source refusal; item 95 checks a spring to ground, a point mass and a rigid link across a gap; item 96 matches a flat `[0/90]s` laminate plate to CLT and checks a ply at strength reads failure index 1; item 98 checks the rotating annulus radial and hoop stresses against the closed form; item 99 compares a 45° cyclic sector with the full ring and the Lamé solution; item 103 releases a cantilever with an initial velocity and fits its damping ratio from the tip-displacement peaks; item 107 checks the stress-error patch test, two-material interface and plate-with-hole refinements; item 110 runs the 2 % damped shake-table sweep and checks its peak frequency, amplification and static limit. It needs `StructuralMechanicsApplication`, `LinearSolversApplication` and `FluidDynamicsApplication`, prints PASS/FAIL per check, writes `verify-structural.json` to the output directory, and exits 2 when the Kratos environment is unusable.
 
+### Static beam diagrams
+
+Open the generated `beam-results.jsonl` in Section Designer. For two-node CrLinear beams in Kratos 10.4.3, the exporter places local FORCE and MOMENT at 25%, 50% and 75% of the original length. It reverses the 2D Mz sign to match linear Timoshenko results. Re-run older spatial portal cases to correct the stored stations.
+
+For a beam along +X with a downward point load, a cantilever has negative Mz at its left clamp. A simply supported beam has positive Mz under a central load and local Vy changes from negative to positive. The viewer stops at the outermost samples. To check the analytical end values, set `KKSS_KRATOS_PYTHON` to a Python executable with StructuralMechanicsApplication when running the staged `caseBeamResults.test.js` test. It extrapolates within each unloaded span.
+
 ### Beam end releases
 
 Run `python scripts/verify-structural/beam_releases.py` from the Problemtypes checkout with Kratos Structural Mechanics 10.4.3. This is a solver check. The case editor still creates rigid connections.

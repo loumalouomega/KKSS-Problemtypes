@@ -1,10 +1,12 @@
 import type { GenContext } from "../types";
 
 // VTK cell averages lose the variation between integration points. Keep the
-// native order and local signs. The header pins the profile to the solved run.
+// native order and use the Timoshenko local sign convention. The header pins the profile to the solved run.
 export function beamDriver(driver: string, ctx: Pick<GenContext, "domainSize" | "materials" | "values">) {
   const form = String(ctx.values.elementBase);
-  if ((!form.includes("Timoshenko") && !ctx.values.portal) || !["static", "dynamic"].includes(String(ctx.values.solverType))) return driver;
+  const linear = form === "CrLinearBeamElement";
+  const staticLinear = linear && ctx.values.solverType === "static";
+  if ((!staticLinear && !form.includes("Timoshenko") && !ctx.values.portal) || !["static", "dynamic"].includes(String(ctx.values.solverType))) return driver;
   const nonlinear = form.startsWith("NonLinear"),
     d = ctx.domainSize;
   const sections = ctx.materials.map((m) => ({
@@ -14,6 +16,17 @@ export function beamDriver(driver: string, ctx: Pick<GenContext, "domainSize" | 
   const header = JSON.stringify(JSON.stringify({ version: 1, form, dimension: d, sections }));
   const hook = `
             _beam_write(self._GetSolver().GetComputingModelPart())`;
+  // Kratos CrLinear reports FORCE and MOMENT at quarter stations, even
+  // though GetIntegrationPoints returns the three Gauss coordinates.
+  const resultants = linear
+    ? String.raw`force, moment = read("FORCE"), read("MOMENT")
+            if len(force) != 3 or len(moment) != 3 or any(len(v) != 3 for v in force + moment):
+                raise RuntimeError("Expected three FORCE and MOMENT vectors for element " + str(el.Id))
+            a, b = [(n.X0, n.Y0, n.Z0) for n in nodes]
+            points = [[x + t*(y-x) for x,y in zip(a,b)] for t in (0.25, 0.5, 0.75)]
+            forces = ${d === 2 ? "[[v[0] for v in force], [v[1] for v in force], [-v[2] for v in moment]]" : "list(zip(*force)) + list(zip(*moment))"}
+            source = "Kratos FORCE / MOMENT at quarter points${d === 2 ? " (Mz sign reversed)" : ""}"`
+    : "forces = [read(name) for name in names]";
   const helpers = String.raw`
 _BEAM_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "beam-results.jsonl")
 _BEAM_HEADER = json.loads(${header})
@@ -56,8 +69,8 @@ def _beam_write(part):
             forces = [[k*v for v in read(key)] for key,k in zip(strains,stiffness)]
             source = "Elastic recovery from Kratos generalized strains"
         else:
-            forces = ${form === "CrLinearBeamElement" ? 'list(zip(*read("FORCE"))) + list(zip(*read("MOMENT")))' : '[read(name) for name in names]'}
-        if not points or any(len(v)!=len(points) for v in forces):
+            ${resultants}
+        if not points or len(forces) != len(names) or any(len(v)!=len(points) for v in forces):
             raise RuntimeError("Missing beam integration-point values for element " + str(el.Id))
         frame["members"].append({
             "element": el.Id, "property": el.Properties.Id, "source": source,
