@@ -23,7 +23,7 @@
 
 import { defineProblemtype, asBool, asNum, asStr } from "../api";
 import type { ConditionSpec, FieldSpec, JsonObject, JsonValue, MaterialLawSpec, ProblemtypeDeclaration } from "../types";
-import { fluid } from "./fluid";
+import { classicFluid as fluid } from "./fluid";
 import { monitoredMainScript } from "../mainKratosTemplate";
 import { withoutRulesOn } from "./common";
 

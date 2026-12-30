@@ -448,6 +448,19 @@ The Python boundary is a single stdin JSON request / stdout marker reply per ope
 - Solver settings mirror what the [GiD interface](https://github.com/KratosMultiphysics/GiDInterface) writes for the same problems, so cases behave the same either way.
 - Need physics the built-ins don't cover? [Author your own problemtype](./problemtype-authoring) in JavaScript or [Python](./problemtype-python). Faithful Python ports of all five built-ins ship as copyable examples in [`example/problemtypes/`](https://github.com/loumalouomega/VSCode-MDPA-Preview/tree/master/example/problemtypes).
 
+## Vectorized CFD on GPU or CPU
+
+In **Fluid Dynamics → Problem data → Strategy**, select **Vectorized CFD (GPU / OpenMP, RK4)**. This runs the semi-explicit [Kratos vectorized stage](https://github.com/KratosMultiphysics/Kratos/pull/14412). The default fluid strategy remains monolithic.
+
+1. Choose a matching Kratos core and FluidDynamicsApplication build containing `VectorizedCFDStage` and the geometry normals tensor adaptor. The 10.4.3 wheel lacks them. Install NumPy and SciPy in the solver environment. For **GPU**, also install PyAMG and a CuPy build compatible with the machine’s CUDA runtime. The generated driver checks for a visible CUDA device and never switches backends automatically.
+2. Use linear triangles with two-node boundary lines in 2D or tetrahedra with triangular faces in 3D. Assign one Newtonian fluid with positive density and dynamic viscosity. The stage takes these constants from property 1. Use inlet, outlet, no-slip, slip, velocity or pressure constraints and initial velocity or pressure. For a closed cavity, fix pressure at one node.
+3. Choose **GPU** or **CPU (OpenMP)** and **float32** or **float64**. Time step is an upper bound. CFL and Fourier limits can shorten it. Set pressure tolerance and maximum iterations under **Convergence**. This incompressible configuration disables weak compressibility. MPI, restart, multiple stages and coupled strategies are outside this mode.
+4. Generate the case and run `python MainKratos.py` from its directory with the selected interpreter. The driver creates Kratos geometries from the MDPA elements and boundary conditions while retaining both for output. Use the generated driver even when launching externally. A generic analysis-stage launcher misses this conversion. Inspect velocity and pressure in the VTK timeline.
+
+From the compiled Mesh host, run `node scripts/verify-fluid/run.mjs --family fluid-vectorized-openmp --python /path/to/python --keep` for a short smoke test. Use `fluid-vectorized-gpu` for CUDA. Both checks read velocity and pressure back from VTK and reject missing or non-finite fields. These families require explicit selection.
+
+To compare devices, generate separate case folders with the same precision and numerical limits. Compare fields at matching physical times because the solver adjusts the step size.
+
 ## Fluid formulations, monitors and periodic boundaries
 
 The **Fluid Dynamics** problemtype exposes every formulation `FluidDynamicsApplication`'s solvers build, each writing only the keys that formulation validates:

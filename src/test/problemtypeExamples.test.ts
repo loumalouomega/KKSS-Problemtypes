@@ -370,6 +370,17 @@ const CASES: ExampleCase[] = [
     materials: [{ smpPath: "Parts/Solid", lawId: "newtonian_3d", values: {} }],
   },
   {
+    label: "vectorized GPU CFD with gravity and pressure reference",
+    file: "fluid.py",
+    builtinId: "fluid",
+    assignments: [
+      { conditionId: "parts", smpPath: "Parts/Solid", values: {} },
+      { conditionId: "pressureConstraints", smpPath: "Support", values: { value: 0, constrained: true } },
+    ],
+    materials: [{ smpPath: "Parts/Solid", lawId: "newtonian_3d", values: {} }],
+    values: { problem: { strategy: "vectorized", gravityValue: 9.81, maxCfl: 0.75 } },
+  },
+  {
     label: "fractional step, wall law, custom constraints, gravity",
     file: "fluid.py",
     builtinId: "fluid",

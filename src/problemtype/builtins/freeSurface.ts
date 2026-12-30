@@ -13,7 +13,7 @@
 
 import { defineProblemtype, asBool, asNum } from "../api";
 import type { JsonObject, JsonValue } from "../types";
-import { fluid } from "./fluid";
+import { classicFluid as fluid } from "./fluid";
 import { INITIAL, scalarConstraint } from "./common";
 
 const BASE = fluid.decl;

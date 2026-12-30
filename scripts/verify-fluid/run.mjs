@@ -488,7 +488,36 @@ async function checkPeriodic(fam, { caseDir }) {
   return `${pairs} node pairs agree (${Object.entries(worst).map(([k, w]) => `${k} ${w.toExponential(1)}`).join(", ")})`;
 }
 
+// These require a recent Kratos core and (for GPU) a CUDA interpreter.
+// Keep them opt-in so stable-wheel and CPU-only runs remain useful.
+function vectorizedFamily(backend) {
+  return {
+    id: "fluid-vectorized-" + backend.toLowerCase(),
+    explicit: true,
+    apps: ["FluidDynamicsApplication"],
+    problemtype: "fluid",
+    describe: "vectorized RK4, float32, " + backend + " (explicit --family only)",
+    state: () => {
+      const state = fluidState({ strategy: "vectorized", cfdBackend: backend });
+      state.assignments = state.assignments.filter(a => ["parts", "inlet", "outlet", "noSlip"].includes(a.conditionId));
+      state.output = { ...state.output, controlType: "step", interval: 1 };
+      return state;
+    },
+    check: async (_family, { caseDir }) => {
+      const latest = await readLatest(caseDir);
+      if (!latest) throw new Error("no readable vectorized CFD result");
+      for (const name of ["VELOCITY", "PRESSURE"]) {
+        const field = nodalField(latest.model, name);
+        if (!field?.values.length || !field.values.every(Number.isFinite)) throw new Error("missing or non-finite " + name);
+      }
+      return "finite velocity and pressure in " + latest.fileName;
+    },
+  };
+}
+
 const FAMILIES = [
+  vectorizedFamily("gpu"),
+  vectorizedFamily("OpenMP"),
   {
     id: "fluid-monolithic",
     apps: ["FluidDynamicsApplication"],
@@ -693,7 +722,7 @@ async function main() {
   }
   const wanted = opts.families
     ? String(opts.families).split(",").map((s) => s.trim()).filter(Boolean)
-    : FAMILIES.map((f) => f.id);
+    : FAMILIES.filter((f) => !f.explicit).map((f) => f.id);
   const unknown = wanted.filter((id) => !FAMILIES.some((f) => f.id === id));
   if (unknown.length > 0) {
     console.error(`unknown families: ${unknown.join(", ")}`);

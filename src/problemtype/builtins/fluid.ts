@@ -1,3 +1,4 @@
+import { withVectorizedCfd } from "./vectorizedCfd";
 import { monitoredMainScript } from "../mainKratosTemplate";
 /**
  * Built-in Fluid Dynamics problemtype. Output shapes mirror GiDInterface's
@@ -201,7 +202,7 @@ const FRACTIONAL = { field: "strategy", equals: "fractional_step" };
 const ADAPTIVE = { field: "timeStepMode", equals: "adaptive" };
 const OSS_ELEMENTS = { field: "elementType", oneOf: ["qsvms", "dvms"] as JsonValue[] };
 
-export const fluid = defineProblemtype(
+export const classicFluid = defineProblemtype(
   {
     id: "fluid",
     name: "Fluid Dynamics",
@@ -1005,3 +1006,6 @@ export const fluid = defineProblemtype(
     },
   }
 );
+
+// Coupled analyses and ROM use the standard Fluid solver contract.
+export const fluid = withVectorizedCfd(classicFluid);

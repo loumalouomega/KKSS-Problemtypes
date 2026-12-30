@@ -45,7 +45,7 @@ import type {
 } from "../types";
 import { structural } from "./structural";
 import { convectionDiffusion } from "./convectionDiffusion";
-import { fluid } from "./fluid";
+import { classicFluid as fluid } from "./fluid";
 import { potentialFlow } from "./potentialFlow";
 
 const LSPG: VisibleRule = { field: "romProjection", oneOf: ["lspg", "petrov_galerkin"] };
