@@ -1,7 +1,7 @@
 import type { GenContext } from "../types";
 
 // VTK cell averages lose the variation between integration points. Keep the
-// native order and use the Timoshenko local sign convention. The header pins the profile to the solved run.
+// native order and use right-handed local moments on the positive cut face. The header pins the profile to the solved run.
 export function beamDriver(driver: string, ctx: Pick<GenContext, "domainSize" | "materials" | "values">) {
   const form = String(ctx.values.elementBase);
   const linear = form === "CrLinearBeamElement";
@@ -18,6 +18,9 @@ export function beamDriver(driver: string, ctx: Pick<GenContext, "domainSize" | 
             _beam_write(self._GetSolver().GetComputingModelPart())`;
   // Kratos CrLinear reports FORCE and MOMENT at quarter stations, even
   // though GetIntegrationPoints returns the three Gauss coordinates.
+  // For a -Z tip force along a +X cantilever, Kratos 10.4.3 linear
+  // Timoshenko reports negative My. Section stress uses +My*z/Iyy.
+  const normalizeMy = form === "LinearTimoshenkoBeamElement" && d === 3;
   const resultants = linear
     ? String.raw`force, moment = read("FORCE"), read("MOMENT")
             if len(force) != 3 or len(moment) != 3 or any(len(v) != 3 for v in force + moment):
@@ -26,7 +29,12 @@ export function beamDriver(driver: string, ctx: Pick<GenContext, "domainSize" | 
             points = [[x + t*(y-x) for x,y in zip(a,b)] for t in (0.25, 0.5, 0.75)]
             forces = ${d === 2 ? "[[v[0] for v in force], [v[1] for v in force], [-v[2] for v in moment]]" : "list(zip(*force)) + list(zip(*moment))"}
             source = "Kratos FORCE / MOMENT at quarter points${d === 2 ? " (Mz sign reversed)" : ""}"`
-    : "forces = [read(name) for name in names]";
+    : normalizeMy
+      ? String.raw`forces = [read(name) for name in names]
+            my = names.index("BENDING_MOMENT_Y")
+            forces[my] = [-value for value in forces[my]]
+            source = "Kratos (My sign reversed)"`
+      : "forces = [read(name) for name in names]";
   const helpers = String.raw`
 _BEAM_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "beam-results.jsonl")
 _BEAM_HEADER = json.loads(${header})

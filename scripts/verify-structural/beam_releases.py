@@ -12,7 +12,7 @@ def solve_model(element, axis, end, release, solver_type, support="fixed"):
     mp.ProcessInfo[K.DOMAIN_SIZE] = dim
     mp.SetBufferSize(2)
     for var in (K.DISPLACEMENT, K.ROTATION, K.REACTION, K.REACTION_MOMENT,
-                K.VOLUME_ACCELERATION, S.POINT_LOAD):
+                K.VOLUME_ACCELERATION, S.POINT_LOAD, S.POINT_MOMENT):
         mp.AddNodalSolutionStepVariable(var)
     props = mp.CreateNewProperties(1)
     young, inertia, length, load = 210e9, 2e-6, 2., 1000.
@@ -21,6 +21,7 @@ def solve_model(element, axis, end, release, solver_type, support="fixed"):
                        (S.I33, inertia), (S.TORSIONAL_INERTIA, 1e-6)]:
         props[var] = value
     if "Timoshenko" in element:
+        props[K.KratosGlobals.GetVariable("IT")] = 1e-6
         props[S.AREA_EFFECTIVE_Y] = props[S.AREA_EFFECTIVE_Z] = 0.0008
         props[K.CONSTITUTIVE_LAW] = (
             S.TimoshenkoBeamElasticConstitutiveLaw() if dim == 2
@@ -34,6 +35,8 @@ def solve_model(element, axis, end, release, solver_type, support="fixed"):
                 node.AddDof(dof, getattr(K, reaction + "_" + component))
                 if support == "fixed":
                     restrained = i != 1
+                elif support == "cantilever" and dim == 3:
+                    restrained = i == 0
                 else:
                     restrained = (dof in (K.DISPLACEMENT_Z, K.ROTATION_X, K.ROTATION_Y)
                                   or (i == 0 and (support == "cantilever" or field == "DISPLACEMENT"))
@@ -45,8 +48,13 @@ def solve_model(element, axis, end, release, solver_type, support="fixed"):
         if i == end and release:
             index = (3 * end + 2) if dim == 2 else (6 * end + (4 if axis == "Y" else 5))
             beam.SetValue(S.CONDENSED_DOF_LIST, K.Vector([float(index)]))
-    force = mp.CreateNewCondition(f"PointLoadCondition{dim}D1N", 1, [3 if support == "cantilever" else 2], props)
-    force.SetValue(S.POINT_LOAD, K.Array3([0., -load, 0.] if axis == "Z" else [0., 0., -load]))
+    if axis == "X":
+        torque = mp.CreateNewCondition("PointMomentCondition3D1N", 1, [3], props)
+        torque.SetValue(S.POINT_MOMENT, K.Array3([load, 0., 0.]))
+    else:
+        node_id = 3 if support == "cantilever" else 2
+        force = mp.CreateNewCondition(f"PointLoadCondition{dim}D1N", 1, [node_id], props)
+        force.SetValue(S.POINT_LOAD, K.Array3([0., -load, 0.] if axis == "Z" else [0., 0., -load]))
     mp.CloneTimeStep(1.)
     strategy = K.ResidualBasedLinearStrategy(mp, K.ResidualBasedIncrementalUpdateStaticScheme(),
         K.ResidualBasedBlockBuilderAndSolver(solver_type()), True, False, False, False)

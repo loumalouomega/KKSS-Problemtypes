@@ -352,6 +352,8 @@ Open the generated `beam-results.jsonl` in Section Designer. For two-node CrLine
 
 For a beam along +X with a downward point load, a cantilever has negative Mz at its left clamp. A simply supported beam has positive Mz under a central load and local Vy changes from negative to positive. The viewer stops at the outermost samples. To check the analytical end values, set `KKSS_KRATOS_PYTHON` to a Python executable with StructuralMechanicsApplication when running the staged `caseBeamResults.test.js` test. It extrapolates within each unloaded span.
 
+In 3D, a cantilever along +X loaded toward −Z at its tip has negative Vz and positive My. The linear Timoshenko exporter reverses Kratos 10.4.3's BENDING_MOMENT_Y to match CrLinear and the section stress formula. Regenerate and rerun older 3D linear Timoshenko cases before interpreting My or stress. The sample source identifies the reversal. A positive tip torque gives positive T and a right-handed twist about +X.
+
 ### Beam end releases
 
 Run `python scripts/verify-structural/beam_releases.py` from the Problemtypes checkout with Kratos Structural Mechanics 10.4.3. This is a solver check. The case editor still creates rigid connections.

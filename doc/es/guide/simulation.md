@@ -336,6 +336,8 @@ Abre `beam-results.jsonl` en el diseñador de secciones. En vigas CrLinear de do
 
 Para una viga orientada hacia +X con carga puntual hacia abajo, Mz es negativo en el empotramiento izquierdo de un voladizo y positivo en el centro de una viga simplemente apoyada con carga central. El visor muestra las muestras sin extrapolarlas a los extremos.
 
+En 3D, un voladizo orientado hacia +X con carga hacia −Z en la punta tiene Vz negativo y My positivo. El exportador de Timoshenko lineal invierte BENDING_MOMENT_Y de Kratos 10.4.3 para coincidir con CrLinear y la fórmula de tensiones. Vuelve a generar y ejecutar los casos anteriores de Timoshenko lineal 3D antes de interpretar My o las tensiones. Un par positivo produce T positivo y un giro según la regla de la mano derecha alrededor de +X.
+
 ### Rótulas en los extremos de vigas
 
 Ejecuta `python scripts/verify-structural/beam_releases.py` desde el repositorio de Problemtypes con Kratos Structural Mechanics 10.4.3. El editor todavía genera uniones rígidas.
