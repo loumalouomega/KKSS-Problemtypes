@@ -38,11 +38,11 @@ Dos preparaciones comunes:
 
 ## Comprobar la configuración del solver instalado
 
-Usa `case_validate` con `checkInstall: true` y el ejecutable de Python de la instalación de destino. La comprobación lee el archivo principal `ProjectParameters.json` generado, incluidos los ajustes adicionales, sin iniciar el cálculo. Por ejemplo, para `solver_settings.max_iteraton` sugiere `max_iteration` si el solver publica esa clave.
+Usa `case_validate` con `checkInstall: true` y el ejecutable de Python de la instalación de destino. La comprobación lee el documento principal y los archivos de solver complementarios declarados, incluidos los ajustes adicionales, sin iniciar el cálculo. Por ejemplo, para `solver_settings.max_iteraton` sugiere `max_iteration` si el solver publica esa clave.
 
 Los avisos `solver-default` de `findings` no bloquean la generación. En `install.defaults`, `checked` enumera las secciones comprobadas y `different` las rutas con valores distintos de los predeterminados. Las rutas de `unchecked` quedan **sin comprobar**, también cuando Python o Kratos no están disponibles.
 
-Se comprueban las claves directas y los tipos JSON de algunos solvers en serie, de la salida VTK y del proceso de deslizamiento de fluidos. Quedan fuera las opciones anidadas, el contenido de listas, los archivos auxiliares y los solvers especializados de contacto y MPI. La ausencia de avisos no garantiza que el caso se pueda ejecutar.
+Se comprueban las claves directas y los tipos JSON de algunos solvers en serie, de la salida VTK y del proceso de deslizamiento de fluidos. En CoSimulation también se comprueba el solver de fluido dentro de ALE. Por ejemplo, la ruta `ProjectParametersCFD.json.solver_settings.fluid_solver_settings.echo_level` identifica al participante de fluido. Quedan fuera el coordinador del acoplamiento, otras opciones anidadas, el contenido de listas y los solvers especializados de contacto y MPI. La ausencia de avisos no garantiza que el caso se pueda ejecutar.
 
 ## Construir un caso
 

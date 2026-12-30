@@ -87,6 +87,44 @@ End Elements
   const report = await inspect({});
   assert.deepEqual(report.warnings, ["ProjectParameters.json.output_processes.vtk[0].Parameters.file_format expects string, got boolean."]);
   assert.deepEqual(report.unchecked, ["output_processes.vtk[1].Parameters"]);
+  const companion = await checkSolverDefaults(python!, args.extraEnv, [
+    { name: "ProjectParametersCSM.json", content: JSON.stringify(doc) },
+  ]);
+  assert.deepEqual(companion.warnings, [
+    "ProjectParametersCSM.json.output_processes.vtk[0].Parameters.file_format expects string, got boolean.",
+  ]);
   assert.ok(report.different.includes("ProjectParameters.json.solver_settings.max_iteration"));
   assert.ok((await inspect({ contact_settings: {} })).unchecked.includes("solver_settings"));
+});
+
+test("companion documents retain distinct paths and isolate unsupported settings", { skip: !python }, async t => {
+  const root = mkdtempSync(join(tmpdir(), "kkss-coupled-defaults-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const km = join(root, "KratosMultiphysics");
+  const app = join(km, "FluidDynamicsApplication");
+  mkdirSync(app, { recursive: true });
+  writeFileSync(join(km, "__init__.py"), "class Kernel:\n    @staticmethod\n    def Version(): return 'test'\n");
+  writeFileSync(join(app, "__init__.py"), "");
+  writeFileSync(join(app, "navier_stokes_monolithic_solver.py"), `
+class NavierStokesMonolithicSolver:
+    @classmethod
+    def GetDefaultParameters(cls): return cls()
+    def WriteJsonString(self): return '{"solver_type":"Monolithic","echo_level":0}'
+`);
+  const fluid = {
+    analysis_stage: "KratosMultiphysics.FluidDynamicsApplication.fluid_dynamics_analysis",
+    solver_settings: { solver_type: "ale_fluid", fluid_solver_settings: { solver_type: "Monolithic", echo_levl: 1 } },
+  };
+  const report = await checkSolverDefaults(python!, { PYTHONPATH: root }, [
+    { name: "ProjectParametersCoSim.json", content: "{}" },
+    { name: "ProjectParametersCSM.json", content: "invalid" },
+    { name: "ProjectParametersCFD.json", content: JSON.stringify(fluid) },
+  ]);
+  assert.deepEqual(report.unchecked, [
+    "ProjectParametersCoSim.json.solver_settings", "ProjectParametersCSM.json", "ProjectParametersCFD.json.solver_settings",
+  ]);
+  assert.deepEqual(report.checked, ["ProjectParametersCFD.json.solver_settings.fluid_solver_settings"]);
+  assert.deepEqual(report.warnings, [
+    "ProjectParametersCFD.json.solver_settings.fluid_solver_settings.echo_levl is absent from the installed defaults. Did you mean echo_level?",
+  ]);
 });
