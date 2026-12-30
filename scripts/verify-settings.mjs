@@ -28,7 +28,7 @@ for (const entry of entries) {
 if (!files.length) throw Error("No solver documents found");
 
 const counts = { files: files.length, solvers: 0, processes: 0, unchecked: 0, warnings: 0 };
-for (const file of files.sort()) {
+for (const file of files.sort((a, b) => a.localeCompare(b, "en"))) {
   const report = await checkSolverDefaults(process.platform === "win32" ? "python" : "python3", {},
     [{ name: basename(file), content: await readFile(file, "utf8") }]);
   for (const path of report.checked) {
