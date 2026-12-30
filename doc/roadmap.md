@@ -112,10 +112,10 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 
 **State:** Partial · **MCP:** `case_validate` with `checkInstall: true`.
 
-The configured Python reads published default parameters without building a model. The probe checks the final primary document after additional settings are applied. Unknown keys include a close match when available. Type mismatches are warnings. The structured report separates different values from unchecked paths.
+The configured Python reads published default parameters without building a model. The probe checks the primary document and all declared solver companions after additional settings are applied. CoSimulation checks include the nested ALE fluid solver. One Python process shares the defaults across the documents of a case. Unknown keys include a close match when available. Type mismatches are warnings. The structured report separates different values from unchecked paths.
 
-- **Measured coverage.** With Kratos 10.4.3, `node scripts/verify-settings.mjs /path/to/python /path/to/KKSS-Examples` inspected 77 primary documents at Examples commit `cb3d3d5`. It checked 48 solver and 75 process sections, left 332 sections unchecked and produced no warnings. A live cantilever check caught both a misspelled iteration key and a string in a numeric field.
-- **Still open.** Extend coverage to more process classes, specialized solvers, companion documents and nested settings. Test every built-in problem type. Reuse defaults within one probe today. Evaluate caching across probes keyed by interpreter, installation and Kratos version.
+- **Measured coverage.** With Kratos 10.4.3, the [settings audit](https://github.com/loumalouomega/KKSS-Problemtypes#check-example-settings) inspected 80 documents at KKSS-Examples commit `2915776`. It checked 50 solver and 78 process sections, left 342 sections unchecked and produced no warnings. In a separate live validation of the coupled channel, injected errors were attributed to the fluid and structural files independently.
+- **Still open.** Extend coverage to more process classes, specialized solvers, the coupling coordinator and other nested settings. Test every built-in problem type. Evaluate caching across probes keyed by interpreter, installation and Kratos version.
 
 **Done when:** a misspelt setting in each built-in case type is reported before the run with its full path, and none of the shipped example cases produces a false error. When Kratos is not installed, or a class publishes no defaults, the report says **not checked**.
 

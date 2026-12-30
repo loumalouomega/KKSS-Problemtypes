@@ -3739,9 +3739,9 @@ index 96218551..1f0b44f6 100644
 +  // to generate); a missing one only warns.
 +  const ruleEval = evaluatedRules(model, args.meshPath);
 +  warnings.push(...ruleEval.warnings);
-+  let generatedParameters: string | undefined;
++  let generatedParameters: { name: string; content: string }[] | undefined;
 +  const report = await preflightCase(runtime, model, restartCheck.state, meshStem(args.meshPath), {
-+    onParameters: json => { generatedParameters = json; },
++    onParameters: documents => { generatedParameters = documents; },
 +    restartProblems: restartCheck.problems,
 +    isMdpaSource: meshExtname(args.meshPath) === ".mdpa",
 +    quality: args.quality,
@@ -3771,8 +3771,8 @@ index 96218551..1f0b44f6 100644
 +      modules: report.pythonModules ?? [],
 +    });
 +    const { checkSolverDefaults } = await import("../problemtype/solverDefaults");
-+    const defaults = await checkSolverDefaults(args.python || defaultPythonPath(process.platform), envDelta,
-+      probe.unavailable || probe.missing.includes("KratosMultiphysics") ? undefined : generatedParameters);
++    const defaults = await checkSolverDefaults(probe.unavailable || probe.missing.includes("KratosMultiphysics")
++      ? "" : args.python || defaultPythonPath(process.platform), envDelta, generatedParameters);
 +    for (const message of defaults.warnings) {
 +      report.findings.splice(report.counts.error + report.counts.warning, 0, { severity: "warning", code: "solver-default", message });
 +      report.counts.warning++;

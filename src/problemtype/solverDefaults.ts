@@ -67,15 +67,15 @@ def kind(value):
     return {str:"string", int:"number", float:"number", bool:"boolean",
             list:"array", dict:"object", type(None):"null"}[type(value)]
 
-def inspect(doc):
-    result = dict(version=KM.Kernel.Version(), checked=[], unchecked=[], different=[], warnings=[])
+def inspect(doc, filename, result):
+    prefix = "" if filename == "ProjectParameters.json" else filename + "."
     def compare(path, values, schema):
         if not isinstance(values, dict) or not isinstance(schema, dict) or not schema:
-            result["unchecked"].append(path)
+            result["unchecked"].append(prefix + path)
             return
-        result["checked"].append(path)
+        result["checked"].append(prefix + path)
         for key, value in values.items():
-            field = "ProjectParameters.json." + path + "." + key
+            field = filename + "." + path + "." + key
             if key not in schema:
                 match = difflib.get_close_matches(key[:128], schema, n=1, cutoff=0.75)
                 hint = " Did you mean " + match[0] + "?" if match else ""
@@ -100,19 +100,23 @@ def inspect(doc):
         # MechanicalSolver converts these legacy switches before validation.
         schema = {"line_search": False, "block_builder": True, **schema}
     compare("solver_settings", settings, schema)
+    if serial and app == fluid and solver == "ale_fluid":
+        inner = settings.get("fluid_solver_settings")
+        inner_type = str(inner.get("solver_type", "")).lower() if isinstance(inner, dict) else ""
+        compare("solver_settings.fluid_solver_settings", inner, defaults(fluid, solvers.get((fluid, inner_type))))
     for group in ("processes", "output_processes"):
         lists = doc.get(group, {})
         if not isinstance(lists, dict):
-            result["unchecked"].append(group)
+            result["unchecked"].append(prefix + group)
             continue
         for category, entries in lists.items():
             if not isinstance(entries, list):
-                result["unchecked"].append(group + "." + category)
+                result["unchecked"].append(prefix + group + "." + category)
                 continue
             for i, entry in enumerate(entries):
                 path = f"{group}.{category}[{i}].Parameters"
                 if not isinstance(entry, dict):
-                    result["unchecked"].append(path)
+                    result["unchecked"].append(prefix + path)
                     continue
                 schema = None
                 module, name = entry.get("kratos_module"), entry.get("python_module")
@@ -121,14 +125,29 @@ def inspect(doc):
                 elif module == "KratosMultiphysics." + fluid and name == "apply_slip_process":
                     schema = defaults(fluid, (name, "ApplySlipProcess"))
                 compare(path, entry.get("Parameters"), schema)
-    return result
 
-print("\nKKSS_DEFAULTS " + json.dumps(inspect(json.load(sys.stdin.buffer))))
+result = dict(version=KM.Kernel.Version(), checked=[], unchecked=[], different=[], warnings=[])
+for document in json.load(sys.stdin.buffer):
+    try:
+        data = json.loads(document["content"])
+    except ValueError:
+        data = None
+    if isinstance(data, dict):
+        inspect(data, document["name"], result)
+    else:
+        result["unchecked"].append(document["name"])
+print("\nKKSS_DEFAULTS " + json.dumps(result))
 `;
 
-export function checkSolverDefaults(python: string, envDelta: Record<string, string>, parameters?: string): Promise<DefaultsReport> {
-  const skipped: DefaultsReport = { checked: [], unchecked: ["ProjectParameters.json"], warnings: [], different: [] };
-  if (!parameters || !python || python.includes("\0")) return Promise.resolve(skipped);
+export function checkSolverDefaults(
+  python: string,
+  envDelta: Record<string, string>,
+  parameters?: string | readonly { name: string; content: string }[]
+): Promise<DefaultsReport> {
+  const documents = typeof parameters === "string" ? [{ name: "ProjectParameters.json", content: parameters }] : parameters;
+  const unchecked = documents?.length ? documents.map(d => d.name) : ["ProjectParameters.json"];
+  const skipped: DefaultsReport = { checked: [], unchecked, warnings: [], different: [] };
+  if (!documents?.length || !python || python.includes("\0")) return Promise.resolve(skipped);
   return new Promise(resolve => {
     const child = execFile(python, ["-c", script], {
       env: { ...process.env, ...envDelta, PYTHONSAFEPATH: "1" }, timeout: 30000, windowsHide: true,
@@ -143,6 +162,6 @@ export function checkSolverDefaults(python: string, envDelta: Record<string, str
       }
     });
     child.stdin?.on("error", () => resolve(skipped));
-    child.stdin?.end(parameters);
+    child.stdin?.end(JSON.stringify(documents));
   });
 }

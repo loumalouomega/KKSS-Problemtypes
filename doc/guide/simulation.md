@@ -36,11 +36,11 @@ Two common setups:
 
 ## Check installed solver settings
 
-Use `case_validate` with `checkInstall: true` and the Python executable for the target installation. The probe checks the generated primary `ProjectParameters.json`, including **Additional solver settings**, without starting a solve or importing modules named by the case. For example, `solver_settings.max_iteraton` suggests `max_iteration` when the installed solver publishes that key.
+Use `case_validate` with `checkInstall: true` and the Python executable for the target installation. The probe checks the primary document and declared solver companions, including **Additional solver settings**, without starting a solve or importing modules named by the case. For example, `solver_settings.max_iteraton` suggests `max_iteration` when the installed solver publishes that key.
 
 Look for `solver-default` warnings in `findings`. They do not block generation. Under `install.defaults`, `checked` lists the sections compared and `different` lists paths with non-default values. A difference can be intentional. Treat `unchecked` paths as **not checked**, including when Python or Kratos is unavailable.
 
-The check covers immediate keys and JSON types in selected serial solver settings and VTK output and fluid slip process parameters. It does not validate nested options, array contents, companion files or specialized contact and MPI solver settings. An empty warning list alone does not establish that the case will run.
+The check covers immediate keys and JSON types in selected serial solver settings and VTK output and fluid slip process parameters. For CoSimulation it also checks the fluid solver inside the ALE wrapper. For example, a warning at `ProjectParametersCFD.json.solver_settings.fluid_solver_settings.echo_level` refers to the fluid participant. The coupling coordinator, other nested options, array contents and specialized contact and MPI solver settings remain unchecked. An empty warning list alone does not establish that the case will run.
 
 ## Build a case
 

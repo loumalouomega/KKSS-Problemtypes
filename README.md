@@ -41,3 +41,14 @@ During staging, the section modules re-export the viewer’s profile, analysis, 
 ## Documentation build
 
 The Shared problem types workflow runs on pull requests and pushes to master and kkss.dev. It builds the English and Spanish guides with the pinned Mesh documentation dependencies, checks key HTML pages and uploads the rendered site as `problemtypes-docs`. See [workflow runs](https://github.com/loumalouomega/KKSS-Problemtypes/actions/workflows/ci.yml).
+
+## Check example settings
+
+Activate the Python environment that contains Kratos, then run the audit **from the root of KKSS-Examples**. With both repositories checked out side by side, use Node 22.18 or newer.
+
+```sh
+cd KKSS-Examples
+node ../KKSS-Problemtypes/scripts/verify-settings.mjs
+```
+
+The audit takes no arguments. It looks for the standard primary, CFD, CSM and CoSim parameter files under `benchmarks`, `examples`, `experimental` and `native`. It skips symbolic links. Each JSON line on standard output describes one document. The summary on standard error counts sections, including those Kratos could not check. The command exits unsuccessfully if it finds warnings or checks no solver sections.

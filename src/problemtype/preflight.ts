@@ -31,6 +31,7 @@ import { constraintNodeIds } from "../parser/constraintsParser";
 import { subModelPartNodeIds } from "../parser/subModelPartExtract";
 import { CaseState, AdditionalSettingsOverride, FieldRequirement, ProblemtypeRuntime } from "./types";
 import { fieldDefault, flattenValues } from "./api";
+import { solverDocumentNames } from "./documentNames";
 import { checkAdditionalSettings, previewValue, withoutInvalidAdditionalSettings } from "./additionalSettings";
 import { adviseLinearSolver, solverFindings } from "./solverAdvice";
 import { isFieldVisible } from "./layout";
@@ -105,7 +106,7 @@ export interface PreflightReport {
 
 export interface PreflightOptions {
   /** Optional host inspection of the dry run after additional settings are applied. */
-  onParameters?: (json: string) => void;
+  onParameters?: (documents: { name: string; content: string }[]) => void;
   /** Whether the source mesh is an `.mdpa` (selects the case-mesh policy). Default true. */
   isMdpaSource?: boolean;
   /** Run the mesh-quality checks (default true). */
@@ -354,7 +355,13 @@ export async function preflightCase(
     applications = out.applications;
     pythonModules = out.pythonModules;
     generatedParameters = out.projectParameters;
-    if (generatedParameters) opts.onParameters?.(generatedParameters);
+    if (opts.onParameters) {
+      const declared = new Set(solverDocumentNames(decl));
+      opts.onParameters([
+        { name: out.primaryDocumentName, content: out.projectParameters },
+        ...out.extraFiles.filter(file => declared.has(file.name)),
+      ]);
+    }
     for (const document of out.additionalSettings?.documents ?? []) {
       for (const change of document.changes) {
         if (change.existing) {
