@@ -35,7 +35,7 @@ import type {
   JsonValue,
   ProblemtypeDeclaration,
 } from "../types";
-import { fluid, FLUID_NOT_BOUNDARY } from "./fluid";
+import { classicFluid as fluid, FLUID_NOT_BOUNDARY } from "./fluid";
 import { structural, STRUCTURAL_ELEMENT_NAMES } from "./structural";
 import { prefixFields, prefixLawRules, unprefixValues, vectorConstraint } from "./common";
 import { validateFluidTimeStepping } from "../timeStepEstimate";

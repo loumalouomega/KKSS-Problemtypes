@@ -20,7 +20,7 @@ import { defineProblemtype, asNum } from "../api";
 import { materialJson } from "../materialJson";
 import type { ConditionSpec, FieldGroupSpec, FieldSpec, JsonObject, JsonValue, ProblemtypeDeclaration } from "../types";
 import { convectionDiffusion } from "./convectionDiffusion";
-import { fluid } from "./fluid";
+import { classicFluid as fluid } from "./fluid";
 import { prefixFields, unprefixValues } from "./common";
 import { monitoredMainScript } from "../mainKratosTemplate";
 

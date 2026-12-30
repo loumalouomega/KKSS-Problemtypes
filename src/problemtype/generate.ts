@@ -15,6 +15,7 @@ import { writeSection } from "./beamSection";
 import { applyLoadSteps, singleStepForLaminate } from "./loadSteps";
 import { enabledState, switchedOffNote } from "./enabled";
 import { applyRestart, restartRefusals } from "./restart";
+import { checkVectorized, vectorizedDriver } from "./builtins/vectorizedCfd";
 import { applyParallel, MPI_APPLICATIONS, parallelRefusals } from "./parallel";
 import { applyContact, contactRefusals } from "./contact";
 import {
@@ -570,6 +571,11 @@ export async function generateCase(
   const ctx = buildGenContext(runtime, model, state, mdpaStem, warnings);
   if (decl.id === "structural" && state.values.problem?.portal) ctx.values.portal = state.values.problem.portal;
   const values = ctx.values;
+  const vectorized = (decl.id === "fluid" || decl.id === "fluid_py") && values.strategy === "vectorized";
+  if (vectorized) {
+    const issues = checkVectorized(ctx, state, model);
+    if (issues.length) throw new Error(issues.join("\n"));
+  }
   const loadMeasures: LoadMeasure[] = [];
   // Option-level contact refusals gate the pair checks: a wrong problemtype,
   // analysis or parallelism is the user's first problem to fix, not the pair's
@@ -627,7 +633,8 @@ export async function generateCase(
   // An incompressible flow with no boundary fixing the pressure is defined only up
   // to a constant: Kratos writes NaN fields and still exits 0.
   // The free-surface solver sets the pressure on the surface itself.
-  if (leavesPressureOpen(decl, state.assignments)) {
+  if (leavesPressureOpen(decl, state.assignments) &&
+      !state.assignments.some(a => a.conditionId === "pressureConstraints" && a.values.constrained !== false)) {
     warnings.push(
       "No condition fixes the pressure. A closed flow domain has no unique pressure and the solver can return NaN fields: " +
         "assign an outlet (a single node is enough, value 0) to set the reference."
@@ -637,7 +644,7 @@ export async function generateCase(
   // directly, so a bad combination is refused here rather than left for the
   // solver (same rule as buildMaterials). Any problemtype carrying the fluid
   // time-stepping fields gets the check, not just decl id "fluid".
-  if ("timeStepMode" in values) {
+  if (!vectorized && "timeStepMode" in values) {
     const problems: string[] = [];
     for (const issue of validateFluidTimeStepping(values as Record<string, unknown>)) {
       if (issue.severity === "error") problems.push(issue.message);
@@ -754,7 +761,7 @@ export async function generateCase(
   applications.sort();
   // The prelude checks the applications before the driver reads or writes anything.
   const mpiPrelude = state.parallel ? "import KratosMultiphysics.mpi  # distributed data communicator (MPI variant)\n" : "";
-  const driverScript = isMultistage ? multistageMainKratosPy(decl.primaryDocumentName ?? DEFAULT_PRIMARY_DOCUMENT) : await runtime.mainScript(ctx);
+  const driverScript = vectorized ? vectorizedDriver : isMultistage ? multistageMainKratosPy(decl.primaryDocumentName ?? DEFAULT_PRIMARY_DOCUMENT) : await runtime.mainScript(ctx);
   const mainScript = applicationCheckPy(applications) + mpiPrelude + portalDriver(driverScript, ctx);
 
   // Physics-based size advice (roadmap item 33): computed from the same

@@ -25,6 +25,10 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 
 ## Analysis and case generation
 
+### Vectorized CFD verification
+
+The [standalone fluid strategy](./guide/simulation.md#vectorized-cfd-on-gpu-or-cpu) targets Kratos #14412. The converted upstream 10×10 cavity imported 200 triangles and 40 skin lines. The 10.4.3 native core lacks the geometry normals adaptor. On a matching build, run the cavity on OpenMP and CUDA with identical settings, compare pressure and velocity at matching times, and record the hardware and tolerances before publishing a performance comparison.
+
 ### 120. Linear buckling analysis — M
 
 **State:** Ready · **Depends on:** — · **MCP:** a new solver type in the structural problemtype, so the case and run tools inherit it; load factors join the result tools.

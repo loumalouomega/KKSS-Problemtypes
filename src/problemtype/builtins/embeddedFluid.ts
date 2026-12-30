@@ -19,7 +19,7 @@
 
 import { defineProblemtype, asBool, asNum, asStr } from "../api";
 import type { JsonObject, JsonValue, ProblemtypeDeclaration } from "../types";
-import { fluid } from "./fluid";
+import { classicFluid as fluid } from "./fluid";
 import { withoutRulesOn } from "./common";
 import { monitoredMainScript } from "../mainKratosTemplate";
 

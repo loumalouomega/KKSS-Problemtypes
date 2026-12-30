@@ -6,6 +6,8 @@ import * as path from "node:path";
 const SCRIPT = path.join(__dirname, "..", "..", "scripts", "verify-fluid", "run.mjs");
 
 const EXPECTED = [
+  "fluid-vectorized-gpu",
+  "fluid-vectorized-openmp",
   "fluid-monolithic",
   "fluid-fractional-step",
   "fluid-stokes",

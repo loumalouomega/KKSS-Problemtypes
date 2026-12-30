@@ -48,7 +48,7 @@ import type {
   ProblemtypeDeclaration,
   ProblemtypeRuntime,
 } from "../types";
-import { fluid } from "./fluid";
+import { classicFluid as fluid } from "./fluid";
 import { structural, STRUCTURAL_ELEMENT_NAMES } from "./structural";
 import { prefixFields, prefixLawRules, unprefixValues, vectorConstraint } from "./common";
 
