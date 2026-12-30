@@ -330,6 +330,12 @@ node scripts/verify-structural/run.mjs --install ~/src/Kratos/bin/Release --time
 
 El ítem 56 ejecuta una rampa estática de carga puntual y un desplazamiento `csv_table`; el ítem 89 resuelve un problema de autovalores de voladizo con autovectores normalizados por masa y lee su masa modal mediante `case_modes`; el ítem 92 mapea la presión del tutorial fluido del cilindro sobre una presión de superficie estructural y comprueba la fuerza resultante y el rechazo de fuente descubierta; el ítem 95 comprueba un muelle a tierra, una masa puntual y un enlace rígido a través de un hueco; el ítem 96 compara una placa plana `[0/90]s` laminada con CLT y comprueba que una capa a resistencia lee índice de fallo 1; el ítem 98 comprueba las tensiones radial y circunferencial de la corona rotante frente a la forma cerrada; el ítem 99 compara un sector cíclico de 45° con el anillo completo y la solución de Lamé; el ítem 103 libera un voladizo con una velocidad inicial y ajusta su relación de amortiguación desde los picos de desplazamiento de la punta; el ítem 107 comprueba el patch test de error de tensión, la interfaz de dos materiales y los refinamientos de placa con agujero; el ítem 110 ejecuta el barrido de mesa vibradora con 2 % de amortiguamiento y comprueba frecuencia de pico, amplificación y límite estático. Necesita `StructuralMechanicsApplication`, `LinearSolversApplication` y `FluidDynamicsApplication`, imprime PASS/FAIL por comprobación, escribe `verify-structural.json` en el directorio de salida, y sale con 2 cuando el entorno Kratos no es utilizable.
 
+### Diagramas estáticos de vigas
+
+Abre `beam-results.jsonl` en el diseñador de secciones. En vigas CrLinear de dos nodos con Kratos 10.4.3, FORCE y MOMENT se sitúan al 25 %, 50 % y 75 % de la longitud original. El exportador invierte el signo de Mz en 2D para coincidir con Timoshenko lineal. Vuelve a calcular los pórticos espaciales antiguos para corregir las posiciones.
+
+Para una viga orientada hacia +X con carga puntual hacia abajo, Mz es negativo en el empotramiento izquierdo de un voladizo y positivo en el centro de una viga simplemente apoyada con carga central. El visor muestra las muestras sin extrapolarlas a los extremos.
+
 ### Rótulas en los extremos de vigas
 
 Ejecuta `python scripts/verify-structural/beam_releases.py` desde el repositorio de Problemtypes con Kratos Structural Mechanics 10.4.3. El editor todavía genera uniones rígidas.

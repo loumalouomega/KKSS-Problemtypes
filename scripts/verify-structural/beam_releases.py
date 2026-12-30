@@ -4,8 +4,8 @@ import KratosMultiphysics as K
 import KratosMultiphysics.StructuralMechanicsApplication as S
 
 
-def solve(element, axis, end, release, solver_type):
-    """Two equal elements along X. Restrain both supports, even the released DOF."""
+def solve_model(element, axis, end, release, solver_type, support="fixed"):
+    """Two equal elements along X. The release probe fixes both ends by default."""
     model = K.Model()
     mp = model.CreateModelPart("Beam")
     dim = 2 if "2D" in element else 3
@@ -32,14 +32,20 @@ def solve(element, axis, end, release, solver_type):
             for component in "XYZ":
                 dof = getattr(K, field + "_" + component)
                 node.AddDof(dof, getattr(K, reaction + "_" + component))
-                if i != 1:
+                if support == "fixed":
+                    restrained = i != 1
+                else:
+                    restrained = (dof in (K.DISPLACEMENT_Z, K.ROTATION_X, K.ROTATION_Y)
+                                  or (i == 0 and (support == "cantilever" or field == "DISPLACEMENT"))
+                                  or (i == 2 and support == "simple" and dof == K.DISPLACEMENT_Y))
+                if restrained:
                     node.Fix(dof)
     for i in range(2):
         beam = mp.CreateNewElement(element, i + 1, [i + 1, i + 2], props)
         if i == end and release:
             index = (3 * end + 2) if dim == 2 else (6 * end + (4 if axis == "Y" else 5))
             beam.SetValue(S.CONDENSED_DOF_LIST, K.Vector([float(index)]))
-    force = mp.CreateNewCondition(f"PointLoadCondition{dim}D1N", 1, [2], props)
+    force = mp.CreateNewCondition(f"PointLoadCondition{dim}D1N", 1, [3 if support == "cantilever" else 2], props)
     force.SetValue(S.POINT_LOAD, K.Array3([0., -load, 0.] if axis == "Z" else [0., 0., -load]))
     mp.CloneTimeStep(1.)
     strategy = K.ResidualBasedLinearStrategy(mp, K.ResidualBasedIncrementalUpdateStaticScheme(),
@@ -47,6 +53,11 @@ def solve(element, axis, end, release, solver_type):
     strategy.Initialize()
     strategy.Check()
     strategy.Solve()
+    return model, mp, young, inertia, length, load
+
+
+def solve(element, axis, end, release, solver_type):
+    model, mp, young, inertia, length, load = solve_model(element, axis, end, release, solver_type)
     moment = mp.Nodes[1 + 2 * end].GetSolutionStepValue(getattr(K, "REACTION_MOMENT_" + axis))
     displacement = mp.Nodes[2].GetSolutionStepValue(K.DISPLACEMENT_Y if axis == "Z" else K.DISPLACEMENT_Z)
     return abs(moment) / (load * length), -displacement * young * inertia / (load * length**3)
