@@ -179,7 +179,7 @@ export function conditionGlyphs(
     // Bearing, gear and belt loads: the fitted axis with the force through its middle.
     const drive = cylinderLoadKind(cond.id);
     if (drive) {
-      const drawn = cylinderPreview(drive, a, faceQuadrature(model, a.smpPath));
+      const drawn = cylinderPreview(drive, a, faceQuadrature(model, a.smpPath), model.bounds);
       if (typeof drawn === "string") notes.push(`${label}: ${drawn}.`);
       else {
         links.push(...drawn.axis[0], ...drawn.axis[1]);
