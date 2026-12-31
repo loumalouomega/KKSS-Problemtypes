@@ -5,7 +5,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 
 import { parseMdpa } from "../parser/mdpaParser";
-import { defaultCaseState } from "../problemtype/api";
+import { defaultCaseState, resolveMeshNaming } from "../problemtype/api";
 import { BUILTIN_PROBLEMTYPES } from "../problemtype/builtins";
 import { structural } from "../problemtype/builtins/structural";
 import { generateCase } from "../problemtype/generate";
@@ -197,4 +197,59 @@ test("a finished run states its answer, or why it has none", () => {
   assert.deepEqual(labels({ buckling: { status: "no_result", factors: [], reason: "tension", scope: BUCKLING_SCOPE } }), [["No buckling load: tension", false]]);
   assert.deepEqual(labels({ loadedFrequencies: { unit: "Hz", unloaded: [45.837], loaded: [55.288] } }), [["First frequency: 45.84 Hz without load, 55.29 Hz under load", true]]);
   assert.deepEqual(labels({}), []);
+});
+
+test("a flat beam frame is solved with 3D beams held in its plane", async () => {
+  const frame = parseMdpa(`Begin Properties 0
+End Properties
+Begin Nodes
+1 0 0 0
+2 0 2 0
+End Nodes
+Begin Elements Element2D2N
+1 0 1 2
+End Elements
+Begin SubModelPart Parts
+Begin SubModelPartNodes
+1
+2
+End SubModelPartNodes
+Begin SubModelPartElements
+1
+End SubModelPartElements
+End SubModelPart
+Begin SubModelPart Fixed
+Begin SubModelPartNodes
+1
+End SubModelPartNodes
+End SubModelPart
+Begin SubModelPart Loaded
+Begin SubModelPartNodes
+2
+End SubModelPartNodes
+End SubModelPart
+`);
+  const beams = (problem: Record<string, JsonValue>): CaseState => {
+    const s = caseState({ elementBase: "CrBeamElement", ...problem }, [{ ...load, values: { modulus: 350, direction: [0, -1, 0] } }]);
+    s.materials = [{ smpPath: "Parts", lawId: "beam_2d", values: { CROSS_AREA: 2e-3, I33: 6e-8 } }];
+    return s;
+  };
+  const held = (document: JsonObject): JsonValue[] =>
+    ((document.processes as JsonObject).constraints_process_list as JsonObject[])
+      .map((p) => p.Parameters as JsonObject)
+      .filter((p) => p.model_part_name === "Structure")
+      .map((p) => [p.variable_name, p.constrained]);
+  const plane = [["DISPLACEMENT", [false, false, true]], ["ROTATION", [true, true, false]]];
+
+  const buckling = await generateCase(structural, frame, beams({ solverType: "buckling" }), "frame");
+  assert.deepEqual(held(JSON.parse(buckling.projectParameters)), plane);
+  const section = JSON.parse(buckling.materials).properties[0].Material.Variables;
+  assert.equal(section.I22, 6e-8);
+  assert.equal(section.TORSIONAL_INERTIA, 6e-8);
+  assert.equal(resolveMeshNaming(structural.decl, { solverType: "buckling", elementBase: "CrBeamElement" }, 2).elements?.shapes?.["2D2N"], "CrBeamElement3D2N");
+
+  // A static case has no use for the replacement: the 2D beam's forces are right.
+  const still = await generateCase(structural, frame, beams({ solverType: "static" }), "frame");
+  assert.deepEqual(held(JSON.parse(still.projectParameters)), []);
+  assert.equal(resolveMeshNaming(structural.decl, { solverType: "static", elementBase: "CrBeamElement" }, 2).elements?.shapes?.["2D2N"], "CrBeamElement2D2N");
 });

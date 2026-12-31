@@ -664,7 +664,7 @@ export function planCaseMesh(
     warnings.push(`The case mesh reorders ${oriented.flipped} boundary condition(s) to match their element's edge or face, as the solver requires; the source mesh is unchanged.`);
   }
   const shouldWriteMesh =
-    !isMdpaSource || adapted.renames.length > 0 || caseModel !== adapted.model || needsFieldCopy || oriented.model !== caseModel;
+    !isMdpaSource || caseModel !== model || needsFieldCopy || oriented.model !== caseModel;
   return {
     caseModel: oriented.model,
     caseStem: shouldWriteMesh ? `${stem}_case` : stem,

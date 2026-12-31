@@ -39,7 +39,9 @@
 //   120 Buckling: a clamped column of shells, of beams and of solids buckles at
 //       Euler's load, with the higher modes at 9 and 25 times it and the error
 //       falling with the mesh; a deep strip twists sideways at the published
-//       lateral-torsional load; a part under tension gets no number.
+//       lateral-torsional load, and so does FreeCAD's I-beam under a constant
+//       moment; flat beam frames buckle in their plane at the closed-form load;
+//       a part under tension gets no number.
 //   155 Load steps: with too few steps and iterations, shells, solids, rubber and
 //       a plastic bar end at the shape of 60 small steps because failed steps are
 //       cut; a load the bar cannot carry stops where small steps lose it.
@@ -1661,6 +1663,24 @@ function stripMesh({ kind = "quad", L = 1, b = 0.1, nx = 16, ny = 2 } = {}) {
   return blockMesh(nodes, cells, `Element3D${cells[0].length}N`, { Start: (n) => n[1] + n[3] === 0, End: (n) => n[1] + n[3] === L });
 }
 
+/** A flat frame of two-node beams: `lines` are [from, to] points, cut into `n` elements each. */
+function flatFrameMesh(lines, groups, n = 16) {
+  const ids = new Map(), nodes = [], cells = [];
+  const at = (x, y) => {
+    const key = `${x.toFixed(9)},${y.toFixed(9)}`;
+    if (!ids.has(key)) {
+      ids.set(key, nodes.length + 1);
+      nodes.push([nodes.length + 1, x, y, 0]);
+    }
+    return ids.get(key);
+  };
+  for (const [[x0, y0], [x1, y1]] of lines) {
+    const point = (i) => at(x0 + ((x1 - x0) * i) / n, y0 + ((y1 - y0) * i) / n);
+    for (let i = 0; i < n; i++) cells.push([point(i), point(i + 1)]);
+  }
+  return blockMesh(nodes, cells, "Element2D2N", groups);
+}
+
 /** A solid bar of 20-node hexahedra. */
 function solidBarMesh({ L = 1, b = 0.1, h = 0.02, nx = 16 } = {}) {
   const ids = new Map(), nodes = [], cells = [];
@@ -1689,6 +1709,44 @@ function blockMesh(nodes, cells, element, groups) {
     part("Parts", nodes.map((n) => n[0]), cells.map((_, i) => i + 1)) +
     Object.entries(groups).map(([name, pick]) => part(name, nodes.filter(pick).map((n) => n[0]))).join("")
   );
+}
+
+/** An I-beam along X as the middle surfaces of its web and flanges, all sharing nodes. */
+function iBeamMesh({ L, width, height, nx, flange, web }) {
+  const ids = new Map(), nodes = [], cells = { Flanges: [], Web: [] };
+  const at = (x, y, z) => {
+    const key = [x, y, z].map((v) => v.toFixed(9)).join();
+    if (!ids.has(key)) {
+      ids.set(key, nodes.length + 1);
+      nodes.push([nodes.length + 1, x, y, z]);
+    }
+    return ids.get(key);
+  };
+  const strip = (group, count, point) => {
+    for (let i = 0; i < nx; i++) {
+      for (let j = 0; j < count; j++) {
+        cells[group].push([[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]].map(([a, c]) => at((a * L) / nx, ...point(c / count))));
+      }
+    }
+  };
+  for (const z of [0, height]) strip("Flanges", flange, (t) => [(t - 0.5) * width, z]);
+  strip("Web", web, (t) => [0, t * height]);
+  const part = (name, kind, ids, points) =>
+    `Begin SubModelPart ${name}\nBegin SubModelPartNodes\n${[...new Set(points)].join("\n")}\nEnd SubModelPartNodes\n` +
+    `Begin SubModelPart${kind}\n${ids.join("\n")}\nEnd SubModelPart${kind}\nEnd SubModelPart\n`;
+  // The end edges of the flanges, cut into the line conditions a line load needs.
+  const lines = [], edges = [];
+  for (const [name, x, z] of [["PullStart", 0, 0], ["PushStart", 0, height], ["PullEnd", L, 0], ["PushEnd", L, height]]) {
+    const row = Array.from({ length: flange + 1 }, (_, j) => at(x, (j / flange - 0.5) * width, z));
+    const ids = row.slice(1).map((n, j) => lines.push(`${lines.length + 1} 0 ${row[j]} ${n}`));
+    edges.push(part(name, "Conditions", ids, row));
+  }
+  const elements = [...cells.Flanges, ...cells.Web];
+  return blockMesh(nodes, elements, "Element3D4N", {
+    Fork: (n) => (n[1] === 0 || n[1] === L) && n[2] === 0,
+    Axial: (n) => n[1] === 0 && n[2] === 0 && n[3] === 0,
+  }).replace("End Elements\n", `End Elements\nBegin Conditions LineCondition3D2N\n${lines.join("\n")}\nEnd Conditions\n`) + edges.join("") +
+    Object.entries(cells).map(([name, list]) => part(name, "Elements", list.map((c) => elements.indexOf(c) + 1), list.flat())).join("");
 }
 
 const STEEL = { DENSITY: 7850, YOUNG_MODULUS: 2.1e11, POISSON_RATIO: 0 };
@@ -1753,6 +1811,24 @@ async function verify120(run, ctx) {
     add(`${elementBase} (${kind}): a clamped column buckles at Euler's load within 1 %`, Math.abs(ratio - 1) < 0.01 && modes.length > 0, { ratio, factors: factors(r), files: modes.slice(0, 3), seconds: r.seconds });
   }
   {
+    // Flat frames: a cantilever column of another length than 1, which hid the
+    // 2D beam's error, and a portal that sways (kH cot kH = -6 for equal members).
+    const flat = (mesh, force) => {
+      const s = state("CrBeamElement", mesh, [0, -1, 0], force);
+      s.materials = [{ smpPath: "Parts", lawId: "beam_2d", values: { ...STEEL, CROSS_AREA: b * h, I33: (b * h ** 3) / 12 } }];
+      return s;
+    };
+    const H = 2, EI = (E * b * h ** 3) / 12;
+    const column = flatFrameMesh([[[0, 0], [0, H]]], { Start: (n) => n[2] === 0, End: (n) => n[2] === H });
+    const byColumn = (factors(await run("120-flat-column", column, flat(column, P)))[0] * P) / ((Math.PI ** 2 * EI) / (4 * H * H));
+    add("a flat column of 2D beams buckles at Euler's load within 1 %", Math.abs(byColumn - 1) < 0.01, { ratio: byColumn });
+    let kH = 2.7;
+    for (let i = 0; i < 50; i++) kH -= (kH * Math.cos(kH) + 6 * Math.sin(kH)) / (7 * Math.cos(kH) - kH * Math.sin(kH));
+    const portal = flatFrameMesh([[[0, 0], [0, H]], [[0, H], [H, H]], [[H, H], [H, 0]]], { Start: (n) => n[2] === 0, End: (n) => n[2] === H && (n[1] === 0 || n[1] === H) });
+    const byPortal = (factors(await run("120-flat-portal", portal, flat(portal, 2 * P)))[0] * P) / ((kH ** 2 * EI) / H ** 2);
+    add("a flat portal with clamped feet sways at the closed-form load within 1 %", Math.abs(byPortal - 1) < 0.01, { ratio: byPortal, kH });
+  }
+  {
     const errors = [];
     for (const nx of [2, 4, 8]) {
       const mesh = solidBarMesh({ L, b, h, nx });
@@ -1770,6 +1846,34 @@ async function verify120(run, ctx) {
     const r = await run("120-lateral-torsional", mesh, state("MITCThickShellCorotationalElement", mesh, [0, 1, 0], 100, { b, h: thin }));
     const ratio = (factors(r)[0] * 100) / theory;
     add("a deep cantilever strip buckles sideways within 8 % of the narrow-beam formula", Math.abs(ratio - 1) < 0.08, { ratio, theory });
+  }
+  {
+    // FreeCAD's lateral-torsional example: an I-beam on fork supports under a
+    // constant moment, put in as opposite forces on the end edges of its flanges.
+    const [length, width, height, tf, tw, nu] = [10, 0.15, 0.2786, 0.0107, 0.0071, 0.3];
+    const Iz = (2 * tf * width ** 3 + height * tw ** 3) / 12;
+    const GJ = ((E / 2 / (1 + nu)) * (2 * width * tf ** 3 + height * tw ** 3)) / 3;
+    const warping = (E * tf * width ** 3 * height ** 2) / 24;
+    const theory = (Math.PI / length) * Math.sqrt(E * Iz * (GJ + (Math.PI / length) ** 2 * warping));
+    const force = 155350;
+    const ratios = [];
+    for (const size of [{ nx: 50, flange: 2, web: 4 }, { nx: 100, flange: 4, web: 8 }]) {
+      const s = baseStructuralState();
+      const elementBase = "MITCThickShellCorotationalElement";
+      Object.assign(s.values.problem, { solverType: "buckling", elementBase, eigenCount: 1 });
+      const pull = (smpPath, x) => ({ conditionId: "lineLoad", smpPath, values: { modulus: force / width, direction: [x, 0, 0] } });
+      s.assignments = [
+        { conditionId: "parts", smpPath: "Flanges", values: {} },
+        { conditionId: "parts", smpPath: "Web", values: {} },
+        { conditionId: "displacement", smpPath: "Fork", values: { value: [null, 0, 0], constrained: [false, true, true] } },
+        { conditionId: "displacement", smpPath: "Axial", values: { value: [0, null, null], constrained: [true, false, false] } },
+        pull("PullStart", -1), pull("PushStart", 1), pull("PullEnd", 1), pull("PushEnd", -1),
+      ];
+      s.materials = [["Flanges", tf], ["Web", tw]].map(([smpPath, h]) => ({ ...materialFor(elementBase, { POISSON_RATIO: nu }, { h }), smpPath }));
+      const r = await run(`120-i-beam-${size.nx}`, iBeamMesh({ L: length, width, height, ...size }), s);
+      ratios.push((factors(r)[0] * force * height) / theory);
+    }
+    add("an I-beam on fork supports buckles within 2 % of the closed-form moment of FreeCAD's example, 43.28 kNm", Math.abs(theory / 43280 - 1) < 1e-3 && Math.abs(ratios[1] - 1) < 0.02, { ratios, theory });
   }
   {
     // Loads that are not point loads rise with the factor too.
@@ -1839,6 +1943,25 @@ async function verify154(run, ctx) {
         { unloaded: f.unloaded[0], loaded: f.loaded[0], theory: [f0, theory(stress)], seconds: r.seconds }
       );
     }
+  }
+  for (const stress of [30e6, -30e6]) {
+    // The same bar as a flat model of 2D beams.
+    const flat = flatFrameMesh([[[0, 0], [L, 0]]], { Start: (n) => n[1] === 0, End: (n) => n[1] === L }, 24);
+    const s = state("CrBeamElement", 1, stress);
+    s.assignments = [
+      { conditionId: "parts", smpPath: "Parts", values: {} },
+      { conditionId: "displacement", smpPath: "Start", values: { value: CLAMP, constrained: true } },
+      { conditionId: "displacement", smpPath: "End", values: { value: [null, 0, null], constrained: [false, true, false] } },
+      { conditionId: "pointLoad", smpPath: "End", values: { modulus: Math.abs(stress) * A, direction: [Math.sign(stress), 0, 0] } },
+    ];
+    s.materials = [{ smpPath: "Parts", lawId: "beam_2d", values: { ...STEEL, YOUNG_MODULUS: E, CROSS_AREA: A, I33: I } }];
+    const r = await run(`154-flat-${stress > 0 ? "tension" : "compression"}`, flat, s);
+    const f = parseLoadedFrequencies(fs.readFileSync(path.join(r.dir, "kkss-frequencies-v1.json"), "utf8"));
+    add(
+      `a flat bar of 2D beams at ${stress / 1e6} MPa vibrates at the closed-form frequency within 1 %`,
+      Math.abs(f.unloaded[0] / f0 - 1) < 0.01 && Math.abs(f.loaded[0] / theory(stress) - 1) < 0.01,
+      { unloaded: f.unloaded[0], loaded: f.loaded[0], theory: [f0, theory(stress)] }
+    );
   }
   const mesh = stripMesh({ kind: "quad", L, b, nx: 24, ny: 2 });
   const log = await failingRun(run, "154-above-buckling", mesh, state("MITCThickShellCorotationalElement", 3, -80e6));

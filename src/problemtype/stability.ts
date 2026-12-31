@@ -23,8 +23,7 @@ export const BUCKLING_SCOPE =
 
 /** Formulations whose tangent follows the load, by space dimension. */
 const GEOMETRIC_FORMULATIONS: Record<2 | 3, readonly string[]> = {
-  // The 2D co-rotational beam overestimates Euler's load 16 times on Kratos 10.4.3.
-  2: ["TotalLagrangianElement"],
+  2: ["TotalLagrangianElement", "CrBeamElement"],
   3: [
     "TotalLagrangianElement",
     "CrBeamElement",
@@ -34,7 +33,7 @@ const GEOMETRIC_FORMULATIONS: Record<2 | 3, readonly string[]> = {
   ],
 };
 
-const LINEAR_LAWS = new Set(["linear_elastic_3d", "linear_elastic_plane_strain", "linear_elastic_plane_stress", "beam_3d", "shell"]);
+const LINEAR_LAWS = new Set(["linear_elastic_3d", "linear_elastic_plane_strain", "linear_elastic_plane_stress", "beam_2d", "beam_3d", "shell"]);
 
 /** Conditions no stability analysis can take, with the reason. */
 const UNSUPPORTED: Record<string, string> = {
@@ -58,6 +57,45 @@ export function isBuckling(problemtypeId: string, values: Record<string, JsonVal
 /** True for a single-stage eigenvalue case that asks for the effect of its loads. */
 export function hasEigenPreload(problemtypeId: string, values: Record<string, JsonValue>): boolean {
   return isStructural(problemtypeId) && values.solverType === "eigen_value" && flag(values[EIGEN_PRELOAD]);
+}
+
+const PLANAR_BEAM = "CrBeamElement";
+
+/**
+ * True for a flat beam frame in a stability analysis. Its case mesh uses the 3D
+ * beam, held in the plane of the model.
+ *
+ * Kratos's 2D one has the right forces but a wrong stiffness: it adds the axial
+ * force N to the sideways stiffness where N divided by the element's length
+ * belongs (10.4.3, compared with the derivative of its own forces). A clamped
+ * column of 16 elements then buckled at 16 times Euler's load.
+ */
+export function usesPlanarBeams(problemtypeId: string, values: Record<string, JsonValue>, domainSize: number): boolean {
+  return domainSize === 2 && values.elementBase === PLANAR_BEAM && (isBuckling(problemtypeId, values) || hasEigenPreload(problemtypeId, values));
+}
+
+/** Gives a planar beam the section values the 3D element reads; the held directions never use them. */
+export function completePlanarSection(variables: JsonObject): void {
+  for (const key of ["I22", "TORSIONAL_INERTIA"]) variables[key] ??= variables.I33;
+}
+
+/** Holds every node in the plane of the model. */
+function holdInPlane(document: JsonObject, modelPart: string): JsonObject {
+  const hold = (variable: string, constrained: boolean[]): JsonObject => ({
+    python_module: "assign_vector_variable_process",
+    kratos_module: "KratosMultiphysics",
+    process_name: "AssignVectorVariableProcess",
+    Parameters: { model_part_name: modelPart, variable_name: variable, interval: [0, "End"], constrained, value: constrained.map((c) => (c ? 0 : null)) },
+  });
+  const processes = (document.processes ?? {}) as Record<string, JsonValue>;
+  const constraints = (processes.constraints_process_list ?? []) as JsonObject[];
+  return {
+    ...document,
+    processes: {
+      ...processes,
+      constraints_process_list: [...constraints, hold("DISPLACEMENT", [false, false, true]), hold("ROTATION", [true, true, false])],
+    },
+  };
 }
 
 const ENERGY_FIELD: FieldSpec = {
@@ -187,6 +225,7 @@ function equilibriumSettings(settings: JsonObject, timeStep: number): JsonObject
  * with it, and the stage in BUCKLING_PY drives the solver.
  */
 export function applyBuckling(document: JsonObject, ctx: GenContext): JsonObject {
+  if (usesPlanarBeams(ctx.problemtypeId ?? "structural", ctx.values, ctx.domainSize)) document = holdInPlane(document, ctx.modelPartName);
   const { document: ramped, left } = rampDocumentLoads(document, "t", { functions: true });
   refuseTimed(document, left, "Buckling multiplies every load by one factor");
   const out: JsonObject = {
@@ -227,7 +266,8 @@ export function preloadStages(decl: { conditions: readonly { id: string; categor
 const PRELOAD_STEPS = 10;
 
 /** Fits one stage's document to its place among the three. */
-export function preloadStageDocument(document: JsonObject, label: string): JsonObject {
+export function preloadStageDocument(document: JsonObject, label: string, ctx: GenContext): JsonObject {
+  if (usesPlanarBeams(ctx.problemtypeId ?? "structural", ctx.values, ctx.domainSize)) document = holdInPlane(document, ctx.modelPartName);
   const settings = document.solver_settings as JsonObject;
   if (label === PRELOAD_STAGE) {
     const { document: ramped, left } = rampDocumentLoads(document, "t", { functions: true });

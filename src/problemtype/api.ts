@@ -7,6 +7,7 @@
  * Pure module: no vscode / DOM / vtk.js imports so it stays Node-testable.
  */
 
+import { usesPlanarBeams } from "./stability";
 import {
   Assignment,
   CaseState,
@@ -566,6 +567,9 @@ export function resolveMeshNaming(
       base = typeof v === "string" && v.length > 0 ? v : undefined;
     }
     if (base) out[kind] = { base, source: base };
+  }
+  if (usesPlanarBeams(decl.id, values, domainSize)) {
+    out.elements = { shapes: { [meshShapeKey(2, 2)]: "CrBeamElement3D2N" }, source: String(values.elementBase) };
   }
   // A line load on an axisymmetric body acts on the whole circumference. Only
   // the Axisym condition multiplies by 2πr; the plain one gives

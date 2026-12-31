@@ -21,7 +21,7 @@ import { RESTS_ON_MODULE, heldWithoutFloors, planRestsOn, restsOnPy, restsOnSett
 import { thickShellProblems } from "./thickShells";
 import { saturateJ2 } from "./j2Saturation";
 import { STEP_CUTS_MODULE, stepCutsPy } from "./stepCutsDriver";
-import { PRELOAD_CHECK_PY, PRELOAD_RESULTS, applyBuckling, bucklingFiles, hasEigenPreload, isBuckling, preloadStageDocument, preloadStages, stabilityProblems } from "./stability";
+import { PRELOAD_CHECK_PY, PRELOAD_RESULTS, applyBuckling, bucklingFiles, hasEigenPreload, isBuckling, preloadStageDocument, preloadStages, stabilityProblems, completePlanarSection, usesPlanarBeams } from "./stability";
 import { enabledState, switchedOffNote } from "./enabled";
 import { applyRestart, restartRefusals } from "./restart";
 import { checkVectorized, vectorizedDriver } from "./builtins/vectorizedCfd";
@@ -341,6 +341,7 @@ export function buildMaterials(
       if (law.name.startsWith("SmallStrainJ2Plasticity")) saturateJ2(variables);
       if (law.name === "BeamConstitutiveLaw" && (law.id === "beam_2d" || law.id === "beam_3d")) {
         lawName = beamLaw(String(ctx.values.elementBase), ctx.domainSize, variables, m.values, ctx.values.solverType !== "static");
+        if (usesPlanarBeams(ctx.problemtypeId ?? "structural", ctx.values, ctx.domainSize)) completePlanarSection(variables);
         if (ctx.values.portal && m.smpPath === "Braces") {
           lawName = "TrussConstitutiveLaw";
           for (const key of Object.keys(variables)) {
@@ -943,7 +944,7 @@ async function buildMultistagePrimary(
         ),
       };
     }
-    stageSettings[label] = preload ? preloadStageDocument(doc, label) : doc;
+    stageSettings[label] = preload ? preloadStageDocument(doc, label, ctx) : doc;
   }
   if (ctx.partsModelParts.length === 0) {
     warnings.push("No SubModelPart assigned as Parts/body — the stages' solver settings may be incomplete.");

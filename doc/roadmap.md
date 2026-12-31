@@ -6,9 +6,7 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 
 | Item | Tier | Title | Effort | State |
 |---|---|---|---|---|
-| 120 | 2 | Linear buckling analysis | M | Delivered, one comparison open |
-| 122 | 2 | Supports in rotated or cylindrical axes | M | Needs probe |
-| 133 | 2 | Keep a face flat | S–M | Needs probe |
+| 122 | 2 | Supports in rotated or cylindrical axes | M | Delivered for Z axes and slopes, more cases open |
 | 145 | 2 | Particles hitting a flexible structure | L | Needs probe |
 
 **Delivered (129).** [Beam sections from dimensions](./guide/simulation.md#beam-section-preview) now follow the member axes in the integrated 3D view. The CAD frame regression covers a rolled rectangular tube split into two elements. Custom inertia-only sections still need an outline for an exact preview.
@@ -18,6 +16,12 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 **Delivered (135).** [Resistive heating](./guide/simulation.md#resistive-heating): a thermal case can carry a direct current through its conductors, with a resistance that depends on temperature. FreeCAD's heated wire gives 351.09 K after 50 s, as calculated by hand.
 
 **Delivered (160).** [Thermal meshes](./guide/simulation.md#thermal-and-electric-meshes) are now corrected in thermo-mechanical, buoyancy and conjugate heat transfer cases too. Layers of 50 : 1 and hexahedra follow the exact profile. Reduced-order cases cut hexahedra and warn about touching materials.
+
+**Delivered (120).** [Buckling](./guide/simulation.md#buckling) of solids, shells and beams, now flat beam frames included. Item 120 of `verify-structural` gives 0.990 times the 43.28 kNm of FreeCAD's I-beam under a constant moment, and 0.9999 times the closed form for a swaying portal. The earlier factor of 16 came from Kratos: `CrBeamElement2D2N` adds the axial force to its sideways stiffness without dividing by the element's length. Cases use 3D beams held in the plane instead.
+
+**Delivered (133).** [Keep flat](./guide/simulation.md#keep-a-face-flat) keeps a face plane in 3D linear statics. An inclined bar bent by a couple stays flat within 5 × 10⁻¹⁷ m, and the error against ML/EI falls from 1.54 % to 0.39 % on refinement.
+
+**Delivered (162).** Edges in a 3D mesh no longer stop a run. Line loads act on them in structural cases; heat and flow cases leave them out and say so. Kratos has no two-node face condition, so such meshes failed when the run read them.
 
 **Delivered (143).** [Installed solver settings](./guide/simulation.md#check-installed-solver-settings) are checked for contact and coupled solvers, CoSimulation coordinators and most processes. On Kratos 10.4.3 the audit of KKSS-Examples checks 74 solver and 330 process sections in 85 documents, where it checked 50 and 78 before. It finds every misspelt key planted in them and gives no false alarm, there or in 103 generated documents. The case panel shows the warnings when additional solver settings are given. Solvers of potential flow, RANS, GeoMechanics, DEM and MPM cases are still reported as not checked: those applications were not installed for this work.
 
@@ -41,19 +45,6 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 
 The [standalone fluid strategy](./guide/simulation.md#vectorized-cfd-on-gpu-or-cpu) targets Kratos #14412. The converted upstream 10×10 cavity imported 200 triangles and 40 skin lines. The 10.4.3 native core lacks the geometry normals adaptor. On a matching build, run the cavity on OpenMP and CUDA with identical settings, compare pressure and velocity at matching times, and record the hardware and tolerances before publishing a performance comparison.
 
-### 120. Linear buckling analysis — M
-
-**State:** Delivered, one comparison open · **Depends on:** — · **MCP:** `case_status` returns `buckling` with the load factors, or the reason there are none.
-
-[Buckling](./guide/simulation.md#buckling) is an analysis type of the structural case. It does not use Kratos's prebuckling solver. The earlier `nan` came from constant loads: that solver takes `TIME` as the load factor, so the loads must grow with it. With that fixed it reproduces Euler's load, but it returned garbage for lateral-torsional buckling and for a part in tension, without a message. The generated stage follows the loaded equilibrium up to the critical point and compares neighbouring states.
-
-Checked on Kratos 10.4.3 by item 120 of `scripts/verify-structural/run.mjs`: Euler's load within 0.2 % for shells, 3D beams and 20-node solids, with the error falling on refinement; self weight, prescribed shortening and a propped end; a strip twisting sideways within 5.3 % of the narrow-beam formula; no result in tension.
-
-**What remains:**
-
-- Compare with FreeCAD's lateral-torsional beam and its reference moment of 43.28 kNm.
-- 2D beams: Kratos 10.4.3's `CrBeamElement2D2N` overestimates Euler's load 16 times and is refused. A planar frame needs a 3D mesh until that is understood.
-
 ### 122. Supports in rotated or cylindrical axes — M
 
 **Delivered for linear static Cartesian cases.** The `rollerXY` condition blocks the direction normal to a slope or the radial or tangential direction about a Z axis. Mesh displays the blocked direction. The planner refuses overlapping displacement constraints and links, and undefined cylindrical directions.
@@ -61,12 +52,6 @@ Checked on Kratos 10.4.3 by item 120 of `scripts/verify-structural/run.mjs`: Eul
 **Verification.** KKSS runs `tools/tutorials/rollerSupport.mjs` with Kratos 10.4.3. The 30° block slides 0.25 mm with zero normal motion and a 500 N reaction at each support. The tangentially supported ring converges to the Lamé plane-stress displacement with maximum relative errors of 0.77% and 0.20% on successive meshes.
 
 **Remaining scope.** Arbitrary 3D axes, moving frames and nonzero prescribed local displacements are outside this first implementation.
-
-### 133. Keep a face flat — S–M
-
-**Delivered for 3D linear statics.** [Keep flat](./guide/simulation.md#keep-a-face-flat) automatically chooses three reference nodes and constrains only the normal displacement of each other face node. The direction uses the initial geometry and assumes small rotations. The case tools expose the same condition as `keepFlat`.
-
-**Verification.** KKSS runs an inclined 3D bar with a concentrated bending couple in `tools/tutorials/rollerSupport.mjs`. With Kratos 10.4.3 the maximum out-of-plane residual stays below 5 × 10⁻¹⁷ m. Refining the mesh reduces the error against ML/EI from 1.54% to 0.39%. Removing the constraints allows 53 μm of warping. Planner tests cover non-planar and degenerate regions, conflicts and in-plane freedom.
 
 ### 145. Particles hitting a flexible structure — L
 
