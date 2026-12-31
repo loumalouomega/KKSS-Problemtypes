@@ -454,6 +454,11 @@ test("projection algorithms do not stop because the limits already hold", async 
   });
 });
 
+test("the primal leaves the mesh where it is, so the responses weigh the undeformed part", async () => {
+  const { primal } = await generate(withControl(baseCase(), "material", "m", ["Solid"]));
+  assert.equal((primal.solver_settings as JsonObject).move_mesh_flag, false);
+});
+
 test("gradient projection gets the relations it knows", async () => {
   const relation = async (algorithmType: string) => {
     const state = setValues(withConstraint(withControl(baseCase(), "material", "m", ["Solid"]), "mass", { relation: "<" }), { algorithmType });

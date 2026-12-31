@@ -1344,6 +1344,23 @@ function holedCantilever() {
   return { text, parts };
 }
 
+// The right half of the MBB beam: 60 x 20 unit squares, symmetry on the left, a roller at the lower right corner.
+function halfMbbBeam() {
+  const nx = 60, ny = 20, range = (n) => Array.from({ length: n }, (_, i) => i);
+  const id = (i, j) => 1 + i + (nx + 1) * j;
+  const elements = range(nx * ny).map((e) => { const i = e % nx, j = Math.floor(e / nx); return [id(i, j), id(i + 1, j), id(i + 1, j + 1), id(i, j + 1)]; });
+  const nodes = range((nx + 1) * (ny + 1));
+  const list = (name, ids) => [`Begin SubModelPart${name}`, ...ids, `End SubModelPart${name}`];
+  const part = (name, ns, es, cs) => [`Begin SubModelPart ${name}`, ...list("Nodes", ns), ...list("Elements", es), ...list("Conditions", cs), "End SubModelPart"];
+  return [
+    "Begin Properties 0", "End Properties", "Begin Nodes", ...nodes.map((k) => `${k + 1} ${k % (nx + 1)} ${Math.floor(k / (nx + 1))} 0`), "End Nodes",
+    "Begin Elements Element2D4N", ...elements.map((n, i) => `${i + 1} 0 ${n.join(" ")}`), "End Elements",
+    "Begin Conditions PointCondition2D1N", `1 0 ${id(0, ny)}`, "End Conditions",
+    ...part("Beam", nodes.map((k) => k + 1), elements.map((_, i) => i + 1), []),
+    ...part("Symmetry", range(ny + 1).map((j) => id(0, j)), [], []), ...part("Roller", [id(nx, 0)], [], []), ...part("Load", [id(0, ny)], [], [1]), "",
+  ].join("\n");
+}
+
 async function verify156(run, ctx) {
   const checks = [];
   const add = (name, pass, detail) => { checks.push({ name, pass, detail }); if (!pass) console.log(`FAIL ${name}\n${JSON.stringify(detail)}`); };
@@ -1389,6 +1406,23 @@ async function verify156(run, ctx) {
 
   const full = await solve("full", state(regions, {}, 7850, { refMode: "value", refValue: TARGET }));
   add("a full part is brought down to a fixed mass", full.ring[0] > 0.99 && full.box[1] < 1e-6 && full.mass <= TARGET * 1.002 && full.mass > 0.95 * TARGET, full);
+
+  // Andreassen et al. (2011), doi 10.1007/s00158-010-0594-7: the half MBB beam with F = E = 1.
+  // Their compliance is F u, twice the strain energy.
+  const beam = state({ filterRadius: 1.8, densities: [0, 1], youngModuli: [1e-9, 1] }, { maxIter: 200 }, 0.5, { refMode: "value", refValue: 600 });
+  beam.collections.controls[0].parts = ["Beam"];
+  const held2 = (smpPath, value) => ({ conditionId: "displacement", smpPath, values: { value, constrained: true } });
+  beam.assignments = [
+    { conditionId: "parts", smpPath: "Beam", values: {} }, held2("Symmetry", [0, null, null]), held2("Roller", [null, 0, null]),
+    { conditionId: "pointLoad", smpPath: "Load", values: { modulus: 1, direction: [0, -1, 0] } },
+  ];
+  beam.materials = [{ smpPath: "Beam", lawId: "linear_elastic_plane_stress", values: { DENSITY: 0.5, YOUNG_MODULUS: 1, POISSON_RATIO: 0.3, THICKNESS: 1 } }];
+  const res = await run("mbb", halfMbbBeam(), beam, "optimization", ctx.main.python, ctx.main.extra);
+  const mbb = parseOptimizationSummary(fs.readFileSync(path.join(res.dir, "summary.csv"), "utf8"));
+  const at = (row, name) => Number(row.cells[mbb.columns.indexOf(`${name}:value`)]);
+  const compliance = [2 * at(mbb.rows[0], "strain_energy"), 2 * at(mbb.rows[mbb.rows.length - 1], "strain_energy")];
+  add("the even start of the MBB beam has the compliance 1007.02 of the 99-line code", Math.abs(compliance[0] / 1007.0221 - 1) < 1e-4, compliance);
+  add("the optimised MBB beam is within 3% of the published 189.14, at half the mass", Math.abs(compliance[1] / 189.14 - 1) < 0.03 && Math.abs(at(mbb.rows[mbb.rows.length - 1], "mass") / 600 - 1) < 0.005, compliance);
 
   const early = await solve("criterion", state(regions, { convCriterion: "avg_abs_improvement_conv_criterion", convTolerance: 1e-2, maxIter: 80 }));
   add("a chosen criterion ends the run early, with the limit held", early.steps > 5 && early.steps < 80 && early.mass <= TARGET * 1.002, early);

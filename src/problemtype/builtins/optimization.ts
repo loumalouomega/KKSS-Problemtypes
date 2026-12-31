@@ -784,6 +784,9 @@ export const optimization = defineProblemtype(decl, {
     const settings = primal.solver_settings as JsonObject;
     // The optimizer imports the mesh (model_parts) and the primal works on it.
     settings.model_import_settings = { input_type: "use_input_model_part" };
+    // Kratos moves the mesh after every solve unless told not to, and the
+    // responses would then weigh and derive the deformed shape.
+    settings.move_mesh_flag = false;
     // The optimizer's own VTU output replaces the per-solve vtk output, which
     // every iteration would otherwise overwrite.
     primal.output_processes = {};
