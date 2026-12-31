@@ -13,6 +13,7 @@ import { PLANE_STRESS_SHELLS } from "./builtins/structural";
 import { beamLaw } from "./sections/assignment";
 import { writeSection } from "./beamSection";
 import { applyLoadSteps, singleStepForLaminate } from "./loadSteps";
+import { PRELOAD_CHECK_PY, PRELOAD_RESULTS, applyBuckling, bucklingFiles, hasEigenPreload, isBuckling, preloadStageDocument, preloadStages, stabilityProblems } from "./stability";
 import { enabledState, switchedOffNote } from "./enabled";
 import { applyRestart, restartRefusals } from "./restart";
 import { checkVectorized, vectorizedDriver } from "./builtins/vectorizedCfd";
@@ -186,6 +187,8 @@ export function buildGenContext(
     skinModelParts,
     subModelParts: paths,
     output: state.output,
+    problemtypeId: decl.id,
+    loadConditionIds: decl.conditions.filter((c) => c.category === "loads").map((c) => c.id),
     ...(repair ? { constraintRepair: repair } : {}),
   };
   if (decl.collections && decl.collections.length > 0) {
@@ -592,7 +595,13 @@ export async function generateCase(
   // stages on the shared model part (see synthesizedModalStages): without a
   // preceding eigenvalue run the modal strategy has no modes to superpose.
   const synthesized = synthesizedModalStages(decl, state);
-  const effectiveState = synthesized
+  const buckling = isBuckling(decl.id, values);
+  // Frequencies under load compose three stages the same way: without the
+  // loads, the static solution, and with them.
+  const preload = hasEigenPreload(decl.id, values);
+  const effectiveState: CaseState = preload
+    ? { ...state, stages: preloadStages(decl) }
+    : synthesized
     ? {
         ...state,
         stages: synthesized.stages,
@@ -620,6 +629,7 @@ export async function generateCase(
     ...periodicPairProblems(model, state.assignments),
     ...collectionIssues,
     ...(collectionIssues.length === 0 ? await runtime.validate(ctx) : []),
+    ...(buckling || preload ? stabilityProblems(ctx, state) : []),
   ];
   if (missing.length > 0) {
     throw new Error(`The case is incomplete, so no case files were written:\n- ${missing.join("\n- ")}`);
@@ -679,14 +689,18 @@ export async function generateCase(
   warnings.push(...parallelApplied.warnings);
   const contactApplied = applyContact(parallelApplied.document, state);
   warnings.push(...contactApplied.warnings);
-  let projectParameters = isMultistage ? contactApplied.document : applyLoadSteps(contactApplied.document, values, warnings);
+  let projectParameters = isMultistage
+    ? contactApplied.document
+    : buckling
+      ? applyBuckling(contactApplied.document, ctx)
+      : applyLoadSteps(contactApplied.document, values, warnings);
   // Multi-stage cases write a project file (the orchestrator's shape) instead
   // of a single solver document (roadmap item 57); the branch runs after the
   // base gates, so the shared state is validated first. The wrapper module the
   // per-stage analysis classes come from joins the extra files below.
   const multistageFiles: { name: string; content: string }[] = [];
   if (isMultistage) {
-    projectParameters = await buildMultistagePrimary(runtime, model, effectiveState, ctx, mdpaStem, warnings, loadMeasures, multistageFiles);
+    projectParameters = await buildMultistagePrimary(runtime, model, effectiveState, ctx, mdpaStem, warnings, loadMeasures, multistageFiles, preload);
   }
 
   // One materials document per domain (a coupled case) or the single one.
@@ -725,6 +739,7 @@ export async function generateCase(
   extraFiles.push(...tablesState.tables);
   // The per-stage analysis-stage wrapper of a multi-stage case (item 57).
   extraFiles.push(...multistageFiles);
+  if (buckling || preload) extraFiles.push(...bucklingFiles());
   // Solver-live monitors (roadmap item 17): the config and the small Python
   // module the driver imports only when the config exists. Monitors created
   // after generation are picked up on the next Generate/Run.
@@ -834,7 +849,8 @@ async function buildMultistagePrimary(
   mdpaStem: string,
   warnings: string[],
   loadMeasures: LoadMeasure[],
-  files: { name: string; content: string }[]
+  files: { name: string; content: string }[],
+  preload = false
 ): Promise<JsonObject> {
   const decl = runtime.decl;
   const partsIds = partsConditionIds(decl);
@@ -870,7 +886,7 @@ async function buildMultistagePrimary(
         ),
       };
     }
-    stageSettings[label] = doc;
+    stageSettings[label] = preload ? preloadStageDocument(doc, label) : doc;
   }
   if (ctx.partsModelParts.length === 0) {
     warnings.push("No SubModelPart assigned as Parts/body — the stages' solver settings may be incomplete.");
@@ -915,6 +931,7 @@ async function buildMultistagePrimary(
       stageClass: stageClassOf(decl.analysisStage.split(".").pop() ?? ""),
       adapter,
       labels,
+      ...(preload ? { afterSolve: PRELOAD_CHECK_PY, clears: PRELOAD_RESULTS } : {}),
     }),
   });
   return project;

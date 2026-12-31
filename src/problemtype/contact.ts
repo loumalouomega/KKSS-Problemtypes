@@ -83,7 +83,7 @@ function processModuleOf(formulation: ContactPairState["formulation"]): { python
 }
 
 /** Analyses whose Kratos strategy has no contact counterpart. */
-const CONTACT_LESS_ANALYSES = ["eigen_value", "harmonic_analysis"];
+const CONTACT_LESS_ANALYSES = ["eigen_value", "harmonic_analysis", "buckling"];
 
 const isObject = (v: JsonValue | undefined): v is JsonObject => !!v && typeof v === "object" && !Array.isArray(v);
 

@@ -36,7 +36,7 @@ import type {
   ProblemtypeDeclaration,
 } from "../types";
 import { classicFluid as fluid, FLUID_NOT_BOUNDARY } from "./fluid";
-import { structural, STRUCTURAL_ELEMENT_NAMES } from "./structural";
+import { STRUCTURAL_PROBLEM_SECTION, structural, STRUCTURAL_ELEMENT_NAMES } from "./structural";
 import { prefixFields, prefixLawRules, unprefixValues, vectorConstraint } from "./common";
 import { validateFluidTimeStepping } from "../timeStepEstimate";
 
@@ -47,7 +47,7 @@ const STRUCT_PARTS = `${S}parts`;
 
 /** The Fluid problemtype's field the structure also reads: shared start/end time live at top level. */
 const FLUID_SECTION = fluid.decl.sections[0];
-const STRUCT_SECTION = structural.decl.sections[0];
+const STRUCT_SECTION = STRUCTURAL_PROBLEM_SECTION;
 const FLUID_OMIT = ["startTime", "endTime"];
 const STRUCT_OMIT = ["startTime", "timeStep", "endTime", "loadSteps"];
 

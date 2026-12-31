@@ -894,6 +894,10 @@ export interface GenContext {
   partMeasures?: Record<string, import("../parser/partMeasures").Measure | null>;
   /** Condition centres and areas of the faces that carry a remote load. */
   remoteFaces?: Record<string, import("./remoteLoad").FaceQuadrature>;
+  /** Id of the problemtype the context was built for. */
+  problemtypeId?: string;
+  /** Ids of the conditions the problemtype lists as loads. */
+  loadConditionIds?: string[];
   /** Mixed-variable LinearMasterSlaveConstraint rows to recreate at runtime (Kratos MDPA reader quirk). */
   constraintRepair?: import("./constraintsDriver").ConstraintRepairBlock[];
 }

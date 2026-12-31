@@ -33,7 +33,7 @@ import type {
   ResolvedCollectionEntry,
   VisibleRule,
 } from "../types";
-import { structural } from "./structural";
+import { STRUCTURAL_PROBLEM_SECTION, structural } from "./structural";
 
 export const OPTIMIZATION_DOCUMENT = "optimization_parameters.json";
 export const PRIMAL_DOCUMENT = "primal_parameters.json";
@@ -743,7 +743,7 @@ const decl: ProblemtypeDeclaration = {
     { application: "MeshMovingApplication", when: { field: "meshMotion", equals: "mesh_moving_analysis" } },
   ],
   sections: [
-    ...structural.decl.sections.map((s) => (s.id === "problem" ? { ...s, label: "Primal analysis" } : s)),
+    { ...STRUCTURAL_PROBLEM_SECTION, label: "Primal analysis" },
     {
       id: "algorithm",
       label: "Optimization",

@@ -3,7 +3,7 @@
 Generated from the built-in `ProblemtypeDeclaration`; run `npm run docs:reference` after changing it.
 
 <!-- BEGIN GENERATED: problemtype-structural -->
-**Structural Mechanics** (`structural`) — Static / dynamic / eigenvalue / harmonic solid, beam, truss, shell, membrane and mass/spring mechanics (StructuralMechanicsApplication)
+**Structural Mechanics** (`structural`) — Static / dynamic / eigenvalue / buckling / harmonic solid, beam, truss, shell, membrane and mass/spring mechanics (StructuralMechanicsApplication)
 
 - Analysis stage: `KratosMultiphysics.StructuralMechanicsApplication.structural_mechanics_analysis`
 - Root model part: `Structure`
@@ -16,7 +16,7 @@ Generated from the built-in `ProblemtypeDeclaration`; run `npm run docs:referenc
 
 | Field | Label | Type | Default | Unit | Choices |
 | --- | --- | --- | --- | --- | --- |
-| `solverType` | Analysis | enum | `"static"` |  | static, dynamic, eigen_value, harmonic_analysis |
+| `solverType` | Analysis | enum | `"static"` |  | static, dynamic, eigen_value, buckling, harmonic_analysis |
 | `analysisType` | Linearity | enum | `"linear"` |  | linear, non_linear |
 | `elementBase` | Element formulation | enum | `"SmallDisplacementElement"` |  | SmallDisplacementElement, SmallDisplacementBbarElement, SmallDisplacementMixedVolumetricStrainElement, SmallDisplacementMixedVolumetricStrainOssElement, SmallDisplacementMixedVolumetricStrainOssNonLinearElement, SmallDisplacementMixedStrainElement, TotalLagrangianElement, UpdatedLagrangianElement, TotalLagrangianMixedVolumetricStrainElement, TotalLagrangianQ1P0MixedElement, AxisymSmallDisplacementElement, AxisymTotalLagrangianElement, AxisymUpdatedLagrangianElement, SolidShellElementSprism, NonLinearTimoshenkoBeamElement, LinearTimoshenkoBeamElement, LinearTimoshenkoCurvedBeamElement, CrBeamElement, CrLinearBeamElement, LinearTrussElement, TotalLagrangianTrussElement, TrussElement, TrussLinearElement, CableElement, ShellThinElementCorotational, ShellThickElementCorotational, ShellThinElement, MITCThickShellElement, MITCThickShellCorotationalElement, CSDSG3ThickShellLinearElement, CSDSG3ThickShellCorotationalElement, MembraneElement, NodalConcentratedElement, NodalConcentratedDampedElement, LineMassElement, SurfaceMassElement, BushingElement, SpringDamperElement |
 | `schemeType` | Scheme | enum | `"bossak"` |  | newmark, bossak |
@@ -40,6 +40,7 @@ Generated from the built-in `ProblemtypeDeclaration`; run `npm run docs:referenc
 | `useOldStiffness` | Use old stiffness in first iteration | bool | `false` |  |  |
 | `rayleighAlpha` | Rayleigh α (mass) | number | `0` |  |  |
 | `rayleighBeta` | Rayleigh β (stiffness) | number | `0` |  |  |
+| `eigenPreload` | Include the effect of the loads | bool | `false` |  |  |
 | `eigenCount` | Number of eigenvalues | int | `5` |  |  |
 | `eigenMaxIteration` | Max iterations | int | `1000` |  |  |
 | `eigenTolerance` | Tolerance | number | `0.000001` |  |  |

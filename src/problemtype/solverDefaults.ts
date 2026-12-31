@@ -88,6 +88,8 @@ def inspect(doc, filename, result):
     stage = doc.get("analysis_stage")
     app = next((a for name, a in stages.items() if stage == "KratosMultiphysics." + a + "." + name), None)
     solver = str(settings.get("solver_type", "")).lower() if isinstance(settings, dict) else ""
+    if stage == "kkss_buckling_analysis":
+        app = struct
     if app == struct and solver == "dynamic" and settings.get("time_integration_method") == "explicit":
         solver = "explicit"
     # The structural wrapper switches modules for contact. Never validate

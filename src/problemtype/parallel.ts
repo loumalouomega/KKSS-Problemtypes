@@ -17,7 +17,7 @@ export function supportsMpi(problemtypeId: string): boolean {
 export const MPI_APPLICATIONS: readonly string[] = ["MetisApplication", "TrilinosApplication"];
 
 /** Analyses whose Kratos strategy has no distributed counterpart. */
-const SERIAL_ANALYSES = ["eigen_value", "harmonic_analysis"];
+const SERIAL_ANALYSES = ["eigen_value", "harmonic_analysis", "buckling"];
 
 const isObject = (v: JsonValue | undefined): v is JsonObject => !!v && typeof v === "object" && !Array.isArray(v);
 

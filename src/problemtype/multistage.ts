@@ -140,7 +140,7 @@ export function multistageRefusals(
   }
   const out: string[] = [];
   const solverType = String((state.values["problem"] ?? {})["solverType"] ?? "static");
-  if (solverType === "eigen_value" || solverType === "harmonic_analysis") {
+  if (["eigen_value", "harmonic_analysis", "buckling"].includes(solverType)) {
     out.push(`The "${solverType}" analysis takes no stages; author a single-stage case for it.`);
   }
   if (state.restart) out.push("Stages and the restart options cannot combine yet: the orchestrator checkpoints its stages with its own pickles, not the .rest files item 29 writes. Turn the Restart card off to author stages.");

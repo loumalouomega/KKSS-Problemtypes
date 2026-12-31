@@ -18,7 +18,13 @@ Generado desde la `ProblemtypeDeclaration` incorporada; ejecute `npm run docs:re
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
-| `strategy` | Estrategia | enum | `"monolithic"` |  | monolithic, fractional_step, stokes |
+| `strategy` | Estrategia | enum | `"monolithic"` |  | monolithic, fractional_step, stokes, vectorized |
+| `cfdBackend` | Execution backend | enum | `"gpu"` |  | gpu, OpenMP |
+| `cfdPrecision` | Precision | enum | `"float32"` |  | float32, float64 |
+| `maxCfl` | Maximum CFL number | number | `0.5` |  |  |
+| `maxFourier` | Maximum Fourier number | number | `0.5` |  |  |
+| `cfdTolerance` | Tolerancia de presión | number | `0.000001` |  |  |
+| `cfdIterations` | Pressure iterations | int | `200` |  |  |
 | `elementType` | Elemento | enum | `"qsvms"` |  | qsvms, dvms, fic, vms, weakly_compressible, axisymmetric, p2p1 |
 | `timeIntegrated` | El elemento integra en el tiempo | bool | `false` |  |  |
 | `ficBeta` | Beta FIC | number | `0.8` |  |  |

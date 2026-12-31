@@ -37,7 +37,7 @@ import type {
   JsonObject,
   ProblemtypeDeclaration,
 } from "../types";
-import { structural, STRUCTURAL_ELEMENT_NAMES } from "./structural";
+import { STRUCTURAL_PROBLEM_SECTION, structural, STRUCTURAL_ELEMENT_NAMES } from "./structural";
 import { convectionDiffusion } from "./convectionDiffusion";
 import { prefixFields, prefixLawRules, unprefixValues } from "./common";
 
@@ -51,7 +51,7 @@ const THERMAL_PARTS = `${T}parts`;
 /** Fields the top-level problem section owns once (the structural clock). */
 const SHARED_TIME = ["startTime", "timeStep", "endTime", "echoLevel", "timeStepTable"];
 
-const STRUCT_SECTION = structural.decl.sections[0];
+const STRUCT_SECTION = STRUCTURAL_PROBLEM_SECTION;
 const THERMAL_SECTION = convectionDiffusion.decl.sections[0];
 
 const structFields: FieldSpec[] = prefixFields(

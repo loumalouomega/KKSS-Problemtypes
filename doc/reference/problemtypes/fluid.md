@@ -16,7 +16,13 @@ Generated from the built-in `ProblemtypeDeclaration`; run `npm run docs:referenc
 
 | Field | Label | Type | Default | Unit | Choices |
 | --- | --- | --- | --- | --- | --- |
-| `strategy` | Strategy | enum | `"monolithic"` |  | monolithic, fractional_step, stokes |
+| `strategy` | Strategy | enum | `"monolithic"` |  | monolithic, fractional_step, stokes, vectorized |
+| `cfdBackend` | Execution backend | enum | `"gpu"` |  | gpu, OpenMP |
+| `cfdPrecision` | Precision | enum | `"float32"` |  | float32, float64 |
+| `maxCfl` | Maximum CFL number | number | `0.5` |  |  |
+| `maxFourier` | Maximum Fourier number | number | `0.5` |  |  |
+| `cfdTolerance` | Pressure tolerance | number | `0.000001` |  |  |
+| `cfdIterations` | Pressure iterations | int | `200` |  |  |
 | `elementType` | Element | enum | `"qsvms"` |  | qsvms, dvms, fic, vms, weakly_compressible, axisymmetric, p2p1 |
 | `timeIntegrated` | Element integrates in time | bool | `false` |  |  |
 | `ficBeta` | FIC beta | number | `0.8` |  |  |

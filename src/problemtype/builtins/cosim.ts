@@ -49,7 +49,7 @@ import type {
   ProblemtypeRuntime,
 } from "../types";
 import { classicFluid as fluid } from "./fluid";
-import { structural, STRUCTURAL_ELEMENT_NAMES } from "./structural";
+import { STRUCTURAL_PROBLEM_SECTION, structural, STRUCTURAL_ELEMENT_NAMES } from "./structural";
 import { prefixFields, prefixLawRules, unprefixValues, vectorConstraint } from "./common";
 
 const F = "f_";
@@ -72,7 +72,7 @@ const fluidDisplacementVariable = (ale: boolean): string => (ale ? "MESH_DISPLAC
 
 /** The Fluid problemtype's field the structure also reads: shared start/end time live at top level. */
 const FLUID_SECTION = fluid.decl.sections[0];
-const STRUCT_SECTION = structural.decl.sections[0];
+const STRUCT_SECTION = STRUCTURAL_PROBLEM_SECTION;
 const FLUID_OMIT = ["startTime", "endTime"];
 const STRUCT_OMIT = ["startTime", "timeStep", "endTime", "loadSteps"];
 

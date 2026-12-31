@@ -1290,6 +1290,10 @@ export function multistageWrapperPy(options: {
   stageClass: string;
   adapter: string;
   labels: readonly string[];
+  /** Text of a `_kkss_after_solve(self, solver_result)` method, run after every solved step. */
+  afterSolve?: string;
+  /** A results file of an earlier run that must not outlive the start of this one. */
+  clears?: string;
 }): string {
   const { analysisStage, stageClass, adapter, labels } = options;
   const problemtype = Object.entries(CONVERGENCE_ADAPTERS).find(([, a]) => a === adapter)?.[0] ?? "structural";
@@ -1329,7 +1333,12 @@ class KKSSStopRequested(Exception):
     """Raised after a stage finalized when the launcher asked the run to stop."""
 
 
-_real_module = importlib.import_module(${JSON.stringify(analysisStage)})
+${options.clears ? `try:
+    os.remove(os.path.join(os.path.dirname(os.path.abspath(__file__)), ${JSON.stringify(options.clears)}))
+except FileNotFoundError:
+    pass
+
+` : ""}_real_module = importlib.import_module(${JSON.stringify(analysisStage)})
 _RealStage = getattr(_real_module, ${JSON.stringify(stageClass)})
 
 
@@ -1352,9 +1361,9 @@ class KKSSStageBase(_RealStage):
         settings = solver.settings
         analysis_type = ${analysis}
         convergence = solver_result if analysis_type == "non_linear" and isinstance(solver_result, bool) else None
-        self._kkss_write_convergence(convergence, solver_result if isinstance(solver_result, bool) else None)
+        self._kkss_write_convergence(convergence, solver_result if isinstance(solver_result, bool) else None)${options.afterSolve ? "\n        self._kkss_after_solve(solver_result)" : ""}
         return solver_result
-
+${options.afterSolve ?? ""}
     def KeepAdvancingSolutionLoop(self):
         if not super().KeepAdvancingSolutionLoop():
             return False

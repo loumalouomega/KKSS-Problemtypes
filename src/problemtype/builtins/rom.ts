@@ -43,7 +43,7 @@ import type {
   ResolvedCollectionEntry,
   VisibleRule,
 } from "../types";
-import { structural } from "./structural";
+import { STRUCTURAL_PROBLEM_SECTION, structural } from "./structural";
 import { convectionDiffusion } from "./convectionDiffusion";
 import { classicFluid as fluid } from "./fluid";
 import { potentialFlow } from "./potentialFlow";
@@ -444,7 +444,7 @@ export function romProblemtype(base: ProblemtypeRuntime, opts: RomOptions): Prob
     // inference and RBF training need only numpy.
     pythonDependencies: [{ application: "tensorflow", when: { field: "typeOfDecoder", equals: "ann_enhanced" } }],
     sections: [
-      ...base.decl.sections,
+      ...(base === structural ? [STRUCTURAL_PROBLEM_SECTION] : base.decl.sections),
       {
         id: "rom",
         label: "Reduced-order model",

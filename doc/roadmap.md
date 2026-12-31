@@ -1,12 +1,12 @@
 # Problemtypes roadmap
 
-These open items moved from the [Mesh roadmap](https://github.com/loumalouomega/VSCode-MDPA-Preview/blob/kkss.dev/doc/roadmap.md). IDs and acceptance tests are preserved. Continue the load stepping investigation (155). Reproduce the failed buckling probe (120) before changing any solver declarations. The [KKSS roadmap](https://github.com/loumalouomega/KKSS/blob/master/doc/roadmap.md) tracks the dependent studies and benchmarks.
+These open items moved from the [Mesh roadmap](https://github.com/loumalouomega/VSCode-MDPA-Preview/blob/kkss.dev/doc/roadmap.md). IDs and acceptance tests are preserved. Continue the load stepping investigation (155). The [KKSS roadmap](https://github.com/loumalouomega/KKSS/blob/master/doc/roadmap.md) tracks the dependent studies and benchmarks.
 
 Changes to the case format must preserve existing v1 cases. Check both CAD Parts and mesh SubModelParts. Geometry and result rendering stay with the viewers. Update the generated catalog, tests, English and Spanish guides and affected headless tools together.
 
 | Item | Tier | Title | Effort | State |
 |---|---|---|---|---|
-| 120 | 2 | Linear buckling analysis | M | Ready |
+| 120 | 2 | Linear buckling analysis | M | Delivered, one comparison open |
 | 121 | 2 | Bearing, gear and belt loads on cylinders | M | Ready |
 | 122 | 2 | Supports in rotated or cylindrical axes | M | Needs probe |
 | 128 | 2 | Electrostatics on the diffusion solver | M | Needs probe |
@@ -15,13 +15,14 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 | 135 | 2 | Resistive (Joule) heating | M | Needs probe |
 | 143 | 2 | Check settings against Kratos's own defaults | M | Needs probe |
 | 145 | 2 | Particles hitting a flexible structure | L | Needs probe |
-| 154 | 2 | Frequencies of a part under load | M | Needs probe |
 | 155 | 2 | Apply a load in steps | S–M | Ready |
 | 156 | 2 | Keep or empty regions in topology optimisation | M | Needs probe |
 | 158 | 2 | Supports that only push | M | Needs probe |
 | 159 | 2 | Energy balance of a dynamic run | M | Needs probe |
 
 **Delivered (129).** [Beam sections from dimensions](./guide/simulation.md#beam-section-preview) now follow the member axes in the integrated 3D view. The CAD frame regression covers a rolled rectangular tube split into two elements. Custom inertia-only sections still need an outline for an exact preview.
+
+**Delivered (154).** [Frequencies of a part under load](./guide/simulation.md#frequencies-of-a-part-under-load): an eigenvalue case can include the effect of its loads. A pinned steel beam gives 45.8, 55.3 and 33.8 Hz without load, under 30 MPa of tension and under 30 MPa of compression, each within 0.3 % of the closed form. Loads above the buckling load are reported instead of a frequency.
 
 ## Analysis and case generation
 
@@ -31,19 +32,16 @@ The [standalone fluid strategy](./guide/simulation.md#vectorized-cfd-on-gpu-or-c
 
 ### 120. Linear buckling analysis — M
 
-**State:** Ready · **Depends on:** — · **MCP:** a new solver type in the structural problemtype, so the case and run tools inherit it; load factors join the result tools.
+**State:** Delivered, one comparison open · **Depends on:** — · **MCP:** `case_status` returns `buckling` with the load factors, or the reason there are none.
 
-**Why:** Kratos 10.4.3's StructuralMechanicsApplication wheel ships `structural_mechanics_prebuckling_solver.py` and its own analysis class, but `structural.ts` offers static, dynamic, eigenvalue and harmonic only. A slender part can pass a stress check and still buckle. FreeCAD ships three such worked examples.
+[Buckling](./guide/simulation.md#buckling) is an analysis type of the structural case. It does not use Kratos's prebuckling solver. The earlier `nan` came from constant loads: that solver takes `TIME` as the load factor, so the loads must grow with it. With that fixed it reproduces Euler's load, but it returned garbage for lateral-torsional buckling and for a part in tension, without a message. The generated stage follows the loaded equilibrium up to the critical point and compares neighbouring states.
 
-**Tried on Kratos 10.4.3 (pip wheels), not working yet:** the solver crashes reading `use_block_builder`, which its own base class converts and removes; setting it again before the run gets past that. On a 1 m plane-stress column (`TotalLagrangianElement2D8N`, pinned or cantilever) the first eigen solve works, and the buckling solve then gives `nan` or meaningless eigenvalues with `eigen_eigensystem`, and fails in Spectra with `spectra_sym_g_eigs_shift`. Find a setup that reproduces Euler's load before writing any of the problemtype.
+Checked on Kratos 10.4.3 by item 120 of `scripts/verify-structural/run.mjs`: Euler's load within 0.2 % for shells, 3D beams and 20-node solids, with the error falling on refinement; self weight, prescribed shortening and a propped end; a strip twisting sideways within 5.3 % of the narrow-beam formula; no result in tension.
 
 **What remains:**
 
-- Offer a **Linear buckling** solver type and emit `solver_type: "prebuckling"`, `buckling_settings`, the eigensolver block and `problem_data.nsteps`, launched through `StructuralMechanicsPrebucklingAnalysis` rather than the usual analysis class.
-- Read the load factors and mode shapes back, and label each factor as a multiplier on the applied load.
-- Hide the end-time and time-step controls for this type: the solver uses `TIME` as its load factor and ignores them.
-
-**Done when:** a pinned–pinned column agrees with Euler's π²EI/L² within 2% and approaches it on refinement; then FreeCAD's lateral-torsional beam agrees with its reference moment of 43.28 kNm. A pinned steel beam 1 m long and 20 mm deep is a quick extra case: Euler gives 65.80 MPa and 65.75 MPa with shear included, and ElmerStudio reports 65.72 MPa. A case with no compressive load, or a factor that has not converged, reports no result instead of a number. Every result states that imperfections and yielding are not included.
+- Compare with FreeCAD's lateral-torsional beam and its reference moment of 43.28 kNm.
+- 2D beams: Kratos 10.4.3's `CrBeamElement2D2N` overestimates Euler's load 16 times and is refused. A planar frame needs a 3D mesh until that is understood.
 
 ### 121. Bearing, gear and belt loads on cylinders — M
 
@@ -136,20 +134,6 @@ The configured Python reads published default parameters without building a mode
 - If it passes, offer the coupled case with a particle part, a structural part and the contact surface between them.
 
 **Done when:** the ball's rebound and the plate's peak deflection settle as the time step is reduced, and total momentum balances with the support reactions. A ball that passes through the plate is reported as a failure, not shown as a result.
-
-### 154. Frequencies of a part under load — M
-
-**State:** Needs probe · **Depends on:** — · **MCP:** a new option of the eigenvalue solver type, so the case and run tools inherit it.
-
-**Why:** Tension raises the natural frequencies of a part and compression lowers them, down to zero when it buckles. Today the eigenvalue case always uses the unloaded part. A bolted plate, a cable or a spinning blade then gets the wrong frequencies.
-
-**What remains:**
-
-- **Probe:** Kratos's eigenvalue solver offers one scheme, and its source says a stability scheme could be added. On a pinned beam, test two routes: give the elements an initial stress, or solve the static load first and keep its state. See whether the frequencies move by the right amount.
-- If one route works, add **Include the effect of a static load** to the eigenvalue case, with the load chosen from the existing conditions.
-- Show the frequencies with and without the load side by side.
-
-**Done when:** a pinned steel beam, 1 m long and 20 mm deep, gives 45.8 Hz without load, 55.2 Hz under 30 MPa of tension and 33.8 Hz under 30 MPa of compression, each within 1%. If the load is above the buckling load, the case reports that instead of a frequency.
 
 ### 155. Apply a load in steps — S–M
 

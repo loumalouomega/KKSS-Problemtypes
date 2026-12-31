@@ -36,11 +36,18 @@
 //       peaks at the first eigenfrequency within one sweep step with
 //       amplification 1/(2ζ) = 25, and the lowest frequency approaches the
 //       static deflection under the same acceleration.
+//   120 Buckling: a clamped column of shells, of beams and of solids buckles at
+//       Euler's load, with the higher modes at 9 and 25 times it and the error
+//       falling with the mesh; a deep strip twists sideways at the published
+//       lateral-torsional load; a part under tension gets no number.
+//   154 Frequencies under load: a pinned bar rises under tension and falls under
+//       compression as the closed form says, and a load above buckling is
+//       refused. A beam model gives the same.
 //
 // Usage:
 //   node scripts/verify-structural/run.mjs [--python /usr/bin/python3]
 //       [--install ~/src/Kratos/bin/Release] [--timeout 180]
-//       [--out /tmp/verify-structural] [--item 56,89,92,95,96,98,99,103,107,110]
+//       [--out /tmp/verify-structural] [--item 56,89,92,95,96,98,99,103,107,110,120,154]
 //       [--list]
 //
 // Environment: KRATOS_PYTHON and KRATOS_INSTALL override the flags.
@@ -69,6 +76,8 @@ const ITEMS = [
   { id: "103", describe: "Rayleigh damping decay of a released cantilever through a structural dynamic solve" },
   { id: "107", describe: "stress-error patch, interface and plate-with-hole refinements through structural solves" },
   { id: "110", describe: "2% damped cantilever shake-table sweep peak, amplification and static limit" },
+  { id: "120", describe: "buckling loads against Euler and lateral-torsional theory; tension gives no result" },
+  { id: "154", describe: "frequencies of a bar under tension and compression against the closed form" },
 ];
 
 function args(argv) {
@@ -1622,6 +1631,211 @@ async function verify110(run) {
   return checks;
 }
 
+/**
+ * A flat strip in the XY plane of 4-node shells (or 3-node ones), or a line of
+ * beams along Z, which makes the case a 3D one. Parts, Start and End.
+ */
+function stripMesh({ kind = "quad", L = 1, b = 0.1, nx = 16, ny = 2 } = {}) {
+  const rows = kind === "beam" ? 0 : ny;
+  const id = (i, j) => 1 + i + (nx + 1) * j;
+  const nodes = [], cells = [];
+  for (let j = 0; j <= rows; j++) for (let i = 0; i <= nx; i++) nodes.push(kind === "beam" ? [id(i, j), 0, 0, (i * L) / nx] : [id(i, j), (i * L) / nx, (j * b) / rows, 0]);
+  if (kind === "beam") for (let i = 0; i < nx; i++) cells.push([id(i, 0), id(i + 1, 0)]);
+  for (let j = 0; j < rows; j++) {
+    for (let i = 0; i < nx; i++) {
+      const q = [id(i, j), id(i + 1, j), id(i + 1, j + 1), id(i, j + 1)];
+      if (kind === "tri") cells.push([q[0], q[1], q[2]], [q[0], q[2], q[3]]);
+      else cells.push(q);
+    }
+  }
+  return blockMesh(nodes, cells, `Element3D${cells[0].length}N`, { Start: (n) => n[1] + n[3] === 0, End: (n) => n[1] + n[3] === L });
+}
+
+/** A solid bar of 20-node hexahedra. */
+function solidBarMesh({ L = 1, b = 0.1, h = 0.02, nx = 16 } = {}) {
+  const ids = new Map(), nodes = [], cells = [];
+  const at = (i, j, k) => {
+    const key = `${i},${j},${k}`;
+    if (!ids.has(key)) {
+      ids.set(key, nodes.length + 1);
+      nodes.push([nodes.length + 1, (i * L) / (2 * nx), (j * b) / 2, (k * h) / 2]);
+    }
+    return ids.get(key);
+  };
+  const corner = [[0, 0, 0], [2, 0, 0], [2, 2, 0], [0, 2, 0], [0, 0, 2], [2, 0, 2], [2, 2, 2], [0, 2, 2]];
+  const middle = [[1, 0, 0], [2, 1, 0], [1, 2, 0], [0, 1, 0], [0, 0, 1], [2, 0, 1], [2, 2, 1], [0, 2, 1], [1, 0, 2], [2, 1, 2], [1, 2, 2], [0, 1, 2]];
+  for (let e = 0; e < nx; e++) cells.push([...corner, ...middle].map(([i, j, k]) => at(2 * e + i, j, k)));
+  return blockMesh(nodes, cells, "Element3D20N", { Start: (n) => n[1] === 0, End: (n) => n[1] === L });
+}
+
+function blockMesh(nodes, cells, element, groups) {
+  const part = (name, ids, elements = []) =>
+    `Begin SubModelPart ${name}\nBegin SubModelPartNodes\n${ids.join("\n")}\nEnd SubModelPartNodes\n` +
+    (elements.length ? `Begin SubModelPartElements\n${elements.join("\n")}\nEnd SubModelPartElements\n` : "") +
+    "End SubModelPart\n";
+  return (
+    `Begin Properties 0\nEnd Properties\nBegin Nodes\n${nodes.map((n) => n.join(" ")).join("\n")}\nEnd Nodes\n` +
+    `Begin Elements ${element}\n${cells.map((c, i) => `${i + 1} 0 ${c.join(" ")}`).join("\n")}\nEnd Elements\n` +
+    part("Parts", nodes.map((n) => n[0]), cells.map((_, i) => i + 1)) +
+    Object.entries(groups).map(([name, pick]) => part(name, nodes.filter(pick).map((n) => n[0]))).join("")
+  );
+}
+
+const STEEL = { DENSITY: 7850, YOUNG_MODULUS: 2.1e11, POISSON_RATIO: 0 };
+const materialFor = (elementBase, values, { b = 0.1, h = 0.02 } = {}) => {
+  if (elementBase === "TotalLagrangianElement") return { smpPath: "Parts", lawId: "linear_elastic_3d", values: { ...STEEL, ...values } };
+  if (elementBase === "CrBeamElement") {
+    return {
+      smpPath: "Parts",
+      lawId: "beam_3d",
+      values: { ...STEEL, CROSS_AREA: b * h, I33: (b * h ** 3) / 12, I22: (h * b ** 3) / 12, TORSIONAL_INERTIA: (b * h ** 3) / 3, ...values },
+    };
+  }
+  const lawId = elementBase.startsWith("ShellThin") ? "linear_elastic_plane_stress" : "shell";
+  return { smpPath: "Parts", lawId, values: { ...STEEL, THICKNESS: h, ...values } };
+};
+const CLAMP = [0, 0, 0];
+
+/** Runs a case expected to fail and returns its log. */
+async function failingRun(run, label, mesh, state) {
+  try {
+    await run(label, mesh, state);
+  } catch (e) {
+    return String(e.message);
+  }
+  return "";
+}
+
+async function verify120(run, ctx) {
+  const { checks, add } = passChecks();
+  const L = 1, b = 0.1, h = 0.02, E = STEEL.YOUNG_MODULUS;
+  const euler = (Math.PI ** 2 * E * b * h ** 3) / 12 / (4 * L * L);
+  const nodeCount = (mesh) => (mesh.match(/Begin SubModelPart End\nBegin SubModelPartNodes\n([\d\n]+)\nEnd/)?.[1] ?? "").split("\n").length;
+  const state = (elementBase, mesh, direction, force, extra = {}) => {
+    const s = baseStructuralState();
+    Object.assign(s.values.problem, { solverType: "buckling", elementBase, eigenCount: 3, ...(extra.problem ?? {}) });
+    s.assignments = [
+      { conditionId: "parts", smpPath: "Parts", values: {} },
+      { conditionId: "displacement", smpPath: "Start", values: { value: CLAMP, constrained: true } },
+      ...(elementBase === "TotalLagrangianElement" ? [] : [{ conditionId: "rotation", smpPath: "Start", values: { value: CLAMP, constrained: true } }]),
+      // The point load acts on every node of the part.
+      { conditionId: "pointLoad", smpPath: "End", values: { modulus: force / nodeCount(mesh), direction } },
+    ];
+    s.materials = [materialFor(elementBase, extra.material ?? {}, extra)];
+    return s;
+  };
+  const factors = (r) => {
+    const { parseBucklingResults } = out("problemtype/stability.js");
+    return parseBucklingResults(fs.readFileSync(path.join(r.dir, "kkss-buckling-v1.json"), "utf8")).factors;
+  };
+  const P = 1000;
+  for (const [elementBase, kind] of [
+    ["ShellThinElementCorotational", "quad"],
+    ["ShellThinElementCorotational", "tri"],
+    ["MITCThickShellCorotationalElement", "quad"],
+    ["CSDSG3ThickShellCorotationalElement", "tri"],
+    ["CrBeamElement", "beam"],
+  ]) {
+    const mesh = stripMesh({ kind, L, b });
+    const r = await run(`120-column-${elementBase}-${kind}`, mesh, state(elementBase, mesh, kind === "beam" ? [0, 0, -1] : [-1, 0, 0], P));
+    const ratio = (factors(r)[0] * P) / euler;
+    const modes = fs.existsSync(path.join(r.dir, "EigenResults")) ? fs.readdirSync(path.join(r.dir, "EigenResults")) : [];
+    add(`${elementBase} (${kind}): a clamped column buckles at Euler's load within 1 %`, Math.abs(ratio - 1) < 0.01 && modes.length > 0, { ratio, factors: factors(r), files: modes.slice(0, 3), seconds: r.seconds });
+  }
+  {
+    const errors = [];
+    for (const nx of [2, 4, 8]) {
+      const mesh = solidBarMesh({ L, b, h, nx });
+      const r = await run(`120-column-solid-${nx}`, mesh, state("TotalLagrangianElement", mesh, [-1, 0, 0], P));
+      errors.push(Math.abs((factors(r)[0] * P) / euler - 1));
+    }
+    add("a solid column of 20-node hexahedra comes within 2 % of Euler's load, closer with every refinement", errors[2] < 0.02 && errors[0] > errors[1] && errors[1] > errors[2], { errors });
+  }
+  {
+    // A deep strip bent in its own plane by a tip force twists out of it.
+    const thin = 0.005;
+    const mesh = stripMesh({ kind: "quad", L, b, nx: 40, ny: 4 });
+    const J = ((b * thin ** 3) / 3) * (1 - (0.63 * thin) / b);
+    const theory = (4.013 * Math.sqrt(((E * b * thin ** 3) / 12) * (E / 2) * J)) / L ** 2;
+    const r = await run("120-lateral-torsional", mesh, state("MITCThickShellCorotationalElement", mesh, [0, 1, 0], 100, { b, h: thin }));
+    const ratio = (factors(r)[0] * 100) / theory;
+    add("a deep cantilever strip buckles sideways within 8 % of the narrow-beam formula", Math.abs(ratio - 1) < 0.08, { ratio, theory });
+  }
+  {
+    // Loads that are not point loads rise with the factor too.
+    const beam = stripMesh({ kind: "beam", L });
+    const weight = state("CrBeamElement", beam, [0, 0, -1], P);
+    weight.assignments[3] = { conditionId: "selfWeight", smpPath: "Parts", values: { modulus: 9.81, direction: [0, 0, -1] } };
+    const tallest = (7.8373 * E * b * h ** 3) / 12 / L ** 3 / (STEEL.DENSITY * 9.81 * b * h);
+    const byWeight = factors(await run("120-self-weight", beam, weight))[0] / tallest;
+    add("a standing column buckles under a multiple of its own weight within 1 % of the closed form", Math.abs(byWeight - 1) < 0.01, { ratio: byWeight });
+    const mesh = stripMesh({ kind: "quad", L, b, nx: 32 });
+    const pushed = state("MITCThickShellCorotationalElement", mesh, [-1, 0, 0], P);
+    // Clamped at both ends and shortened: four times the pinned load.
+    pushed.assignments[3] = { conditionId: "displacement", smpPath: "End", values: { value: [-1e-4, 0, 0], constrained: true } };
+    pushed.assignments.push({ conditionId: "rotation", smpPath: "End", values: { value: CLAMP, constrained: true } });
+    const shortening = ((4 * Math.PI ** 2 * h ** 2) / 12 / L) / 1e-4;
+    const byMovement = factors(await run("120-shortened", mesh, pushed))[0] / shortening;
+    add("a clamped column pushed together buckles at the closed-form shortening within 1 %", Math.abs(byMovement - 1) < 0.01, { ratio: byMovement });
+    // A stiff spring that holds the free end sideways: 8.183 times the load.
+    for (const [elementBase, barMesh] of [["MITCThickShellCorotationalElement", mesh], ["TotalLagrangianElement", solidBarMesh({ L, b, h, nx: 16 })]]) {
+      const propped = state(elementBase, barMesh, [-1, 0, 0], P);
+      propped.assignments.push({ conditionId: "spring", smpPath: "End", values: { stiffness: [0, 0, 1e9] } });
+      const bySpring = (factors(await run(`120-propped-${elementBase}`, barMesh, propped))[0] * P) / (8.183 * euler);
+      add(`${elementBase}: a column propped by a stiff spring buckles at the closed-form load within 2 %`, Math.abs(bySpring - 1) < 0.02, { ratio: bySpring });
+    }
+  }
+  {
+    const mesh = stripMesh({ kind: "quad", L, b });
+    const log = await failingRun(run, "120-tension", mesh, state("MITCThickShellCorotationalElement", mesh, [1, 0, 0], P));
+    const file = path.join(ctx.root, fs.readdirSync(ctx.root).filter((d) => d.endsWith("120-tension")).pop() ?? "", "kkss-buckling-v1.json");
+    const result = out("problemtype/stability.js").parseBucklingResults(fs.readFileSync(file, "utf8"));
+    add("a part under tension gets no load factor, and the reason is stated", log.includes("no result") && result.status === "no_result" && result.factors.length === 0, { reason: result.reason });
+  }
+  return checks;
+}
+
+async function verify154(run, ctx) {
+  const { checks, add } = passChecks();
+  // A pinned bar, axially guided at one end: f = f0 sqrt(1 + N L^2 / (pi^2 E I)).
+  const L = 1, b = 0.1, h = 0.02, E = 2.0e11, rho = STEEL.DENSITY, A = b * h, I = (b * h ** 3) / 12;
+  const f0 = (Math.PI / 2 / L ** 2) * Math.sqrt((E * I) / (rho * A));
+  const euler = (Math.PI ** 2 * E * I) / L ** 2 / A;
+  const theory = (stress) => f0 * Math.sqrt(1 + stress / euler);
+  const { parseLoadedFrequencies } = out("problemtype/stability.js");
+  const state = (elementBase, nodesAtEnd, stress) => {
+    const s = baseStructuralState();
+    const beam = elementBase === "CrBeamElement";
+    const free = [!beam, false, beam];
+    Object.assign(s.values.problem, { solverType: "eigen_value", elementBase, eigenCount: 3, eigenPreload: true });
+    s.assignments = [
+      { conditionId: "parts", smpPath: "Parts", values: {} },
+      { conditionId: "displacement", smpPath: "Start", values: { value: CLAMP, constrained: true } },
+      { conditionId: "displacement", smpPath: "End", values: { value: free.map((f) => (f ? null : 0)), constrained: free.map((f) => !f) } },
+      { conditionId: "pointLoad", smpPath: "End", values: { modulus: (Math.abs(stress) * A) / nodesAtEnd, direction: free.map((f) => (f ? Math.sign(stress) : 0)) } },
+    ];
+    if (beam) s.assignments.push({ conditionId: "rotation", smpPath: "Start", values: { value: [null, null, 0], constrained: [false, false, true] } });
+    s.materials = [materialFor(elementBase, { YOUNG_MODULUS: E }, { b, h })];
+    return s;
+  };
+  for (const [elementBase, kind, atEnd] of [["MITCThickShellCorotationalElement", "quad", 3], ["ShellThinElementCorotational", "tri", 3], ["CrBeamElement", "beam", 1]]) {
+    const mesh = stripMesh({ kind, L, b, nx: 24, ny: 2 });
+    for (const stress of [30e6, -30e6]) {
+      const r = await run(`154-${elementBase}-${stress > 0 ? "tension" : "compression"}`, mesh, state(elementBase, atEnd, stress));
+      const f = parseLoadedFrequencies(fs.readFileSync(path.join(r.dir, "kkss-frequencies-v1.json"), "utf8"));
+      add(
+        `${elementBase}: a pinned bar at ${stress / 1e6} MPa vibrates at the closed-form frequency within 1 %`,
+        Math.abs(f.unloaded[0] / f0 - 1) < 0.01 && Math.abs(f.loaded[0] / theory(stress) - 1) < 0.01,
+        { unloaded: f.unloaded[0], loaded: f.loaded[0], theory: [f0, theory(stress)], seconds: r.seconds }
+      );
+    }
+  }
+  const mesh = stripMesh({ kind: "quad", L, b, nx: 24, ny: 2 });
+  const log = await failingRun(run, "154-above-buckling", mesh, state("MITCThickShellCorotationalElement", 3, -80e6));
+  add("compression above Euler's load is refused, not answered", log.includes("above the buckling load"), { euler: euler / 1e6, log: log.slice(-300) });
+  return checks;
+}
+
 async function main() {
   let opts;
   try {
@@ -1670,7 +1884,7 @@ async function main() {
     process.exitCode = 2;
     return;
   }
-  const runners = { "56": verify56, "89": verify89, "92": verify92, "95": verify95, "96": verify96, "98": verify98, "99": verify99, "103": verify103, "107": verify107, "110": verify110 };
+  const runners = { "56": verify56, "89": verify89, "92": verify92, "95": verify95, "96": verify96, "98": verify98, "99": verify99, "103": verify103, "107": verify107, "110": verify110, "120": verify120, "154": verify154 };
   const run = makeRunner({ ...opts, python }, root);
   const ctx = {
     root,
