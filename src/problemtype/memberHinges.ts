@@ -217,7 +217,6 @@ export function planMemberHinges(model: MdpaModel, ctx: GenContext, state: CaseS
   const { motion, unchecked } = frameMotion(model, state.assignments, plan.ends, domainSize);
   if (motion) plan.problems.push(`The frame is not stable: ${motion}. Remove a hinge there, or add a support.`);
   else if (unchecked) plan.notes.push(`The frame's stability was not checked, because ${unchecked}. A frame with too many hinges gives no result or a meaningless one.`);
-  plan.notes.push(`Hinged ends: ${new Set(plan.ends.map((e) => `${e.element}:${e.end}`)).size} member ends turn freely.`);
   return plan;
 }
 

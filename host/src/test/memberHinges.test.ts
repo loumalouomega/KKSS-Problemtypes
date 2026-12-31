@@ -84,7 +84,7 @@ test("a generated case marks the elements before the run", async () => {
   const list = (JSON.parse(out.projectParameters).processes as { constraints_process_list: { python_module: string }[] }).constraints_process_list;
   assert.equal(list.filter((p) => p.python_module === "kkss_member_hinges").length, 1);
   assert.ok(out.extraFiles.some((f) => f.name === "kkss_member_hinges.py"));
-  assert.ok(out.warnings.some((w) => /2 member ends turn freely/.test(w)));
+  assert.ok(!out.warnings.some((w) => /hinge/i.test(w)));
 });
 
 test("cases in which Kratos would ignore the hinges are refused", async () => {

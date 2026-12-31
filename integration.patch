@@ -14051,7 +14051,7 @@ index ce2c22f9..1e34f52d 100644
   * the older, wider ceiling.
   */
 diff --git b/webview/style.css a/webview/style.css
-index 1a94c805..c0fee255 100644
+index 1a94c805..6a2ed8f5 100644
 --- b/webview/style.css
 +++ a/webview/style.css
 @@ -307,7 +307,7 @@ body {
@@ -14895,7 +14895,7 @@ index 1a94c805..c0fee255 100644
 +  min-width: 0;
 +}
 +.pt-field-list {
-+  align-items: flex-start;
++  align-items: baseline;
 +}
 +.pt-chips {
 +  flex: 1 1 auto;

@@ -51,7 +51,7 @@ export function energyPlot(e: EnergyBalance, title: string): { recipe: PlotRecip
   const complete = e.missing.length === 0;
   const names: [string, string][] = [["kinetic", "Moving"], ["internal", "Stored in the part"], ["external", "Put in by loads"], ...(e.missing.includes(ROTATION_DAMPING) ? [] : [["damping", "Lost to damping"] as [string, string]]), ...(complete ? [["total", "Total"] as [string, string]] : [])];
   const table: PlotTable = {
-    columns: [{ id: "time", label: "Time", type: "number" }, ...names.map(([id, label]) => ({ id, label, type: "number" as const }))],
+    columns: [{ id: "time", label: "Time", type: "number", unit: "s" }, ...names.map(([id, label]) => ({ id, label, type: "number" as const, unit: "J" }))],
     rows: e.rows.map((r) => [r.time, ...names.map(([id]) => (id === "total" ? totalEnergy(r) : r[id as Column]))]),
     diagnostics: [],
   };
