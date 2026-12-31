@@ -13130,6 +13130,7 @@ index 8c573974..273957a1 100644
  
    if (sel.constraint) {
 diff --git b/webview/main.ts a/webview/main.ts
+index 93144b78..510170f6 100644
 --- b/webview/main.ts
 +++ a/webview/main.ts
 @@ -1,4 +1,6 @@
@@ -13139,7 +13140,7 @@ diff --git b/webview/main.ts a/webview/main.ts
  import {openDesigner} from "./sectionDesigner";
  import { shapes, partKind } from "./outlineKinds";
  import { topologyChecks } from "../src/parser/topologyChecks";
-@@ -70,10 +72,19 @@
+@@ -73,10 +75,19 @@ import { stressFieldNames } from "../src/parser/stressLines";
  import { buildStreamlineTubes } from "../src/parser/streamlineTubes";
  import { renderFlowBalancePanel, FlowBalancePanelState } from "./flowBalancePanel";
  import { renderAlePanel, type AlePanelState } from "./alePanel";
@@ -13160,7 +13161,7 @@ diff --git b/webview/main.ts a/webview/main.ts
  import { buildFlowBalanceRequest, defaultFlowBalanceForm } from "../src/parser/flowBalanceForm";
  import type { FlowBalance } from "../src/parser/flowBalance";
  import { renderModeAnimationPanel, updateModePhase, type ModePanelState } from "./modeAnimationPanel";
-@@ -236,7 +247,7 @@
+@@ -246,7 +257,7 @@ import { SeriesPanelState, renderSeriesPanel } from "./seriesPanel";
  import { initPlotPane } from "./plots/pane";
  import { femPlotContext } from "../src/parser/plot/fem";
  import { extractSubModelParts, findSubModelPart } from "../src/parser/subModelPartExtract";
@@ -13169,7 +13170,7 @@ diff --git b/webview/main.ts a/webview/main.ts
  import { ProbePanelState, renderProbePanel, probeResultToCsv } from "./probePanel";
  import type { ProbeResult } from "../src/parser/pathProbe";
  import { RecordPanelState, renderRecordPanel } from "./recordPanel";
-@@ -362,6 +373,33 @@
+@@ -374,6 +385,33 @@ import {
  import { noteFieldFire, drainPendingFieldFire } from "./fieldRegistry";
  import { setRuntimeLocale, t } from "../src/parser/i18n/runtime";
  import { initOpQueue, stageLoadedOps } from "./opQueue";
@@ -13203,7 +13204,7 @@ diff --git b/webview/main.ts a/webview/main.ts
  
  declare function acquireVsCodeApi(): { postMessage(msg: unknown): void };
  const vscode = acquireVsCodeApi();
-@@ -539,6 +577,7 @@
+@@ -556,6 +594,7 @@ const appEl = document.getElementById("app") as HTMLElement;
  const renderRoot = document.getElementById("render-root") as HTMLElement;
  const viewport = document.getElementById("viewport") as HTMLElement;
  // The VTK canvas + its overlays live in #vtk-sub, the top/left half of #viewport;
@@ -13211,7 +13212,7 @@ diff --git b/webview/main.ts a/webview/main.ts
  // parent to #vtk-sub so they stay pinned to the mesh view when the split opens.
  const vtkSub = (document.getElementById("vtk-sub") as HTMLElement) ?? viewport;
  const outlineEl = document.getElementById("outline") as HTMLElement;
-@@ -672,6 +711,14 @@
+@@ -693,6 +732,14 @@ const linkPanelEl = document.createElement("div");
  linkPanelEl.id = "link-panel";
  linkPanelEl.style.display = "none";
  vtkSub.appendChild(linkPanelEl);
@@ -13226,7 +13227,7 @@ diff --git b/webview/main.ts a/webview/main.ts
  
  const inspectPanelEl = document.createElement("div");
  inspectPanelEl.id = "inspect-panel";
-@@ -1265,6 +1312,7 @@
+@@ -1287,6 +1334,7 @@ let shapeHistoryState: ShapeHistoryPanelState = {
  };
  // Condition glyphs + preview (roadmap item 100): overlay state + a previewed
  // derived field held like the recovered flux (never in model/hostModel).
@@ -13234,23 +13235,23 @@ diff --git b/webview/main.ts a/webview/main.ts
  let previewField: FieldData | undefined;
  // Recovered flux (roadmap item 45): a DISPLAY-ONLY nodal field. It is held here, appended to
  // `fieldInfos` and never put in `model`/`hostModel`, so no save, export or op ever sees it.
-@@ -2562,6 +2610,7 @@
-       setMeshModFields(model.fields, model.globals);
+@@ -2589,6 +2637,7 @@ function handleHostMessage(event: MessageEvent): void {
        setMeshModParts(model.subModelParts);
+       resetSewForm();
        setMeshModSpheres(spheres().cells > 0);
 +      setProblemtypeModel(model.subModelParts);
        setVariablesModel(model.fields, model.subModelParts, model.globals);
        {
          const focusKey = consumePendingFocus();
-@@ -2663,6 +2712,7 @@
-       setMeshModFields(model.fields, model.globals);
+@@ -2692,6 +2741,7 @@ function handleHostMessage(event: MessageEvent): void {
        setMeshModParts(model.subModelParts);
+       resetSewForm();
        setMeshModSpheres(spheres().cells > 0);
 +      setProblemtypeModel(model.subModelParts);
        setVariablesModel(model.fields, model.subModelParts, model.globals);
        {
          const focusKey = consumePendingFocus();
-@@ -2905,6 +2955,17 @@
+@@ -2934,6 +2984,17 @@ function handleHostMessage(event: MessageEvent): void {
      case "linkState":
        onLinkState(msg as Record<string, unknown>);
        break;
@@ -13268,7 +13269,7 @@ diff --git b/webview/main.ts a/webview/main.ts
      case "selectionSeed":
        applySelectionSeed(msg as Record<string, unknown>);
        break;
-@@ -2966,6 +3027,51 @@
+@@ -2995,6 +3056,51 @@ function handleHostMessage(event: MessageEvent): void {
        else setMergeMeshPaths(paths, target);
        break;
      }
@@ -13320,7 +13321,7 @@ diff --git b/webview/main.ts a/webview/main.ts
      case "resetCamera":
        resetCamera();
        break;
-@@ -2982,6 +3088,7 @@
+@@ -3011,6 +3117,7 @@ function handleHostMessage(event: MessageEvent): void {
        toggleSpherePanel();
        break;
      case "beamDesigner": openDesigner(); break;
@@ -13328,7 +13329,7 @@ diff --git b/webview/main.ts a/webview/main.ts
      case "beams":
        toggleBeamPanel();
        break;
-@@ -3524,6 +3631,7 @@
+@@ -3548,6 +3655,7 @@ function buildScene(resetCam = true): void {
    // a boundary condition that merely shares a structural part's Properties id
    // cannot switch the whole rendering on. A sectionless line mesh (a 2D fluid
    // skin, an imported wireframe) stays as plain lines.
@@ -13336,7 +13337,7 @@ diff --git b/webview/main.ts a/webview/main.ts
    if (beams().elementsWithSection > 0) beamState.enabled = true;
    if (beamState.enabled) applyBeamLayer();
    if (beamVisible) renderBeamUI();
-@@ -3577,6 +3685,7 @@
+@@ -3601,6 +3709,7 @@ function buildScene(resetCam = true): void {
    }
    // Condition glyphs (roadmap item 100) belong to the case; a rebuild drops
    // their pane props, so re-draw them while the toggle is on.
@@ -13344,7 +13345,7 @@ diff --git b/webview/main.ts a/webview/main.ts
    // A saved view waiting for its scene lands now; then whatever the scene
    // looks like becomes the baseline, so a rebuild (new frame, edit) that
    // merely re-created layers does not read as a user change worth saving.
-@@ -5370,6 +5479,25 @@
+@@ -5422,6 +5531,25 @@ initOpQueue((msg) => vscode.postMessage(msg));
  
  // --- Variables panel -----------------------------------------------------
  initVariablesPanel((msg) => vscode.postMessage(msg));
@@ -13370,7 +13371,7 @@ diff --git b/webview/main.ts a/webview/main.ts
  function editConstraints(): void {
    if (!model) return;
    const ids = activeSelectionSet()?.nodes;
-@@ -5382,6 +5510,46 @@
+@@ -5434,6 +5562,46 @@ function editConstraints(): void {
      selectConstraintForInspect(id);
    });
  }
@@ -13417,7 +13418,7 @@ diff --git b/webview/main.ts a/webview/main.ts
  function highlightPlotRegion(path:string):void {
    removeLayer("plot:region");if(!path||!model)return;
    const part=findSubModelPart(model,path);if(!part)return;
-@@ -5561,6 +5729,7 @@
+@@ -5613,6 +5781,7 @@ function dispatchToolbarAction(action: string | undefined, _target?: HTMLElement
    }
    else if (action === "spheres") toggleSpherePanel();
    else if (action === "beamDesigner") openDesigner();
@@ -13425,7 +13426,7 @@ diff --git b/webview/main.ts a/webview/main.ts
    else if (action === "beams") toggleBeamPanel();
    else if (action === "shells") toggleShellPanel();
    else if (action === "axes") toggleAxesPanel();
-@@ -5576,6 +5745,8 @@
+@@ -5629,6 +5798,8 @@ function dispatchToolbarAction(action: string | undefined, _target?: HTMLElement
    else if (action === "aleQuality") toggleAlePanel();
    else if (action === "shapeHistory") toggleShapeHistoryPanel();
    else if (action === "linkPreviews") toggleLinkPanel();
@@ -13434,7 +13435,7 @@ diff --git b/webview/main.ts a/webview/main.ts
    else if (action === "compareSplit") toggleCompare();
    else if (action === "dataTable") toggleDataTablePanel();
    else if (action === "plots") void plotPane.open();
-@@ -5933,6 +6104,8 @@
+@@ -5987,6 +6158,8 @@ const LEFT_DOCK: { action: string; dismiss: () => void }[] = [
    { action: "aleQuality", dismiss: () => dismissAlePanel() },
    { action: "shapeHistory", dismiss: () => dismissShapeHistoryPanel() },
    { action: "linkPreviews", dismiss: () => dismissLinkPanel() },
@@ -13443,7 +13444,7 @@ diff --git b/webview/main.ts a/webview/main.ts
  ];
  
  function closeLeftDockExcept(action: string): void {
-@@ -5976,7 +6149,8 @@
+@@ -6030,7 +6203,8 @@ function showQualityPanel(): void {
      onExport: () => postAnalysisCsv(qualityToCsv(report), "quality"),
      onGate: (require,maxInverted,maxDegenerate) => requestAnalysis({kind:"qualityGate",require,maxInverted,maxDegenerate}),
      onSelectCheck: (check) => applySelectionSeed({ name: check.label, kinds: { Elements: check.elements, Conditions: check.conditions } }),
@@ -13453,7 +13454,7 @@ diff --git b/webview/main.ts a/webview/main.ts
    qualityPanelEl.style.display = "";
    qualityVisible = true;
    scheduleViewSave();
-@@ -5984,6 +6158,42 @@
+@@ -6038,6 +6212,42 @@ function showQualityPanel(): void {
  }
  
  /** The rigid motions the case's supports leave, with one field per motion added for the animation. */
@@ -13496,7 +13497,7 @@ diff --git b/webview/main.ts a/webview/main.ts
  
  /** Take the panel off screen. Nothing else — see LEFT_DOCK. */
  function dismissQualityPanel(): void {
-@@ -6546,6 +6756,13 @@
+@@ -6600,6 +6810,13 @@ function hideIntegralPanel(): void {
  
  /** Ask the host, and show the pending state until it answers. */
  function requestIntegrals(): void {
@@ -13510,7 +13511,7 @@ diff --git b/webview/main.ts a/webview/main.ts
    integralState = { revolveAbout: integralState.revolveAbout };
    renderIntegrals();
    vscode.postMessage({ type: "meshAnalysis", kind: "integrate", ...(integralState.revolveAbout ? { revolveAbout: integralState.revolveAbout } : {}) });
-@@ -7979,6 +8196,102 @@
+@@ -8052,6 +8269,102 @@ function renderShapeHistory(): void {
    });
  }
  
@@ -13613,7 +13614,7 @@ diff --git b/webview/main.ts a/webview/main.ts
  function renderFlow(): void {
    renderFlowBalancePanel(flowPanelEl, flowState, {
      onClose: hideFlowPanel,
-@@ -8515,6 +8828,7 @@
+@@ -8805,6 +9118,7 @@ function dismissBeamPanel(): void {
  
  function hideBeamPanel(): void {
    dismissBeamPanel();
@@ -13621,7 +13622,7 @@ diff --git b/webview/main.ts a/webview/main.ts
    beamState.enabled = false;
    applyBeamLayer();
  }
-@@ -8530,6 +8844,11 @@
+@@ -8820,6 +9134,11 @@ function beamInfo(): BeamPanelInfo {
      includeConditions: beamState.includeConditions,
      fallbackDiameter: 2 * beamConstant(),
    });
@@ -13633,7 +13634,7 @@ diff --git b/webview/main.ts a/webview/main.ts
    const shapes = { circle: 0, rect: 0, ibeam: 0, equivalent: 0 };
    for (const p of profiles) {
      if (p.shape === 0) shapes.circle++;
-@@ -8545,10 +8864,12 @@
+@@ -8835,10 +9154,12 @@ function renderBeamUI(): void {
    const state: BeamPanelState = {
      ...beamState,
      constant: beamConstant(),
@@ -13647,7 +13648,7 @@ diff --git b/webview/main.ts a/webview/main.ts
      renderBeamUI();
      applyBeamLayer();
    };
-@@ -8769,7 +9090,23 @@
+@@ -9059,7 +9380,23 @@ function beamsUseImpostors(): boolean {
  }
  
  /** One overlay layer per drawn profile shape (a glyph set has one source). */
@@ -13672,7 +13673,7 @@ diff --git b/webview/main.ts a/webview/main.ts
  
  function applyBeamLayer(): void {
    for (const id of BEAM_LAYER_IDS) removeLayer(id);
-@@ -8789,13 +9126,10 @@
+@@ -9079,13 +9416,10 @@ function applyBeamLayer(): void {
        // kept or dropped whole by its centre — so any non-circle profile forces
        // the tessellated path even where the backend could ray-cast.
        const impostors = beamsUseImpostors() && drawing.profiles.every((p) => p.shape === 0);
@@ -13690,7 +13691,7 @@ diff --git b/webview/main.ts a/webview/main.ts
        if (!(rMax > rMin)) {
          rMin = 0;
          rMax = Math.max(rMax, 1e-12);
-@@ -8804,7 +9138,7 @@
+@@ -9094,7 +9428,7 @@ function applyBeamLayer(): void {
        // scale covers mixed shapes instead of clipping the profiles.
        const coloring = radiusColoring(
          BEAM_COLOR,
@@ -13699,7 +13700,7 @@ diff --git b/webview/main.ts a/webview/main.ts
            ? {
                stops: getColormap(beamState.colormap).stops,
                min: rMin,
-@@ -8812,8 +9146,13 @@
+@@ -9102,8 +9436,13 @@ function applyBeamLayer(): void {
              }
            : undefined
        );
@@ -13713,7 +13714,7 @@ diff --git b/webview/main.ts a/webview/main.ts
          const list = groups.get(p.shape);
          if (list) list.push(i);
          else groups.set(p.shape, [i]);
-@@ -8848,6 +9187,9 @@
+@@ -9138,6 +9477,9 @@ function applyBeamLayer(): void {
        }
      }
    }
@@ -13723,7 +13724,7 @@ diff --git b/webview/main.ts a/webview/main.ts
    render();
  }
  
-@@ -11550,6 +11892,25 @@
+@@ -11842,6 +12184,25 @@ function renderInspectUI(): void {
        const kind=target==="node"?"Nodal":inspectSelection?.entity?.kind==="Condition"?"Conditional":"Elemental";
        plotPane.plotPoint(kind,selection.id,variable);
      },
@@ -13749,7 +13750,7 @@ diff --git b/webview/main.ts a/webview/main.ts
      onFollowNode: (nodeId) => {
        if (followNodeId === nodeId) stopFollow();
        else startFollow(nodeId);
-@@ -12673,6 +13034,216 @@
+@@ -12965,6 +13326,216 @@ function renderLinkUI(): void {
    });
  }
  
@@ -13966,7 +13967,7 @@ diff --git b/webview/main.ts a/webview/main.ts
  function toggleLinkPanel(): void {
    if (linkPanelVisible) hideLinkPanel();
    else showLinkPanel();
-@@ -12756,6 +13327,7 @@
+@@ -13048,6 +13619,7 @@ function panelOpen(id: PanelId): boolean {
      case "bookmarks": return bookmarksVisible;
      case "record": return recordVisible;
      case "link": return linkPanelVisible;
@@ -13974,7 +13975,7 @@ diff --git b/webview/main.ts a/webview/main.ts
    }
  }
  
-@@ -12784,6 +13356,7 @@
+@@ -13076,6 +13648,7 @@ function openPanel(id: PanelId): void {
      case "bookmarks": if (!bookmarksVisible) showBookmarksPanel(); break;
      case "record": if (!recordVisible) showRecordPanel(); break;
      case "link": if (!linkPanelVisible) showLinkPanel(); break;
