@@ -21,6 +21,8 @@ import { discoverOutputs } from "./outputDiscovery";
 import { PREPARATION_FILE, parsePreparationReport, type PreparationReport } from "./preparation";
 import { runFilePath } from "./caseFile";
 import { parseRunJson, type RunSidecar } from "./runFile";
+import { BUCKLING_RESULTS, PRELOAD_RESULTS } from "./stability";
+import { readStability } from "./stabilityFile";
 import { THREAD_RECEIPT } from "./threadControl";
 import { plotDirectorySource } from "../parser/plot/directoryInventory";
 import {
@@ -171,6 +173,10 @@ export async function collectExecutionArtifacts(
   add("convergence", path.join(path.dirname(receipt.meshPath), "kkss-convergence-v1.jsonl"));
   add("convergence", path.join(path.dirname(receipt.meshPath), "kkss-convergence-v2.jsonl"));
   add("preparation", path.join(path.dirname(receipt.meshPath), PREPARATION_FILE));
+  // Load factors and loaded frequencies, only while they belong to this case.
+  const stability = readStability(path.dirname(receipt.meshPath));
+  if (stability?.buckling) add("stability", path.join(path.dirname(receipt.meshPath), BUCKLING_RESULTS));
+  if (stability?.loadedFrequencies) add("stability", path.join(path.dirname(receipt.meshPath), PRELOAD_RESULTS));
   const outputs = discoverOutputs(path.dirname(receipt.meshPath));
   for (const file of outputs.results) add("result", file);
   for (const file of outputs.companions) add("result-companion", file);

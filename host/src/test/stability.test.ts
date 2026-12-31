@@ -9,6 +9,8 @@ import { defaultCaseState } from "../problemtype/api";
 import { BUILTIN_PROBLEMTYPES } from "../problemtype/builtins";
 import { structural } from "../problemtype/builtins/structural";
 import { generateCase } from "../problemtype/generate";
+import type { ExecutionReceipt } from "../problemtype/runReceipt";
+import { collectExecutionArtifacts } from "../problemtype/runReceiptWriter";
 import { BUCKLING_SCOPE, parseBucklingResults, parseLoadedFrequencies } from "../problemtype/stability";
 import { readStability } from "../problemtype/stabilityFile";
 import type { Assignment, CaseState, JsonObject, JsonValue } from "../problemtype/types";
@@ -172,4 +174,18 @@ test("results older than the case settings are not shown", (t) => {
   assert.deepEqual(readStability(dir)?.buckling?.factors, [2]);
   fs.utimesSync(results, 50, 50);
   assert.equal(readStability(dir), undefined);
+});
+
+test("a run's receipt owns its load factors, and not those of an earlier case", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "stability-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const meshPath = path.join(dir, "column.mdpa"), results = path.join(dir, "kkss-buckling-v1.json");
+  fs.writeFileSync(meshPath, "");
+  fs.writeFileSync(path.join(dir, "ProjectParameters.json"), "{}");
+  fs.writeFileSync(results, JSON.stringify({ version: 1, status: "ok", factors: [2] }));
+  const receipt = { version: 1, state: "running", meshPath, runDirectory: dir, artifacts: [] } as unknown as ExecutionReceipt;
+  const owned = async (): Promise<string[]> => (await collectExecutionArtifacts(receipt)).filter((a) => a.role === "stability").map((a) => a.path);
+  assert.deepEqual(await owned(), [results]);
+  fs.utimesSync(results, 50, 50);
+  assert.deepEqual(await owned(), []);
 });
