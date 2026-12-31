@@ -39,3 +39,10 @@ test("a direct solver on a large 3D case warns; iterative or small does not", ()
   const cg = adviseLinearSolver("structural", { linearSolver: "cg" }, big, true);
   assert.ok(!solverFindings(cg, true).some((f) => f.code === "solver-direct-large"));
 });
+
+test("automatic counts as direct where Kratos picks a direct solver", () => {
+  const advice = (id: string) => solverFindings(adviseLinearSolver(id, { linearSolver: "automatic" }, DIRECT_SOLVER_DOF_LIMIT, true), true);
+  assert.match(advice("structural").find((f) => f.code === "solver-direct-large")?.message ?? "", /automatic choice.*AMGCL/);
+  // Convection-diffusion takes AMGCL itself.
+  assert.ok(!advice("convectionDiffusion").some((f) => f.code === "solver-direct-large"));
+});
