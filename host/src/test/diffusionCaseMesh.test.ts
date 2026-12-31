@@ -12,6 +12,10 @@ import { analysisResultRows, readAnalysisResults } from "../problemtype/analysis
 import { convectionDiffusion } from "../problemtype/builtins/convectionDiffusion";
 import { electrostatics } from "../problemtype/builtins/electrostatics";
 import { jouleHeating } from "../problemtype/builtins/jouleHeating";
+import { buoyancy } from "../problemtype/builtins/buoyancy";
+import { conjugateHeatTransfer } from "../problemtype/builtins/conjugateHeatTransfer";
+import { romThermal } from "../problemtype/builtins/rom";
+import { thermoMechanical } from "../problemtype/builtins/thermoMechanical";
 import { planCaseMesh } from "../problemtype/caseMesh";
 import { JOULE_RESULTS, jouleResistance, parseJoule } from "../problemtype/jouleHeating";
 import { ELECTROSTATICS_RESULTS, electrostaticSolves, parseElectrostatics, siValue, VACUUM_PERMITTIVITY } from "../problemtype/electrostatics";
@@ -141,6 +145,38 @@ test("a body that is held fixed keeps the masters of the ties", () => {
 test("MPI is refused for tied materials", () => {
   const state = { ...thermal(1), parallel: { type: "mpi" as const } };
   assert.throws(() => planCaseMesh(convectionDiffusion, parseMdpa(CUBES), state, "cubes", true), /touching materials.*use threads/);
+});
+
+test("a reduced-order case warns about touching materials, which it cannot separate", () => {
+  const touching = (k: number) => planCaseMesh(romThermal, parseMdpa(CUBES), { ...defaultCaseState(romThermal.decl), assignments: thermal(k).assignments, materials: thermal(k).materials }, "cubes", true);
+  assert.equal(touching(1).caseModel.nodeCount, 12);
+  assert.match(touching(1).warnings.join("\n"), /Materials touch at 4 nodes/);
+  assert.doesNotMatch(touching(50).warnings.join("\n"), /Materials touch/);
+});
+
+test("conjugate heat transfer cuts both meshes and separates the materials of the solid only", () => {
+  const state = defaultCaseState(conjugateHeatTransfer.decl);
+  const lawOf = (domain: string) => conjugateHeatTransfer.decl.materialLaws.find((l) => l.domain === domain)!.id;
+  state.assignments = ["Left", "Right"].map((smpPath) => ({ conditionId: "s_parts", smpPath, values: {} }));
+  state.materials = [
+    { smpPath: "Left", lawId: lawOf("solid"), values: { CONDUCTIVITY: 50 } },
+    { smpPath: "Right", lawId: lawOf("solid"), values: { CONDUCTIVITY: 1 } },
+  ];
+  const solidOf = (s: CaseState) => planCaseMesh(conjugateHeatTransfer, parseMdpa(CUBES), s, "cubes", true).domainMeshes.find((m) => m.domainId === "solid")!.model;
+  const solid = solidOf(state);
+  assert.equal(solid.nodeCount, 16);
+  assert.ok(solid.blocks.filter((b) => b.kind === "Elements").every((b) => b.stride === 4));
+  assert.equal(solid.constraints?.flatMap((b) => b.rows).length, 4);
+
+  state.assignments[0] = { conditionId: "parts", smpPath: "Left", values: {} };
+  state.materials[0] = { smpPath: "Left", lawId: lawOf("fluid"), values: {} };
+  assert.equal(solidOf(state).nodeCount, 8, "the fluid beside the solid has a mesh of its own");
+});
+
+test("coupled cases conduct through a corrected mesh or a corrected copy", async () => {
+  assert.equal(buoyancy.decl.caseMeshSimplices, true);
+  assert.equal(thermoMechanical.decl.caseMeshSimplices, undefined, "the structure keeps its hexahedra");
+  assert.match(await thermoMechanical.mainScript({} as never), /from kkss_thermal_copy import ThermalCopyAnalysis as analysis_stage_class/);
 });
 
 const capacitor = (): CaseState => {

@@ -886,6 +886,13 @@ function coupledMainScript(adapter: string, criterion: string): string {
     );
 }
 
+/** A standard driver that runs an analysis class of a module written beside the case. */
+export function withAnalysis(standard: string, module: string, analysis: string, why: string): string {
+  const line = "    analysis_stage_class = getattr(analysis_stage_module, analysis_stage_class_name)\n";
+  if (!standard.includes(line)) throw new Error("The driver does not select its analysis class where expected.");
+  return standard.replace(line, `${line}    # ${why}\n    from ${module} import ${analysis} as analysis_stage_class\n`);
+}
+
 export function monitoredMainScript(id: string): string {
   const problemtype = ADAPTER_ALIASES[id] ?? id;
   if (problemtype === 'structural') return STRUCTURAL_MAIN_KRATOS_PY;

@@ -150,6 +150,7 @@ const decl: ProblemtypeDeclaration = {
       conditionIds: solidConditionIds,
       required: [{ conditionId: solidInterface.id, message: 'mark the solid side of the interface: assign at least one SubModelPart as "Solid thermal interface".' }],
       meshNaming: convectionDiffusion.decl.meshNaming,
+      caseMeshSplitMaterials: true,
     },
   ],
   sections: [

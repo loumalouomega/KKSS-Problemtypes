@@ -321,7 +321,9 @@ Si la malla ya coincide, no se hace copia y el caso apunta al mdpa original. (Es
 
 Estos casos se resuelven siempre con triángulos o tetraedros. Generate divide cuadriláteros, hexaedros, cuñas y pirámides en la malla del caso, porque Kratos integra sus elementos de difusión de 4 y 8 nodos en un solo punto. Un caso estacionario con 30 × 30 hexaedros terminó sin error con temperaturas de ±3,5 × 10¹⁰ cuando la respuesta está entre 0 y 1.
 
-Donde se tocan dos materiales, la malla del caso repite los nodos compartidos y une las copias. Kratos lee la conductividad en los nodos, así que un nodo compartido daría a ambos lados el valor de un solo material. Con nodos separados, dos capas con conductividades 50 : 1 siguen el perfil exacto. Estas uniones no funcionan con MPI y los tipos de problema de orden reducido no las usan.
+Donde se tocan dos materiales, la malla del caso repite los nodos compartidos y une las copias. Kratos lee la conductividad en los nodos, así que un nodo compartido daría a ambos lados el valor de un solo material. Con nodos separados, dos capas con conductividades 50 : 1 siguen el perfil exacto. Estas uniones no funcionan con MPI. Los tipos de problema de orden reducido tampoco pueden usarlas, y Generate avisa cuando sus materiales se tocan.
+
+Los casos de flotabilidad y de transferencia de calor conjugada aplican los mismos pasos a la malla del fluido y a la del sólido. En un caso **Thermo-Mechanical** la estructura conserva sus elementos, y `kkss_thermal_copy.py`, junto al caso, corrige la copia térmica de la malla al empezar el cálculo. Esa copia necesita elementos de primer orden.
 
 ## Ejecutar y mirar resultados
 
@@ -417,6 +419,8 @@ El antiguo ítem 57 del roadmap ejecuta una secuencia estructural de dos etapas 
 El antiguo item 128 del roadmap comprueba **Electrostatics** en Kratos 10.4.3. Las esferas concéntricas coinciden con 4πε·ab/(b−a) con un error menor del 0,3 %. Placas con dos dieléctricos, un conductor mallado, una carga volumétrica y una carga superficial coinciden con sus fórmulas cerradas. Dos esferas de radio 100 mm con centros a 600 mm, comprobadas a mano con el contorno exterior a 4 m, dan 7,17, 6,80 y 6,77 pF en mallas cada vez más finas frente a 6,68 pF. Con el contorno exterior a solo 1 m, el mismo par da 6,46 pF si está aislado y 6,95 pF si está a tierra.
 
 El antiguo item 135 del roadmap comprueba **Resistive (Joule) heating** en Kratos 10.4.3. El cable de acero aislado del ejemplo de FreeCAD lleva 2,387 A/mm² durante 50 s y alcanza 351,09 K, el valor que da J²t/(σρc). Un cable con los extremos refrigerados está σV²/8k más caliente en el centro. Un cable de cobre cuya resistencia crece con la temperatura se estabiliza a menos de un 0,01 % del balance a mano, con corriente dada y con tensión dada. Una corriente excesiva, un terminal sobre un aislante y un circuito abierto se rechazan indicando el motivo.
+
+El antiguo item 160 del roadmap comprueba la conducción en los casos acoplados frente al perfil exacto. Los casos termo-mecánicos con hexaedros y con dos capas de 50 : 1 coinciden a menos de 0,0001 K, cuando antes se desviaban 1,4 K y 2,0 K. El fluido en reposo de un caso de flotabilidad coincide a menos de 0,04 K, y una pared de dos materiales junto a un fluido en reposo en un caso conjugado a menos de 0,02 K. La comprobación conjugada necesita `FSIApplication` y `MappingApplication`.
 
 ## Verificar casos de simetría, ALE, contacto y remallado adaptativo contra un solver
 

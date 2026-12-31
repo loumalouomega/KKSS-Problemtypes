@@ -17,13 +17,14 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 | 156 | 2 | Keep or empty regions in topology optimisation | M | Needs probe |
 | 158 | 2 | Supports that only push | M | Needs probe |
 | 159 | 2 | Energy balance of a dynamic run | M | Needs probe |
-| 160 | 2 | Material interfaces in the other thermal cases | M | Needs probe |
 
 **Delivered (129).** [Beam sections from dimensions](./guide/simulation.md#beam-section-preview) now follow the member axes in the integrated 3D view. The CAD frame regression covers a rolled rectangular tube split into two elements. Custom inertia-only sections still need an outline for an exact preview.
 
 **Delivered (154).** [Frequencies of a part under load](./guide/simulation.md#frequencies-of-a-part-under-load): an eigenvalue case can include the effect of its loads. A pinned steel beam gives 45.8, 55.3 and 33.8 Hz without load, under 30 MPa of tension and under 30 MPa of compression, each within 0.3 % of the closed form. Loads above the buckling load are reported instead of a frequency.
 
 **Delivered (135).** [Resistive heating](./guide/simulation.md#resistive-heating): a thermal case can carry a direct current through its conductors, with a resistance that depends on temperature. FreeCAD's heated wire gives 351.09 K after 50 s, as calculated by hand.
+
+**Delivered (160).** [Thermal meshes](./guide/simulation.md#thermal-and-electric-meshes) are now corrected in thermo-mechanical, buoyancy and conjugate heat transfer cases too. Layers of 50 : 1 and hexahedra follow the exact profile. Reduced-order cases cut hexahedra and warn about touching materials.
 
 ## Analysis and case generation
 
@@ -164,16 +165,6 @@ The configured Python reads published default parameters without building a mode
 - Plot the parts and the total over time, with the drift as a share of the largest energy.
 
 **Done when:** a beam released from a bent shape, without damping, keeps its total energy within 1% over ten swings. The same case with a time step 20 times larger shows a drift that the plot reports. Quantities that cannot be computed are listed as missing and are not drawn as zero, and no balance is claimed without them.
-
-### 160. Material interfaces in the other thermal cases — M
-
-**State:** Needs probe · **Depends on:** — · **MCP:** inherited by the case tools.
-
-**Why:** Kratos reads the conductivity at the nodes and integrates its 4-node and 8-node diffusion elements at a single point. The convection-diffusion, electrostatic and resistive heating cases now avoid both problems in the case mesh. Buoyancy, conjugate heat transfer, thermo-mechanical and reduced-order thermal cases use the same elements without that protection. The tied interfaces do not run under MPI either.
-
-**What remains:** measure each problemtype on two touching layers with different conductivities and on a hexahedral mesh, then apply the same case mesh steps or refuse the mesh by name.
-
-**Done when:** each problemtype gives the exact profile for two layers in series, and a steady hexahedral case agrees with its tetrahedral version within 1%.
 
 ## Section geometry
 

@@ -5,8 +5,8 @@
 
 import { asNum, asStr, defineProblemtype, dottedModelPart, fieldDefault } from "../api";
 import { buildMaterials } from "../generate";
-import { applyJouleHeating, JOULE_MODULE, jouleMainScript, joulePy } from "../jouleHeating";
-import { monitoredMainScript } from "../mainKratosTemplate";
+import { applyJouleHeating, JOULE_MODULE, joulePy } from "../jouleHeating";
+import { monitoredMainScript, withAnalysis } from "../mainKratosTemplate";
 import type { Assignment, ConditionSpec, FieldSpec, GenContext, JsonObject, JsonValue } from "../types";
 import { convectionDiffusion } from "./convectionDiffusion";
 
@@ -95,7 +95,7 @@ export const jouleHeating = defineProblemtype(
     materialLaws: base.materialLaws.map((law) => ({ ...law, variables: [...law.variables, CONDUCTIVITY, COEFFICIENT] })),
   },
   {
-    mainScript: () => jouleMainScript(monitoredMainScript("jouleHeating")),
+    mainScript: () => withAnalysis(monitoredMainScript("jouleHeating"), JOULE_MODULE, "JouleHeatingAnalysis", "The same analysis, with the current solved before each thermal solve."),
     solverSettings: (values, ctx) => convectionDiffusion.solverSettings(values, ctx),
     postProcess: async (document, ctx) =>
       applyJouleHeating(await convectionDiffusion.postProcess(document, ctx), {

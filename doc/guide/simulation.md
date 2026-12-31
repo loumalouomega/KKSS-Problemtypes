@@ -337,7 +337,9 @@ If the mesh already matches, no copy is made and the case points at the original
 
 These cases always solve on triangles or tetrahedra. Generate cuts quadrilaterals, hexahedra, wedges and pyramids in the case mesh, because Kratos integrates its 4-node and 8-node diffusion elements at a single point. A steady case on 30 × 30 hexahedra ended normally with temperatures of ±3.5 × 10¹⁰ where the answer lies between 0 and 1.
 
-Where two materials touch, the case mesh repeats the shared nodes and ties the copies together. Kratos reads the conductivity at the nodes, so a shared node would give both sides the value of one material. With separate nodes, two layers with conductivities 50 : 1 follow the exact profile. These ties do not run under MPI, and the reduced-order problemtypes do not use them.
+Where two materials touch, the case mesh repeats the shared nodes and ties the copies together. Kratos reads the conductivity at the nodes, so a shared node would give both sides the value of one material. With separate nodes, two layers with conductivities 50 : 1 follow the exact profile. These ties do not run under MPI. The reduced-order problemtypes cannot use them either, and Generate warns when their materials touch.
+
+Buoyancy and conjugate heat transfer cases use the same steps for the fluid and the solid mesh. In a **Thermo-Mechanical** case the structure keeps its own elements, and `kkss_thermal_copy.py` beside the case corrects the thermal copy of the mesh when the run starts. That copy needs first-order elements.
 
 ## Run and watch results
 
@@ -433,6 +435,8 @@ Former roadmap item 57 runs a two-stage structural sequence (linear then non-lin
 Former roadmap item 128 checks **Electrostatics** on Kratos 10.4.3. Concentric spheres match 4πε·ab/(b−a) within 0.3 %. Plates with two dielectrics, a meshed conductor, a body charge and a face charge match their closed forms. Two spheres of radius 100 mm with centres 600 mm apart, checked by hand with the outer boundary 4 m away, give 7.17, 6.80 and 6.77 pF on finer and finer meshes against 6.68 pF. With the outer boundary only 1 m away the same pair reads 6.46 pF when that boundary is insulated and 6.95 pF when it is grounded.
 
 Former roadmap item 135 checks **Resistive (Joule) heating** on Kratos 10.4.3. The insulated steel wire of FreeCAD's Joule heating example carries 2.387 A/mm² for 50 s and reaches 351.09 K, the value J²t/(σρc) gives. A wire with cooled ends is σV²/8k warmer in the middle. A copper wire whose resistance grows with temperature settles within 0.01 % of the hand balance, for a given current and for a given voltage. An excessive current, a terminal on an insulator and an open circuit are refused with the reason.
+
+Former roadmap item 160 checks conduction in the coupled cases against the exact profile. Thermo-mechanical cases on hexahedra and with two layers of 50 : 1 agree within 0.0001 K, where they were 1.4 K and 2.0 K off before. Still fluid in a buoyancy case agrees within 0.04 K, and a two-material wall beside still fluid in a conjugate case within 0.02 K. The conjugate check needs `FSIApplication` and `MappingApplication`.
 
 ## Verifying symmetry, ALE, contact and adaptive remeshing cases against a solver
 

@@ -38,6 +38,8 @@ import type {
   ProblemtypeDeclaration,
 } from "../types";
 import { STRUCTURAL_PROBLEM_SECTION, structural, STRUCTURAL_ELEMENT_NAMES } from "./structural";
+import { monitoredMainScript, withAnalysis } from "../mainKratosTemplate";
+import { THERMAL_COPY_MODULE, thermalCopyPy } from "../thermalCopyDriver";
 import { convectionDiffusion } from "./convectionDiffusion";
 import { prefixFields, prefixLawRules, unprefixValues } from "./common";
 
@@ -188,6 +190,8 @@ const stripPrefix = (assignments: Assignment[], prefix: string): Assignment[] =>
 const THERMAL_LAW_NAME = /^Thermal/;
 
 export const thermoMechanical = defineProblemtype(decl, {
+  mainScript: () =>
+    withAnalysis(monitoredMainScript("thermoMechanical"), THERMAL_COPY_MODULE, "ThermalCopyAnalysis", "The same analysis, with a thermal copy of the mesh that Kratos integrates correctly."),
   buildProcess: (cond, a, ctx) =>
     cond.id.startsWith(S)
       ? structural.buildProcess(own(cond, S, structural.decl.conditions), a, ctx)
@@ -227,7 +231,10 @@ export const thermoMechanical = defineProblemtype(decl, {
   },
   postProcess: async (pp, ctx) =>
     ctx.domains?.thermal ? convectionDiffusion.postProcess(pp, { ...ctx.domains.thermal, domains: ctx.domains }) : pp,
-  extraFiles: async (ctx) => (ctx.domains?.thermal ? convectionDiffusion.extraFiles(ctx.domains.thermal, {}) : []),
+  extraFiles: async (ctx) => [
+    ...(ctx.domains?.thermal ? await convectionDiffusion.extraFiles(ctx.domains.thermal, {}) : []),
+    { name: `${THERMAL_COPY_MODULE}.py`, content: thermalCopyPy() },
+  ],
   validate: (ctx: GenContext) => {
     const problems: string[] = [];
     const structCtx = ctx.domains?.structure;

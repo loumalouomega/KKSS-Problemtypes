@@ -10358,7 +10358,7 @@ index af85dda1..980e07c7 100644
  
  export type EngineEvent =
 diff --git b/src/test/docLanguages.test.ts a/src/test/docLanguages.test.ts
-index 07c3b1cb..dc203108 100644
+index 07c3b1cb..afa741b6 100644
 --- b/src/test/docLanguages.test.ts
 +++ a/src/test/docLanguages.test.ts
 @@ -18,8 +18,8 @@ const filesIn = (dir: string, ext = ".md"): string[] =>
@@ -10377,7 +10377,7 @@ index 07c3b1cb..dc203108 100644
    const tools = extractMcpTools(fs.readFileSync(path.join(root, "src/mcp/register.ts"), "utf8"));
    const pages = esReferencePages(tools);
 -  assert.equal(pages.length, 3);
-+  assert.equal(pages.length, 28);
++  assert.equal(pages.length, 29);
    for (const page of pages) {
      const content = fs.readFileSync(path.join(root, page.file), "utf8");
      const head = content.split("\n").slice(0, 8).join("\n");

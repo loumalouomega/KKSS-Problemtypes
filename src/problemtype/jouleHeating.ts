@@ -74,12 +74,6 @@ export function applyJouleHeating(document: JsonObject, setup: JouleSetup): Json
   };
 }
 
-/** The standard driver, running the analysis of `kkss_joule_heating.py`. */
-export function jouleMainScript(standard: string): string {
-  const line = "    analysis_stage_class = getattr(analysis_stage_module, analysis_stage_class_name)\n";
-  return standard.replace(line, `${line}    # The same analysis, with the current solved before each thermal solve.\n    from ${JOULE_MODULE} import JouleHeatingAnalysis as analysis_stage_class\n`);
-}
-
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
 /** Reads the results file; values are returned only with status "ok". */

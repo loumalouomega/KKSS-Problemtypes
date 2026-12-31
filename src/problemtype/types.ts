@@ -413,6 +413,8 @@ export interface DomainSpec {
    * the interface part itself.
    */
   pointLoadInterface?: { conditionId: string };
+  /** `caseMeshSplitMaterials` for this domain's own mesh file. */
+  caseMeshSplitMaterials?: boolean;
 }
 
 export interface MaterialLawSpec {

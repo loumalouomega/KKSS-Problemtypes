@@ -439,7 +439,7 @@ function adaptSplitMesh(
 }
 
 /** Which parts differ in material and which hold a value fixed, for `splitMaterialInterfaces`. */
-function materialInterfaceRequest(decl: ProblemtypeRuntime["decl"], state: CaseState): MaterialInterfaceRequest {
+function materialInterfaceRequest(decl: ProblemtypeRuntime["decl"], state: Pick<CaseState, "assignments" | "materials">): MaterialInterfaceRequest {
   const fixes = new Set(decl.conditions.filter((c) => c.category === "constraints").map((c) => c.id));
   return {
     materials: state.materials.flatMap((m) => {
@@ -544,7 +544,13 @@ export function planCaseMesh(
   let layered = contactRequests.length ? emitContactLayers(discrete.model, contactRequests).model : discrete.model;
   // A 2D contact layer is made of quadrilaterals.
   if (decl.caseMeshSimplices) layered = splitToSimplices(layered).model;
-  const interfaces = decl.caseMeshSplitMaterials ? splitMaterialInterfaces(layered, materialInterfaceRequest(decl, state)) : { model: layered, nodes: 0 };
+  const split = decl.caseMeshSimplices && !decl.domains ? splitMaterialInterfaces(layered, materialInterfaceRequest(decl, state)) : { model: layered, nodes: 0 };
+  const interfaces = decl.caseMeshSplitMaterials ? split : { model: layered, nodes: 0 };
+  if (split !== interfaces && split.nodes > 0) {
+    warnings.push(
+      `Materials touch at ${split.nodes} nodes. Kratos reads the conductivity at the nodes, so the elements beside that surface use the values of only one material. Refine the mesh there.`
+    );
+  }
   if (interfaces.nodes > 0 && state.parallel?.type === "mpi") {
     throw new Error("This case has touching materials, whose shared nodes are tied by constraints. MPI cannot run it; use threads instead.");
   }
@@ -569,7 +575,7 @@ export function planCaseMesh(
         ...own.map((a) => a.smpPath),
         ...state.materials.filter((m) => domainOfLaw(decl, m.lawId)?.id === d.id).map((m) => m.smpPath),
       ];
-      const slice = extractSubModelParts(model, paths, { keepTree: true });
+      const slice = extractSubModelParts(simplices.cells > 0 ? splitToSimplices(model).model : model, paths, { keepTree: true });
       if (!slice) {
         warnings.push(`Domain "${d.label}": none of its assigned SubModelParts exist in the mesh, so its mesh file is empty.`);
       }
@@ -593,6 +599,10 @@ export function planCaseMesh(
         const applied = addInterfacePointLoads(domainModel, paths, domainSize);
         domainModel = applied.model;
         warnings.push(...applied.warnings.map((w) => `${d.label}: ${w}`));
+      }
+      if (d.caseMeshSplitMaterials) {
+        const materials = state.materials.filter((m) => domainOfLaw(decl, m.lawId)?.id === d.id);
+        domainModel = splitMaterialInterfaces(domainModel, materialInterfaceRequest(decl, { assignments: own, materials })).model;
       }
       domainMeshes.push({ domainId: d.id, stem: `${stem}_${d.mdpaSuffix}`, model: domainModel, renames: renamed.renames });
     }
