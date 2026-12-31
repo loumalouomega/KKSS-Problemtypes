@@ -70,7 +70,7 @@ Los incorporados siguen a [GiDInterface](https://github.com/KratosMultiphysics/G
 | Partículas | **DEM (particles)** — esferas/círculos sembrados, paredes rígidas, inyectores de partículas y cúmulos preubicados; **MPM (material point)** — archivos divididos cuerpo/retícula, deslizamiento/cargas de partícula, fronteras de acoplamiento y de partícula, axisimétrico/UP y leyes lineal, hiperelástica, fluido, Mohr-Coulomb y Cam-Clay |
 | Fluidos | **Fluid Dynamics** (QSVMS/DVMS/FIC/VMS heredado/débilmente compresible/axisimétrico/P2-P1 monolítico, Stokes y paso fraccionario; ley de pared, fronteras periódicas, fluidos no newtonianos Bingham y Herschel-Bulkley; monitores de fuerza, coeficientes aerodinámicos, coeficiente de presión e y+), **Compressible Fluid**, **Embedded Fluid**, **Turbulent Flow (RANS)** (k-epsilon, k-omega o k-omega SST con la función de pared), **Two Fluids** (una interfaz level set entre dos fluidos), **Free Surface** (level set basado en aristas), **Potential Flow**, **Shallow Water** (tres solvers) |
 | Térmico | **Convection-Diffusion** |
-| Eléctrico | **Electrostatics** — campo, carga y capacidad entre electrodos (véase [Electrostática](#electrostatica)) |
+| Eléctrico | **Electrostatics** — campo, carga y capacidad entre electrodos (véase [Electrostática](#electrostatica)); **Resistive (Joule) heating** — temperatura de conductores que llevan corriente continua (véase [Calentamiento resistivo](#calentamiento-resistivo)) |
 | Física acoplada | **Buoyancy** (convección natural de Boussinesq), **Conjugate Heat Transfer** (fluido + sólido), **Thermo-Mechanical** (acoplamiento bidireccional conducción ⇄ deformación térmica sobre una malla compartida), **Fluid-Structure Interaction** (Dirichlet-Neumann particionado sobre una malla ALE), **Generic Coupling (CoSimulation)** (acoplamiento débil o fuerte de los solvers de fluido y estructural, ALE opcional) — véase [Simulaciones acopladas](./coupled-simulations) |
 | Modelos de orden reducido | **ROM · Structural Mechanics**, **ROM · Convection-diffusion**, **ROM · Fluid Dynamics**, **ROM · Potential Flow** (el `RomManager` de RomApplication: base POD y HROM sobre un espacio de parámetros muestreado) — véase [Modelos de orden reducido](./reduced-order-models) |
 | Optimización | **Structural Optimization** (OptimizationApplication: controles de material, grosor de lámina, forma por vertex morphing y topología SIMP; algoritmos de gradiente y proyección) — véase [Optimización estructural](./optimization) |
@@ -283,7 +283,21 @@ Una cara sin electrodo ni carga no deja pasar el campo, como un plano de simetr�
 
 El cálculo escribe el potencial en V, el campo en V/m y la densidad de energía en J/m³. El panel muestra la capacidad y el campo máximo. `kkss-electrostatics-v1.json`, en la carpeta del cálculo, contiene la carga y la tensión de cada electrodo, la energía almacenada y la capacidad entre cada par. En 2D las cargas, la energía y las capacidades son por metro de profundidad.
 
-Los electrodos que se tocan cuentan como un solo conductor. El cálculo se detiene si sus tensiones difieren. El campo en una arista viva crece al refinar la malla, así que redondea la arista antes de comparar su campo con una rigidez dieléctrica. No se cubren campos magnéticos, corrientes ni campos variables en el tiempo.
+Los electrodos que se tocan cuentan como un solo conductor. El cálculo se detiene si sus tensiones difieren. El campo en una arista viva crece al refinar la malla, así que redondea la arista antes de comparar su campo con una rigidez dieléctrica. No se cubren campos magnéticos ni campos variables en el tiempo. Para la corriente en un conductor, véase [Calentamiento resistivo](#calentamiento-resistivo).
+
+## Calentamiento resistivo
+
+**Resistive (Joule) heating** calcula cuánto se calientan barras, resistencias y cables por la corriente que llevan. Es el caso Convection-Diffusion con una parte eléctrica, así que todas las condiciones térmicas funcionan igual.
+
+1. Asigna cada cuerpo como **Thermal body** con un material. Da a los conductores una **Electrical conductivity** en S/m. Déjala en 0 para el aislante, que entonces solo conduce calor.
+2. Asigna **Electric terminal** donde la corriente entra y sale. Da a cada terminal una tensión o una corriente total. Al menos uno necesita una tensión, por ejemplo 0 V. En un caso transitorio ambas pueden ser funciones del tiempo como `10*t`.
+3. Añade la refrigeración: temperaturas fijas, convección o radiación. Un caso transitorio necesita además una temperatura inicial.
+
+Si la resistencia cambia con la temperatura, indica **Resistance temperature coefficient** (0,0039 por kelvin para el cobre) y la temperatura de referencia a la que vale la conductividad. El cálculo resuelve entonces la corriente y la temperatura por turnos hasta que coinciden. Una corriente que genera más calor del que el caso puede evacuar no tiene solución estacionaria, y el cálculo se detiene y lo indica.
+
+El cálculo escribe el potencial en V, la densidad de corriente en A/m² y el calor en W/m³ junto a la temperatura. El panel muestra la resistencia, el calor y la temperatura máxima. `kkss-joule-v1.json`, en la carpeta del cálculo, contiene también la tensión y la corriente de cada terminal, la densidad de corriente máxima y, en un caso transitorio, la energía. En 2D las corrientes, el calor y la energía son por metro de profundidad. El potencial vale 0 en los cuerpos sin corriente.
+
+Dos materiales que se tocan tienen un contacto eléctrico perfecto. No se cubren corrientes alternas ni inducidas, resistencia de contacto ni MPI.
 
 ## Convección de aire quieto (cara térmica)
 
@@ -303,7 +317,7 @@ Los solvers Kratos esperan nombres concretos de bloque de elemento/condición en
 
 Si la malla ya coincide, no se hace copia y el caso apunta al mdpa original. (Esa condicional aplica solo a fuentes `.mdpa`: cualquier otro formato siempre se convierte, así que una fuente `.vtu` o `.msh` recibe un `<name>_case.mdpa` aun cuando ningún bloque necesitara renombrarse. Una malla convertida no porta `Properties` tal cual —como toda otra exportación de formato extranjero— y una fuente sin SubModelParts produce un caso sin nada a lo que adjuntar condiciones ni materiales, lo que Generate informa como una advertencia.)
 
-### Mallas térmicas y electrostáticas
+### Mallas térmicas y eléctricas
 
 Estos casos se resuelven siempre con triángulos o tetraedros. Generate divide cuadriláteros, hexaedros, cuñas y pirámides en la malla del caso, porque Kratos integra sus elementos de difusión de 4 y 8 nodos en un solo punto. Un caso estacionario con 30 × 30 hexaedros terminó sin error con temperaturas de ±3,5 × 10¹⁰ cuando la respuesta está entre 0 y 1.
 
@@ -401,6 +415,8 @@ node scripts/verify-thermal/run.mjs --install ~/src/Kratos/bin/Release --timeout
 El antiguo ítem 57 del roadmap ejecuta una secuencia estructural de dos etapas (lineal y luego estática no lineal, comprobando ambas carpetas de salida, registros de convergencia etiquetados por etapa y desplazamiento en la punta coincidente), un calentamiento transitorio dividido en dos etapas de convección-difusión cuyos fotogramas coinciden exactamente con una referencia de una sola etapa, y el rechazo ordinario de preflight cuando un SubModelPart asignado se elimina de la malla. El antiguo ítem 58 ejecuta un caso térmico transitorio desde el campo lineal `300 + 10*x`, tanto como expresión como fuente de campo espacial muestreada sobre una malla más fina de nueve nodos, y comprueba que su primer fotograma de salida informa los mismos valores lineales. El antiguo ítem 68 resuelve las barras termo-elásticas libre y empotrada, comprueba el rechazo de la ley elástica plana por nombre, preflighta limpio el caso bidireccional de malla compartida y resuelve su campo estacionario 300→400 K y su expansión. El antiguo ítem 108 ejecuta la placa de 100 × 100 × 2 mm a 5 W vertical y tumbada, con y sin radiación, comparando su temperatura media y su h media con las correlaciones a mano (dentro de 0,1 K y 0,1 W/m²K). El antiguo ítem 109 resuelve dos bloques en serie con una capa de resistencia de contacto frente a la fórmula de conducción en serie y comprueba el límite conforme R = 0 de contacto perfecto y el rechazo de resistencia cero. Necesita `StructuralMechanicsApplication`, `ConvectionDiffusionApplication`, `LinearSolversApplication` y `ConstitutiveLawsApplication`, imprime PASS/FAIL por comprobación, escribe `verify-thermal.json` en el directorio de salida, y sale con 2 cuando el entorno Kratos no es utilizable.
 
 El antiguo item 128 del roadmap comprueba **Electrostatics** en Kratos 10.4.3. Las esferas concéntricas coinciden con 4πε·ab/(b−a) con un error menor del 0,3 %. Placas con dos dieléctricos, un conductor mallado, una carga volumétrica y una carga superficial coinciden con sus fórmulas cerradas. Dos esferas de radio 100 mm con centros a 600 mm, comprobadas a mano con el contorno exterior a 4 m, dan 7,17, 6,80 y 6,77 pF en mallas cada vez más finas frente a 6,68 pF. Con el contorno exterior a solo 1 m, el mismo par da 6,46 pF si está aislado y 6,95 pF si está a tierra.
+
+El antiguo item 135 del roadmap comprueba **Resistive (Joule) heating** en Kratos 10.4.3. El cable de acero aislado del ejemplo de FreeCAD lleva 2,387 A/mm² durante 50 s y alcanza 351,09 K, el valor que da J²t/(σρc). Un cable con los extremos refrigerados está σV²/8k más caliente en el centro. Un cable de cobre cuya resistencia crece con la temperatura se estabiliza a menos de un 0,01 % del balance a mano, con corriente dada y con tensión dada. Una corriente excesiva, un terminal sobre un aislante y un circuito abierto se rechazan indicando el motivo.
 
 ## Verificar casos de simetría, ALE, contacto y remallado adaptativo contra un solver
 

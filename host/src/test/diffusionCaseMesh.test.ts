@@ -11,7 +11,9 @@ import { defaultCaseState } from "../problemtype/api";
 import { analysisResultRows, readAnalysisResults } from "../problemtype/analysisResults";
 import { convectionDiffusion } from "../problemtype/builtins/convectionDiffusion";
 import { electrostatics } from "../problemtype/builtins/electrostatics";
+import { jouleHeating } from "../problemtype/builtins/jouleHeating";
 import { planCaseMesh } from "../problemtype/caseMesh";
+import { JOULE_RESULTS, jouleResistance, parseJoule } from "../problemtype/jouleHeating";
 import { ELECTROSTATICS_RESULTS, electrostaticSolves, parseElectrostatics, siValue, VACUUM_PERMITTIVITY } from "../problemtype/electrostatics";
 import { generateCase } from "../problemtype/generate";
 import { splitToSimplices } from "../problemtype/simplexCaseMesh";
@@ -211,4 +213,74 @@ test("the results file is read, summed up and dropped when it is older than the 
 
 test("values carry four figures and an SI prefix", () => {
   assert.deepEqual([2.24e-11, -1e-6, 0, 999.99, 3e12, 5e-18].map((v) => siValue(v, "F")), ["22.4 pF", "-1 µF", "0 F", "1 kF", "3000 GF", "0.005 fF"]);
+});
+
+const heater = (): CaseState => {
+  const state = defaultCaseState(jouleHeating.decl);
+  state.assignments = [
+    { conditionId: "parts", smpPath: "Left", values: {} },
+    { conditionId: "parts", smpPath: "Right", values: {} },
+    { conditionId: "initialTemperature", smpPath: "Left", values: { value: 300 } },
+    { conditionId: "initialTemperature", smpPath: "Right", values: { value: 300 } },
+    { conditionId: "terminal", smpPath: "Bottom", values: { drive: "current", current: "3*t" } },
+    { conditionId: "terminal", smpPath: "End", values: {} },
+  ];
+  state.materials = [
+    { smpPath: "Left", lawId: "thermal", values: { ELECTRICAL_CONDUCTIVITY: 5.8e7, RESISTANCE_TEMPERATURE_COEFFICIENT: 0.0039 } },
+    { smpPath: "Right", lawId: "thermal", values: { ELECTRICAL_CONDUCTIVITY: 1e6 } },
+  ];
+  return state;
+};
+
+test("a resistive heating case adds its terminals and conductors to a thermal case", async () => {
+  const model = planCaseMesh(jouleHeating, parseMdpa(CUBES), heater(), "cubes", true).caseModel;
+  assert.equal(model.nodeCount, 16, "materials that differ only electrically get their own nodes too");
+  const generated = await generateCase(jouleHeating, model, heater(), "cubes_case");
+  const document = JSON.parse(generated.projectParameters) as JsonObject & { [key: string]: any };
+  assert.deepEqual(document.joule_heating.terminals, [
+    { name: "Bottom", model_part_name: "ThermalModelPart.Bottom", drive: "current", value: "3*t" },
+    { name: "End", model_part_name: "ThermalModelPart.End", drive: "voltage", value: 0 },
+  ]);
+  assert.deepEqual(document.joule_heating.conductors.map((c: any) => [c.conductivity, c.coefficient]), [[5.8e7, 0.0039], [1e6, 0]]);
+  assert.equal(document.output_processes.vtk_output[0].python_module, "kkss_joule_heating");
+  assert.equal(document.problem_data.end_time, 1);
+  assert.doesNotMatch(generated.materials, /ELECTRICAL|RESISTANCE/, "Kratos has no such variables");
+  assert.match(generated.mainScript, /from kkss_joule_heating import JouleHeatingAnalysis as analysis_stage_class/);
+  assert.ok(generated.extraFiles.some((f) => f.name === "kkss_joule_heating.py"));
+
+  const steady = heater();
+  steady.values.problem.solverType = "stationary";
+  steady.values.problem.endTime = 40;
+  const once = JSON.parse((await generateCase(jouleHeating, model, steady, "cubes_case")).projectParameters);
+  assert.deepEqual([once.problem_data.end_time, once.solver_settings.time_stepping.time_step], [1, 1], "a steady case takes one step");
+});
+
+test("a resistive heating case names what is missing", async () => {
+  const state = heater();
+  state.assignments = state.assignments.filter((a) => a.conditionId === "parts");
+  state.materials.forEach((m) => (m.values = {}));
+  await assert.rejects(generateCase(jouleHeating, parseMdpa(CUBES), state, "cubes"), /two electric terminals[\s\S]*conducts electricity[\s\S]*0 K/);
+  const currents = heater();
+  currents.assignments[currents.assignments.length - 1].values = { drive: "current", current: -1 };
+  await assert.rejects(generateCase(jouleHeating, parseMdpa(CUBES), currents, "cubes"), /at least one of them a voltage/);
+});
+
+test("the results of a current are read and summed up", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "joule-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const result = {
+    version: 1, status: "ok", per_depth: false, time: 50, power: 2.93, energy: 146.5,
+    terminals: [{ name: "In", voltage: 0.0988, current: 29.66 }, { name: "Out", voltage: 0, current: -29.66 }],
+    max_current_density: { value: 2387324, at: [0, 0, 0.03] },
+    max_temperature: { value: 351.0927, at: [0, 0, 0.01], time: 50 },
+  };
+  fs.writeFileSync(path.join(dir, "ProjectParameters.json"), "{}");
+  fs.writeFileSync(path.join(dir, JOULE_RESULTS), JSON.stringify(result));
+  const read = readAnalysisResults(dir)!;
+  assert.deepEqual(analysisResultRows(read).map((r) => r.label), ["Resistance: 3.331 mΩ", "Heat from the current: 2.93 W", "Highest temperature: 351.09 K"]);
+  assert.deepEqual(read.jouleHeating?.maxTemperature, { value: 351.0927, at: [0, 0, 0.01], time: 50 });
+  const failed = parseJoule(JSON.stringify({ ...result, status: "no_result", reason: "open circuit" }))!;
+  assert.deepEqual([failed.power, failed.terminals], [0, []]);
+  assert.deepEqual(analysisResultRows({ jouleHeating: failed }), [{ label: "No resistive heating: open circuit", ok: false }]);
+  assert.equal(jouleResistance(parseJoule(JSON.stringify({ ...result, terminals: [...result.terminals, { name: "C", voltage: 0, current: 0 }] }))!), undefined);
 });

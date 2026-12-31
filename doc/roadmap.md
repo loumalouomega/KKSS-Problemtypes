@@ -11,7 +11,6 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 | 122 | 2 | Supports in rotated or cylindrical axes | M | Needs probe |
 | 131 | 2 | Hinged member ends | M | Static probe passed |
 | 133 | 2 | Keep a face flat | S–M | Needs probe |
-| 135 | 2 | Resistive (Joule) heating | M | Ready |
 | 143 | 2 | Check settings against Kratos's own defaults | M | Needs probe |
 | 145 | 2 | Particles hitting a flexible structure | L | Needs probe |
 | 155 | 2 | Apply a load in steps | S–M | Ready |
@@ -23,6 +22,8 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 **Delivered (129).** [Beam sections from dimensions](./guide/simulation.md#beam-section-preview) now follow the member axes in the integrated 3D view. The CAD frame regression covers a rolled rectangular tube split into two elements. Custom inertia-only sections still need an outline for an exact preview.
 
 **Delivered (154).** [Frequencies of a part under load](./guide/simulation.md#frequencies-of-a-part-under-load): an eigenvalue case can include the effect of its loads. A pinned steel beam gives 45.8, 55.3 and 33.8 Hz without load, under 30 MPa of tension and under 30 MPa of compression, each within 0.3 % of the closed form. Loads above the buckling load are reported instead of a frequency.
+
+**Delivered (135).** [Resistive heating](./guide/simulation.md#resistive-heating): a thermal case can carry a direct current through its conductors, with a resistance that depends on temperature. FreeCAD's heated wire gives 351.09 K after 50 s, as calculated by hand.
 
 ## Analysis and case generation
 
@@ -83,19 +84,6 @@ Checked on Kratos 10.4.3 by item 120 of `scripts/verify-structural/run.mjs`: Eul
 **Delivered for 3D linear statics.** [Keep flat](./guide/simulation.md#keep-a-face-flat) automatically chooses three reference nodes and constrains only the normal displacement of each other face node. The direction uses the initial geometry and assumes small rotations. The case tools expose the same condition as `keepFlat`.
 
 **Verification.** KKSS runs an inclined 3D bar with a concentrated bending couple in `tools/tutorials/rollerSupport.mjs`. With Kratos 10.4.3 the maximum out-of-plane residual stays below 5 × 10⁻¹⁷ m. Refining the mesh reduces the error against ML/EI from 1.54% to 0.39%. Removing the constraints allows 53 μm of warping. Planner tests cover non-planar and degenerate regions, conflicts and in-plane freedom.
-
-### 135. Resistive (Joule) heating — M
-
-**State:** Ready · **Depends on:** — · **MCP:** a coupled study in the existing case tools.
-
-**Why:** Busbars, heaters and fuses heat up from the current they carry. The delivered Electrostatics problemtype already solves this equation, so the same solver gives the current, and the heat it makes can feed the thermal case that already ships. FreeCAD's example quotes 351.09 K after 50 s for a heated wire (`equation_staticcurrent_elmer.py`).
-
-**What remains:**
-
-- **Probe:** solve steady current with electrical conductivity, compute the heat per volume from the field, and pass it to a transient thermal run as `HEAT_FLUX`.
-- If it passes, offer it as a one-way coupled study, with a second pass when conductivity depends on temperature.
-
-**Done when:** the total heat equals voltage times current within 1%, and FreeCAD's wire case is reproduced after its value has been checked by hand. Induced and alternating currents are refused as out of scope.
 
 ### 143. Check settings against Kratos's own defaults — M
 
@@ -181,7 +169,7 @@ The configured Python reads published default parameters without building a mode
 
 **State:** Needs probe · **Depends on:** — · **MCP:** inherited by the case tools.
 
-**Why:** Kratos reads the conductivity at the nodes and integrates its 4-node and 8-node diffusion elements at a single point. The convection-diffusion and electrostatic cases now avoid both problems in the case mesh. Buoyancy, conjugate heat transfer, thermo-mechanical and reduced-order thermal cases use the same elements without that protection. The tied interfaces do not run under MPI either.
+**Why:** Kratos reads the conductivity at the nodes and integrates its 4-node and 8-node diffusion elements at a single point. The convection-diffusion, electrostatic and resistive heating cases now avoid both problems in the case mesh. Buoyancy, conjugate heat transfer, thermo-mechanical and reduced-order thermal cases use the same elements without that protection. The tied interfaces do not run under MPI either.
 
 **What remains:** measure each problemtype on two touching layers with different conductivities and on a hexahedral mesh, then apply the same case mesh steps or refuse the mesh by name.
 

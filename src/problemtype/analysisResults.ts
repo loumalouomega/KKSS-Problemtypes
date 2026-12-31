@@ -1,10 +1,11 @@
-/** Reads the results a run writes beside its frames: load factors, loaded frequencies, charges and capacitances. */
+/** Reads the results a run writes beside its frames: load factors, loaded frequencies, charges, capacitances and currents. */
 
 import * as fs from "node:fs";
 import * as path from "node:path";
 
 import { t } from "../parser/i18n/runtime";
 import { ELECTROSTATICS_RESULTS, parseElectrostatics, siValue, type ElectrostaticResults } from "./electrostatics";
+import { JOULE_RESULTS, jouleResistance, parseJoule, type JouleResults } from "./jouleHeating";
 import {
   BUCKLING_RESULTS,
   BucklingResults,
@@ -18,6 +19,7 @@ export interface AnalysisResults {
   buckling?: BucklingResults;
   loadedFrequencies?: LoadedFrequencies;
   electrostatics?: ElectrostaticResults;
+  jouleHeating?: JouleResults;
 }
 
 /**
@@ -42,12 +44,18 @@ export function readAnalysisResults(caseDir: string): AnalysisResults | undefine
   const buckling = parse(BUCKLING_RESULTS, parseBucklingResults);
   const loadedFrequencies = parse(PRELOAD_RESULTS, parseLoadedFrequencies);
   const electrostatics = parse(ELECTROSTATICS_RESULTS, parseElectrostatics);
-  if (!buckling && !loadedFrequencies && !electrostatics) return undefined;
-  return { ...(buckling ? { buckling } : {}), ...(loadedFrequencies ? { loadedFrequencies } : {}), ...(electrostatics ? { electrostatics } : {}) };
+  const jouleHeating = parse(JOULE_RESULTS, parseJoule);
+  if (!buckling && !loadedFrequencies && !electrostatics && !jouleHeating) return undefined;
+  return {
+    ...(buckling ? { buckling } : {}),
+    ...(loadedFrequencies ? { loadedFrequencies } : {}),
+    ...(electrostatics ? { electrostatics } : {}),
+    ...(jouleHeating ? { jouleHeating } : {}),
+  };
 }
 
 /** The run's answer in one line per analysis, for the run list and the sidebar's status. */
-export function analysisResultRows({ buckling, loadedFrequencies, electrostatics }: AnalysisResults): { label: string; ok: boolean }[] {
+export function analysisResultRows({ buckling, loadedFrequencies, electrostatics, jouleHeating }: AnalysisResults): { label: string; ok: boolean }[] {
   const rows: { label: string; ok: boolean }[] = [];
   if (buckling?.status === "ok") {
     rows.push({ label: t("Buckles at {n} times the loads", { n: buckling.factors[0].toPrecision(4) }), ok: buckling.factors[0] >= 1 });
@@ -69,6 +77,14 @@ export function analysisResultRows({ buckling, loadedFrequencies, electrostatics
     if (electrostatics.maxField) rows.push({ label: t("Largest field: {e}", { e: siValue(electrostatics.maxField.value, "V/m") }), ok: true });
   } else if (electrostatics) {
     rows.push({ label: t("No electric field: {reason}", { reason: electrostatics.reason ?? t("the run did not finish") }), ok: false });
+  }
+  if (jouleHeating?.status === "ok") {
+    const resistance = jouleResistance(jouleHeating);
+    if (resistance !== undefined) rows.push({ label: t("Resistance: {r}", { r: siValue(resistance, jouleHeating.perDepth ? "Ω·m" : "Ω") }), ok: true });
+    rows.push({ label: t("Heat from the current: {p}", { p: siValue(jouleHeating.power, jouleHeating.perDepth ? "W/m" : "W") }), ok: true });
+    if (jouleHeating.maxTemperature) rows.push({ label: t("Highest temperature: {v} K", { v: jouleHeating.maxTemperature.value.toPrecision(5) }), ok: true });
+  } else if (jouleHeating) {
+    rows.push({ label: t("No resistive heating: {reason}", { reason: jouleHeating.reason ?? t("the run did not finish") }), ok: false });
   }
   return rows;
 }

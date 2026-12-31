@@ -69,7 +69,7 @@ The built-ins track [GiDInterface](https://github.com/KratosMultiphysics/GiDInte
 | Particles | **DEM (particles)** — seeded spheres/circles, rigid walls, particle injectors and pre-placed clusters; **MPM (material point)** — body/grid split files, slip/particle loads, coupling and particle boundaries, axisymmetric/UP and linear, hyperelastic, fluid, Mohr-Coulomb and Cam-Clay laws |
 | Fluids | **Fluid Dynamics** (monolithic QSVMS/DVMS/FIC/legacy VMS/weakly compressible/axisymmetric/P2-P1, Stokes and fractional step; wall law, periodic boundaries, non-Newtonian Bingham and Herschel-Bulkley fluids; force, aerodynamic-coefficient, pressure-coefficient and y+ monitors), **Compressible Fluid**, **Embedded Fluid**, **Turbulent Flow (RANS)** (k-epsilon, k-omega or k-omega SST with the wall function), **Two Fluids** (a level-set interface between two fluids), **Free Surface** (edge-based level set), **Potential Flow**, **Shallow Water** (three solvers) |
 | Thermal | **Convection-Diffusion** |
-| Electric | **Electrostatics** — field, charge and capacitance between electrodes (see [Electrostatics](#electrostatics)) |
+| Electric | **Electrostatics** — field, charge and capacitance between electrodes (see [Electrostatics](#electrostatics)); **Resistive (Joule) heating** — temperature of conductors that carry a direct current (see [Resistive heating](#resistive-heating)) |
 | Coupled physics | **Buoyancy** (Boussinesq natural convection), **Conjugate Heat Transfer** (fluid + solid), **Thermo-Mechanical** (two-way conduction ⇄ thermal strain on one shared mesh), **Fluid-Structure Interaction** (partitioned Dirichlet-Neumann over an ALE mesh), **Generic Coupling (CoSimulation)** (weak or strong coupling of the fluid and structural solvers, optional ALE) — see [Coupled Simulations](./coupled-simulations) |
 | Reduced-order models | **ROM · Structural Mechanics**, **ROM · Convection-diffusion**, **ROM · Fluid Dynamics**, **ROM · Potential Flow** (RomApplication's `RomManager`: POD basis and HROM over a sampled parameter space) — see [Reduced-Order Models](./reduced-order-models) |
 | Optimization | **Structural Optimization** (OptimizationApplication: material, shell thickness, vertex-morphing shape and SIMP topology controls; gradient and projection algorithms) — see [Structural Optimization](./optimization) |
@@ -299,7 +299,21 @@ A face with no electrode and no charge lets no field through, like a symmetry pl
 
 The run writes the potential in V, the field in V/m and the energy density in J/m³. The panel shows the capacitance and the largest field. `kkss-electrostatics-v1.json` in the run folder holds the charge and voltage of every electrode, the stored energy and the capacitance between each pair. In 2D the charges, energy and capacitances are per metre of depth.
 
-Electrodes that touch count as one conductor. The run stops if their voltages differ. Fields at sharp edges grow as the mesh is refined, so round an edge before comparing its field with a breakdown strength. Magnetic fields, currents and time-varying fields are not covered.
+Electrodes that touch count as one conductor. The run stops if their voltages differ. Fields at sharp edges grow as the mesh is refined, so round an edge before comparing its field with a breakdown strength. Magnetic fields and time-varying fields are not covered. For the current through a conductor, see [Resistive heating](#resistive-heating).
+
+## Resistive heating
+
+**Resistive (Joule) heating** computes how warm busbars, heaters and wires get from the current they carry. It is the Convection-Diffusion case with an electric part, so all thermal conditions work as before.
+
+1. Assign every body as **Thermal body** with a material. Give conductors an **Electrical conductivity** in S/m. Leave it at 0 for insulation, which then carries heat only.
+2. Assign **Electric terminal** where the current enters and leaves. Give each terminal a voltage or a total current. At least one needs a voltage, for example 0 V. In a transient case both can be functions of time such as `10*t`.
+3. Add the cooling: fixed temperatures, convection or radiation. A transient case also needs an initial temperature.
+
+If the resistance changes with temperature, set the **Resistance temperature coefficient** (0.0039 per kelvin for copper) and the reference temperature at which the conductivity holds. The run then solves current and temperature in turn until they agree. A current that makes more heat than the case can carry away has no steady answer, and the run stops and says so.
+
+The run writes the potential in V, the current density in A/m² and the heat in W/m³ beside the temperature. The panel shows the resistance, the heat and the highest temperature. `kkss-joule-v1.json` in the run folder also holds the voltage and current of every terminal, the largest current density and, for a transient case, the energy. In 2D currents, heat and energy are per metre of depth. The potential reads 0 in bodies without current.
+
+Two materials that touch are in perfect electrical contact. Alternating and induced currents, contact resistance and MPI are not covered.
 
 ## Still-air convection (thermal face)
 
@@ -319,7 +333,7 @@ Kratos solvers expect specific element/condition block names in the mdpa, and yo
 
 If the mesh already matches, no copy is made and the case points at the original mdpa. (That conditional applies to `.mdpa` sources only: any other format is always converted, so a `.vtu` or `.msh` source gets a `<name>_case.mdpa` even when no block needed renaming. A converted mesh carries no verbatim `Properties` — like every other foreign-format export — and a source with no SubModelParts produces a case with nothing to attach conditions or materials to, which Generate reports as a warning.)
 
-### Thermal and electrostatic meshes
+### Thermal and electric meshes
 
 These cases always solve on triangles or tetrahedra. Generate cuts quadrilaterals, hexahedra, wedges and pyramids in the case mesh, because Kratos integrates its 4-node and 8-node diffusion elements at a single point. A steady case on 30 × 30 hexahedra ended normally with temperatures of ±3.5 × 10¹⁰ where the answer lies between 0 and 1.
 
@@ -417,6 +431,8 @@ node scripts/verify-thermal/run.mjs --install ~/src/Kratos/bin/Release --timeout
 Former roadmap item 57 runs a two-stage structural sequence (linear then non-linear static, checking both output folders, stage-labelled convergence records and matching tip displacement), a transient heat-up split across two convection-diffusion stages whose frames match a single-stage reference exactly, and the ordinary preflight refusal when an assigned SubModelPart is removed from the mesh. Former roadmap item 58 runs a transient thermal case from the linear field `300 + 10*x`, both as an expression and as a spatial field source sampled onto a finer nine-node mesh, and checks that the first output frame reports the same linear values. Former roadmap item 68 solves the free and clamped thermal-elastic bars, checks the plain-elastic refusal by name, preflights the two-way shared-mesh case clean and solves its steady 300→400 K field and expansion. Former roadmap item 108 runs the 100 × 100 × 2 mm plate at 5 W vertical and laid flat, with and without radiation, comparing its mean temperature and mean h with the hand correlations (within 0.1 K and 0.1 W/m²K). Former roadmap item 109 solves two blocks in series with a contact-resistance layer against the series-conduction formula and checks the R = 0 conforming perfect-contact limit and the zero-resistance refusal. It needs `StructuralMechanicsApplication`, `ConvectionDiffusionApplication`, `LinearSolversApplication` and `ConstitutiveLawsApplication`, prints PASS/FAIL per check, writes `verify-thermal.json` to the output directory, and exits 2 when the Kratos environment is unusable.
 
 Former roadmap item 128 checks **Electrostatics** on Kratos 10.4.3. Concentric spheres match 4πε·ab/(b−a) within 0.3 %. Plates with two dielectrics, a meshed conductor, a body charge and a face charge match their closed forms. Two spheres of radius 100 mm with centres 600 mm apart, checked by hand with the outer boundary 4 m away, give 7.17, 6.80 and 6.77 pF on finer and finer meshes against 6.68 pF. With the outer boundary only 1 m away the same pair reads 6.46 pF when that boundary is insulated and 6.95 pF when it is grounded.
+
+Former roadmap item 135 checks **Resistive (Joule) heating** on Kratos 10.4.3. The insulated steel wire of FreeCAD's Joule heating example carries 2.387 A/mm² for 50 s and reaches 351.09 K, the value J²t/(σρc) gives. A wire with cooled ends is σV²/8k warmer in the middle. A copper wire whose resistance grows with temperature settles within 0.01 % of the hand balance, for a given current and for a given voltage. An excessive current, a terminal on an insulator and an open circuit are refused with the reason.
 
 ## Verifying symmetry, ALE, contact and adaptive remeshing cases against a solver
 

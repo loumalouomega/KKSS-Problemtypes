@@ -12,6 +12,7 @@ import { rans } from "./rans";
 import { twoFluids } from "./twoFluids";
 import { freeSurface } from "./freeSurface";
 import { electrostatics } from "./electrostatics";
+import { jouleHeating } from "./jouleHeating";
 import { buoyancy } from "./buoyancy";
 import { fsi } from "./fsi";
 import { cosim } from "./cosim";
@@ -42,6 +43,7 @@ export const BUILTIN_PROBLEMTYPES: ProblemtypeRuntime[] = [
   shallowWater,
   convectionDiffusion,
   electrostatics,
+  jouleHeating,
   buoyancy,
   conjugateHeatTransfer,
   thermoMechanical,

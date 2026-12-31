@@ -860,6 +860,7 @@ export const CONVERGENCE_ADAPTERS: Record<string, string> = {
   convectionDiffusion: 'kkss.thermal-convergence', potentialFlow: 'kkss.potential-flow-convergence',
   shallowWater: 'kkss.shallow-water-convergence',
   buoyancy: 'kkss.buoyancy-convergence', conjugateHeatTransfer: 'kkss.cht-convergence',
+  jouleHeating: 'kkss.joule-convergence',
 };
 export const GENERIC_CONVERGENCE_ADAPTER = 'kkss.generic-convergence';
 /** Built-ins that run the same solver settings as another and so share its monitor adapter. */
@@ -890,6 +891,7 @@ export function monitoredMainScript(id: string): string {
   if (problemtype === 'structural') return STRUCTURAL_MAIN_KRATOS_PY;
   if (problemtype === 'buoyancy') return coupledMainScript(CONVERGENCE_ADAPTERS.buoyancy, 'fluid_thermal_solvers');
   if (problemtype === 'conjugateHeatTransfer') return coupledMainScript(CONVERGENCE_ADAPTERS.conjugateHeatTransfer, 'temperature_coupling');
+  if (problemtype === 'jouleHeating') return coupledMainScript(CONVERGENCE_ADAPTERS.jouleHeating, 'current_and_temperature');
   const adapter = CONVERGENCE_ADAPTERS[problemtype];
   if (!adapter) return MAIN_KRATOS_PY;
   const analysis = problemtype === 'potentialFlow'

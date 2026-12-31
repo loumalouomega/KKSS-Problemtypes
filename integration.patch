@@ -179,7 +179,7 @@ index c75871f8..832f1643 100644
 +
 +KKSS provides `../problemtypes` as a sibling of this viewer. For a standalone build, run `git clone https://github.com/loumalouomega/KKSS-Problemtypes.git ../problemtypes` from the viewer root if that checkout is absent. Edit shared sources in [KKSS-Problemtypes](https://github.com/loumalouomega/KKSS-Problemtypes). See the [Problemtypes roadmap](https://github.com/loumalouomega/KKSS-Problemtypes/blob/master/doc/roadmap.md) for open solver and case work. Run `npm run problemtypes:stage` after editing the submodule. The staged paths in `mesh-files.json` are generated copies.
 diff --git b/doc/.vitepress/config.ts a/doc/.vitepress/config.ts
-index 2dc17f6a..ae40c36e 100644
+index 2dc17f6a..4d14444c 100644
 --- b/doc/.vitepress/config.ts
 +++ a/doc/.vitepress/config.ts
 @@ -48,11 +48,13 @@ export default defineConfig({
@@ -233,7 +233,7 @@ index 2dc17f6a..ae40c36e 100644
                  { text: 'Edición de malla e historial', link: '/es/guide/mesh-editing' }
                ]
              }
-@@ -101,6 +113,31 @@ export default defineConfig({
+@@ -101,6 +113,32 @@ export default defineConfig({
                text: 'Tipos de problema',
                collapsed: false,
                items: [
@@ -249,6 +249,7 @@ index 2dc17f6a..ae40c36e 100644
 +                { text: 'Shallow Water', link: '/es/reference/problemtypes/shallowWater' },
 +                { text: 'Convection Diffusion', link: '/es/reference/problemtypes/convectionDiffusion' },
 +                { text: 'Electrostática', link: '/es/reference/problemtypes/electrostatics' },
++                { text: 'Calentamiento resistivo', link: '/es/reference/problemtypes/jouleHeating' },
 +                { text: 'Buoyancy', link: '/es/reference/problemtypes/buoyancy' },
 +                { text: 'Conjugate Heat Transfer', link: '/es/reference/problemtypes/conjugateHeatTransfer' },
 +                { text: 'Thermo-Mechanical', link: '/es/reference/problemtypes/thermoMechanical' },
@@ -265,7 +266,7 @@ index 2dc17f6a..ae40c36e 100644
                ]
              }
            ]
-@@ -189,7 +226,19 @@ export default defineConfig({
+@@ -189,7 +227,19 @@ export default defineConfig({
        {
          text: 'Simulation',
          items: [
@@ -285,7 +286,7 @@ index 2dc17f6a..ae40c36e 100644
          ]
        },
        {
-@@ -205,6 +254,8 @@ export default defineConfig({
+@@ -205,6 +255,8 @@ export default defineConfig({
            { text: 'Commands', link: '/reference/commands' },
            { text: 'Operations', link: '/reference/operations' },
            { text: 'MCP Tools', link: '/reference/tools' },
@@ -294,7 +295,7 @@ index 2dc17f6a..ae40c36e 100644
          ]
        },
        {
-@@ -278,7 +329,19 @@ export default defineConfig({
+@@ -278,7 +330,19 @@ export default defineConfig({
            text: 'Simulation',
            collapsed: false,
            items: [
@@ -8903,7 +8904,7 @@ index 51d76ed5..202fb208 100644
  
  /** The MCP tool table, rendered from `server.registerTool` calls in `src/mcp/register.ts`. */
 diff --git b/src/parser/referenceDocsEs.ts a/src/parser/referenceDocsEs.ts
-index f9e28fa8..7ceb76e1 100644
+index f9e28fa8..54a269fb 100644
 --- b/src/parser/referenceDocsEs.ts
 +++ a/src/parser/referenceDocsEs.ts
 @@ -7,10 +7,12 @@
@@ -8969,7 +8970,7 @@ index f9e28fa8..7ceb76e1 100644
    problem_pack: "Empaqueta el problema completo (malla + receta de edición + estado del caso + archivos generados) en un zip.",
    problem_unpack: "Extrae un archivo de problema empaquetado.",
    mesh_section_resultant: "Integra la tracción σ·n sobre un plano de corte a través de un resultado sólido (o suma directamente fuerzas de sección viga/lámina cuando se da `sectionForceField`) para calcular la fuerza total y el momento sobre `referencePoint`, por SubModelPart cruzado. Solo lectura; `outputPath` opcional escribe `.csv`.",
-@@ -346,16 +375,679 @@ const TOOL_DESC_ES: Record<string, string> = {
+@@ -346,16 +375,689 @@ const TOOL_DESC_ES: Record<string, string> = {
    mesh_select: "Evalúa un predicado de selección sobre una malla y devuelve los ids de entidad POR CLASE —la materia prima para `assignProperty` y `createSubModelPartFromSelection` de `mesh_transform`—.",
  };
  
@@ -9055,6 +9056,16 @@ index f9e28fa8..7ceb76e1 100644
 +  "Electrode": "Electrodo",
 +  "Electrostatics": "Electrostática",
 +  "Insulating body": "Cuerpo aislante",
++  "Resistive (Joule) heating": "Calentamiento resistivo (Joule)",
++  "Heat from a direct current through conductors, steady or over time (ConvectionDiffusionApplication)": "Calor de una corriente continua en conductores, estacionario o en el tiempo (ConvectionDiffusionApplication)",
++  "Electric terminal": "Terminal eléctrico",
++  "Given": "Dato",
++  "Current into the body [A]": "Corriente que entra en el cuerpo [A]",
++  "Electrical conductivity [S/m]": "Conductividad eléctrica [S/m]",
++  "Resistance temperature coefficient [1/K]": "Coeficiente de temperatura de la resistencia [1/K]",
++  "Temperature tolerance [K]": "Tolerancia de temperatura [K]",
++  "Max rounds per step": "Máx. de ciclos por paso",
++  "Electric current": "Corriente eléctrica",
 +  "Line search": "Búsqueda lineal",
 +  "Relative permittivity": "Permitividad relativa",
 +  "Strain energy": "Energía de deformación",
@@ -9650,7 +9661,7 @@ index f9e28fa8..7ceb76e1 100644
  };
  
  const HEADER_ES: Record<string, string> = {
-@@ -385,6 +1077,13 @@ export const ES_REFERENCE_LOCALE: ReferenceLocale = {
+@@ -385,6 +1087,13 @@ export const ES_REFERENCE_LOCALE: ReferenceLocale = {
  /** The Spanish reference pages: same islands, localized rendering. */
  export function esReferencePages(tools: readonly McpToolDoc[]): ReferencePage[] {
    const loc = ES_REFERENCE_LOCALE;
@@ -9664,7 +9675,7 @@ index f9e28fa8..7ceb76e1 100644
    return [
      {
        file: "doc/es/reference/commands.md",
-@@ -407,5 +1106,6 @@ export function esReferencePages(tools: readonly McpToolDoc[]): ReferencePage[]
+@@ -407,5 +1116,6 @@ export function esReferencePages(tools: readonly McpToolDoc[]): ReferencePage[]
        islandId: "mcp-tools",
        render: () => renderMcpToolsIsland(tools, loc),
      },
