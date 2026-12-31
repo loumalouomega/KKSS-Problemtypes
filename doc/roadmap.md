@@ -9,16 +9,16 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 | 120 | 2 | Linear buckling analysis | M | Delivered, one comparison open |
 | 121 | 2 | Bearing, gear and belt loads on cylinders | M | Ready |
 | 122 | 2 | Supports in rotated or cylindrical axes | M | Needs probe |
-| 128 | 2 | Electrostatics on the diffusion solver | M | Needs probe |
 | 131 | 2 | Hinged member ends | M | Static probe passed |
 | 133 | 2 | Keep a face flat | S–M | Needs probe |
-| 135 | 2 | Resistive (Joule) heating | M | Needs probe |
+| 135 | 2 | Resistive (Joule) heating | M | Ready |
 | 143 | 2 | Check settings against Kratos's own defaults | M | Needs probe |
 | 145 | 2 | Particles hitting a flexible structure | L | Needs probe |
 | 155 | 2 | Apply a load in steps | S–M | Ready |
 | 156 | 2 | Keep or empty regions in topology optimisation | M | Needs probe |
 | 158 | 2 | Supports that only push | M | Needs probe |
 | 159 | 2 | Energy balance of a dynamic run | M | Needs probe |
+| 160 | 2 | Material interfaces in the other thermal cases | M | Needs probe |
 
 **Delivered (129).** [Beam sections from dimensions](./guide/simulation.md#beam-section-preview) now follow the member axes in the integrated 3D view. The CAD frame regression covers a rolled rectangular tube split into two elements. Custom inertia-only sections still need an outline for an exact preview.
 
@@ -63,20 +63,6 @@ Checked on Kratos 10.4.3 by item 120 of `scripts/verify-structural/run.mjs`: Eul
 
 **Remaining scope.** Arbitrary 3D axes, moving frames and nonzero prescribed local displacements are outside this first implementation.
 
-### 128. Electrostatics on the diffusion solver — M
-
-**State:** Needs probe · **Depends on:** — · **MCP:** a new problemtype, inherited by the case tools.
-
-**Why:** Steady heat conduction and electrostatics solve the same equation, so capacitance and field strength may be reachable with the shipped solver. FreeCAD's examples show the study type, which it runs through Elmer.
-
-**What remains:**
-
-- **Probe (S):** run the pinned stationary convection-diffusion solver with permittivity as conductivity and voltage as temperature on two concentric spheres.
-- If it passes, add an **Electrostatics** problemtype with potential and charge conditions, relative permittivity per material and results named in electrical terms.
-- Derive the electric field and capacitance from the stored energy. Magnetics and time-varying fields are excluded.
-
-**Done when:** concentric spheres match 4πε·ab/(b−a), and two separate spheres (radius 100 mm, centres 600 mm apart) match the image-charge value of 6.68 × 10⁻¹² F that FreeCAD's example also quotes, both within 2% and improving on refinement. FreeCAD encloses its spheres in a 1 m sphere, so report the effect of that outer boundary separately. ElmerStudio's two-ball case tests the whole capacitance matrix against an exact series: for radius 0.5 m and centres 2 m apart, 5.043·ε₀ to ground and 1.692·ε₀ between the balls (in metres). No result, unit or report field still says temperature. If the solver cannot work at a permittivity near 10⁻¹¹ without scaling, the probe records the scaling needed.
-
 ### 131. Hinged member ends — M
 
 **State:** Static probe passed for two-node CrLinear beams · **Depends on:** item 130 to check the result · **MCP:** a release field on beam Properties or elements.
@@ -100,9 +86,9 @@ Checked on Kratos 10.4.3 by item 120 of `scripts/verify-structural/run.mjs`: Eul
 
 ### 135. Resistive (Joule) heating — M
 
-**State:** Needs probe · **Depends on:** item 128 · **MCP:** a coupled study in the existing case tools.
+**State:** Ready · **Depends on:** — · **MCP:** a coupled study in the existing case tools.
 
-**Why:** Busbars, heaters and fuses heat up from the current they carry. If item 128 works, the same solver gives the current, and the heat it makes can feed the thermal case that already ships. FreeCAD's example quotes 351.09 K after 50 s for a heated wire (`equation_staticcurrent_elmer.py`).
+**Why:** Busbars, heaters and fuses heat up from the current they carry. The delivered Electrostatics problemtype already solves this equation, so the same solver gives the current, and the heat it makes can feed the thermal case that already ships. FreeCAD's example quotes 351.09 K after 50 s for a heated wire (`equation_staticcurrent_elmer.py`).
 
 **What remains:**
 
@@ -190,6 +176,16 @@ The configured Python reads published default parameters without building a mode
 - Plot the parts and the total over time, with the drift as a share of the largest energy.
 
 **Done when:** a beam released from a bent shape, without damping, keeps its total energy within 1% over ten swings. The same case with a time step 20 times larger shows a drift that the plot reports. Quantities that cannot be computed are listed as missing and are not drawn as zero, and no balance is claimed without them.
+
+### 160. Material interfaces in the other thermal cases — M
+
+**State:** Needs probe · **Depends on:** — · **MCP:** inherited by the case tools.
+
+**Why:** Kratos reads the conductivity at the nodes and integrates its 4-node and 8-node diffusion elements at a single point. The convection-diffusion and electrostatic cases now avoid both problems in the case mesh. Buoyancy, conjugate heat transfer, thermo-mechanical and reduced-order thermal cases use the same elements without that protection. The tied interfaces do not run under MPI either.
+
+**What remains:** measure each problemtype on two touching layers with different conductivities and on a hexahedral mesh, then apply the same case mesh steps or refuse the mesh by name.
+
+**Done when:** each problemtype gives the exact profile for two layers in series, and a steady hexahedral case agrees with its tetrahedral version within 1%.
 
 ## Section geometry
 

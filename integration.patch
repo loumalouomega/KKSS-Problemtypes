@@ -179,7 +179,7 @@ index c75871f8..832f1643 100644
 +
 +KKSS provides `../problemtypes` as a sibling of this viewer. For a standalone build, run `git clone https://github.com/loumalouomega/KKSS-Problemtypes.git ../problemtypes` from the viewer root if that checkout is absent. Edit shared sources in [KKSS-Problemtypes](https://github.com/loumalouomega/KKSS-Problemtypes). See the [Problemtypes roadmap](https://github.com/loumalouomega/KKSS-Problemtypes/blob/master/doc/roadmap.md) for open solver and case work. Run `npm run problemtypes:stage` after editing the submodule. The staged paths in `mesh-files.json` are generated copies.
 diff --git b/doc/.vitepress/config.ts a/doc/.vitepress/config.ts
-index 2dc17f6a..c5f56590 100644
+index 2dc17f6a..ae40c36e 100644
 --- b/doc/.vitepress/config.ts
 +++ a/doc/.vitepress/config.ts
 @@ -48,11 +48,13 @@ export default defineConfig({
@@ -233,7 +233,7 @@ index 2dc17f6a..c5f56590 100644
                  { text: 'Edición de malla e historial', link: '/es/guide/mesh-editing' }
                ]
              }
-@@ -101,6 +113,30 @@ export default defineConfig({
+@@ -101,6 +113,31 @@ export default defineConfig({
                text: 'Tipos de problema',
                collapsed: false,
                items: [
@@ -248,6 +248,7 @@ index 2dc17f6a..c5f56590 100644
 +                { text: 'Potential Flow', link: '/es/reference/problemtypes/potentialFlow' },
 +                { text: 'Shallow Water', link: '/es/reference/problemtypes/shallowWater' },
 +                { text: 'Convection Diffusion', link: '/es/reference/problemtypes/convectionDiffusion' },
++                { text: 'Electrostática', link: '/es/reference/problemtypes/electrostatics' },
 +                { text: 'Buoyancy', link: '/es/reference/problemtypes/buoyancy' },
 +                { text: 'Conjugate Heat Transfer', link: '/es/reference/problemtypes/conjugateHeatTransfer' },
 +                { text: 'Thermo-Mechanical', link: '/es/reference/problemtypes/thermoMechanical' },
@@ -264,7 +265,7 @@ index 2dc17f6a..c5f56590 100644
                ]
              }
            ]
-@@ -189,7 +225,19 @@ export default defineConfig({
+@@ -189,7 +226,19 @@ export default defineConfig({
        {
          text: 'Simulation',
          items: [
@@ -284,7 +285,7 @@ index 2dc17f6a..c5f56590 100644
          ]
        },
        {
-@@ -205,6 +253,8 @@ export default defineConfig({
+@@ -205,6 +254,8 @@ export default defineConfig({
            { text: 'Commands', link: '/reference/commands' },
            { text: 'Operations', link: '/reference/operations' },
            { text: 'MCP Tools', link: '/reference/tools' },
@@ -293,7 +294,7 @@ index 2dc17f6a..c5f56590 100644
          ]
        },
        {
-@@ -278,7 +328,19 @@ export default defineConfig({
+@@ -278,7 +329,19 @@ export default defineConfig({
            text: 'Simulation',
            collapsed: false,
            items: [
@@ -1212,8 +1213,655 @@ index 04cb14cf..82f02639 100644
    for (const file of fs.readdirSync(builtinsDir)) {
      if (!file.endsWith(".ts")) continue;
      const text = fs.readFileSync(path.join(builtinsDir, file), "utf8");
+diff --git b/package.json a/package.json
+index 391d1540..1d3903e2 100644
+--- b/package.json
++++ a/package.json
+@@ -5,7 +5,7 @@
+   "version": "6.12.0",
+   "icon": "images/icon_transparency.png",
+   "publisher": "kratos-multiphysics",
+-  "license": "MIT",
++  "license": "AGPL-3.0-or-later",
+   "repository": {
+     "type": "git",
+     "url": "https://github.com/loumalouomega/VSCode-MDPA-Preview.git"
+@@ -486,11 +486,27 @@
+           "id": "kratos.recentMeshes",
+           "name": "%view.kratos.recentMeshes.name%",
+           "when": "kratos.hasRecentMeshes"
++        },
++        {
++          "id": "kratos.runsSidebar",
++          "name": "%view.kratos.runsSidebar.name%",
++          "when": "kratos.hasRuns"
+         }
+       ],
+-      "explorer": []
++      "explorer": [
++        {
++          "id": "kratos.runs",
++          "name": "%view.kratos.runs.name%",
++          "when": "kratos.hasRuns"
++        }
++      ]
+     },
+     "commands": [
++      {
++        "command": "kratos.materials.previewTables",
++        "title": "%command.kratos.materials.previewTables.title%",
++        "category": "%category.KratosMdpa%"
++      },
+       {
+         "command": "kratos.mesh.plotBuilder",
+         "title": "%command.kratos.mesh.plotBuilder.title%"
+@@ -659,6 +675,11 @@
+         "title": "%command.kratos.mdpa.beamDesigner.title%",
+         "category": "%category.KratosMdpa%"
+       },
++      {
++        "command": "kratos.mdpa.industrialPortal",
++        "title": "%command.kratos.mdpa.industrialPortal.title%",
++        "category": "%category.KratosMdpa%"
++      },
+       {
+         "command": "kratos.mdpa.shellSections",
+         "title": "%command.kratos.mdpa.shellSections.title%",
+@@ -704,6 +725,16 @@
+         "title": "%command.kratos.mdpa.streamlines.title%",
+         "category": "%category.KratosMdpa%"
+       },
++      {
++        "command": "kratos.mdpa.optimizationProgress",
++        "title": "%command.kratos.mdpa.optimizationProgress.title%",
++        "category": "%category.KratosMdpa%"
++      },
++      {
++        "command": "kratos.mdpa.windTunnel",
++        "title": "%command.kratos.mdpa.windTunnel.title%",
++        "category": "%category.KratosMdpa%"
++      },
+       {
+         "command": "kratos.mdpa.flowBalance",
+         "title": "%command.kratos.mdpa.flowBalance.title%",
+@@ -798,6 +829,159 @@
+           "dark": "images/icon_transparency.png"
+         }
+       },
++      {
++        "command": "kratos.case.generate",
++        "title": "%command.kratos.case.generate.title%",
++        "category": "%category.KratosCase%"
++      },
++      {
++        "command": "kratos.case.run",
++        "title": "%command.kratos.case.run.title%",
++        "category": "%category.KratosCase%"
++      },
++      {
++        "command": "kratos.case.stop",
++        "title": "%command.kratos.case.stop.title%",
++        "category": "%category.KratosCase%",
++        "icon": "$(debug-stop)"
++      },
++      {
++        "command": "kratos.case.exportResults",
++        "title": "%command.kratos.case.exportResults.title%",
++        "category": "%category.KratosCase%"
++      },
++      {
++        "command": "kratos.case.openResults",
++        "title": "%command.kratos.case.openResults.title%",
++        "category": "%category.KratosCase%"
++      },
++      {
++        "command": "kratos.case.selectKratosPath",
++        "title": "%command.kratos.case.selectKratosPath.title%",
++        "category": "%category.KratosCase%"
++      },
++      {
++        "command": "kratos.runs.stopAll",
++        "title": "%command.kratos.runs.stopAll.title%",
++        "category": "%category.KratosRuns%",
++        "icon": "$(debug-stop)"
++      },
++      {
++        "command": "kratos.runs.clearFinished",
++        "title": "%command.kratos.runs.clearFinished.title%",
++        "category": "%category.KratosRuns%",
++        "icon": "$(clear-all)"
++      },
++      {
++        "command": "kratos.runs.refresh",
++        "title": "%command.kratos.runs.refresh.title%",
++        "category": "%category.KratosRuns%",
++        "icon": "$(refresh)"
++      },
++      {
++        "command": "kratos.runs.stop",
++        "title": "%command.kratos.runs.stop.title%",
++        "category": "%category.KratosRuns%",
++        "icon": "$(debug-stop)"
++      },
++      {
++        "command": "kratos.runs.showLog",
++        "title": "%command.kratos.runs.showLog.title%",
++        "category": "%category.KratosRuns%",
++        "icon": "$(output)"
++      },
++      {
++        "command": "kratos.runs.openResults",
++        "title": "%command.kratos.runs.openResults.title%",
++        "category": "%category.KratosRuns%",
++        "icon": "$(graph)"
++      },
++      {
++        "command": "kratos.runs.openStageResults",
++        "title": "%command.kratos.runs.openStageResults.title%",
++        "category": "%category.KratosRuns%",
++        "icon": "$(layers)"
++      },
++      {
++        "command": "kratos.runs.remove",
++        "title": "%command.kratos.runs.remove.title%",
++        "category": "%category.KratosRuns%"
++      },
++      {
++        "command": "kratos.runs.packResults",
++        "title": "%command.kratos.runs.packResults.title%",
++        "category": "%category.KratosRuns%"
++      },
++      {
++        "command": "kratos.runs.exportResults",
++        "title": "%command.kratos.runs.exportResults.title%",
++        "category": "%category.KratosRuns%"
++      },
++      {
++        "command": "kratos.runs.exportConvergence",
++        "title": "%command.kratos.runs.exportConvergence.title%",
++        "category": "%category.KratosRuns%"
++      },
++      {
++        "command": "kratos.runs.plotConvergence",
++        "title": "%command.kratos.runs.plotConvergence.title%",
++        "category": "%category.KratosRuns%"
++      },
++      {
++        "command": "kratos.runs.plotOptimization",
++        "title": "%command.kratos.runs.plotOptimization.title%",
++        "category": "%category.KratosRuns%"
++      },
++      {
++        "command": "kratos.runs.openDesignFields",
++        "title": "%command.kratos.runs.openDesignFields.title%",
++        "category": "%category.KratosRuns%"
++      },
++      {
++        "command": "kratos.runs.exportOptimizedCad",
++        "title": "%command.kratos.runs.exportOptimizedCad.title%",
++        "category": "%category.KratosRuns%"
++      },
++      {
++        "command": "kratos.runs.plotSingularValues",
++        "title": "%command.kratos.runs.plotSingularValues.title%",
++        "category": "%category.KratosRuns%"
++      },
++      {
++        "command": "kratos.runs.showHromElements",
++        "title": "%command.kratos.runs.showHromElements.title%",
++        "category": "%category.KratosRuns%"
++      },
++      {
++        "command": "kratos.runs.exportMonitors",
++        "title": "%command.kratos.runs.exportMonitors.title%",
++        "category": "%category.KratosRuns%"
++      },
++      {
++        "command": "kratos.runs.plotMonitors",
++        "title": "%command.kratos.runs.plotMonitors.title%",
++        "category": "%category.KratosRuns%"
++      },
++      {
++        "command": "kratos.runs.plotMonitorPair",
++        "title": "%command.kratos.runs.plotMonitorPair.title%",
++        "category": "%category.KratosRuns%"
++      },
++      {
++        "command": "kratos.runs.revealCase",
++        "title": "%command.kratos.runs.revealCase.title%",
++        "category": "%category.KratosRuns%"
++      },
++      {
++        "command": "kratos.runs.compare",
++        "title": "%command.kratos.runs.compare.title%",
++        "category": "%category.KratosRuns%"
++      },
++      {
++        "command": "kratos.runs.quantityAcrossRuns",
++        "title": "%command.kratos.runs.quantityAcrossRuns.title%",
++        "category": "%category.KratosRuns%"
++      },
+       {
+         "command": "kratos.preview.openEmpty",
+         "title": "%command.kratos.preview.openEmpty.title%",
+@@ -891,11 +1075,21 @@
+           "default": true,
+           "markdownDescription": "%config.kratos.showWhatsNew.markdownDescription%"
+         },
++        "kratos.pythonPath": {
++          "type": "string",
++          "default": "",
++          "markdownDescription": "%config.kratos.pythonPath.markdownDescription%"
++        },
+         "kratos.pythonCompanionPath": {
+           "type": "string",
+           "default": "",
+           "markdownDescription": "%config.kratos.pythonCompanionPath.markdownDescription%"
+         },
++        "kratos.installPath": {
++          "type": "string",
++          "default": "",
++          "markdownDescription": "%config.kratos.installPath.markdownDescription%"
++        },
+         "kratos.extraEnv": {
+           "type": "object",
+           "default": {},
+@@ -904,6 +1098,26 @@
+           },
+           "markdownDescription": "%config.kratos.extraEnv.markdownDescription%"
+         },
++        "kratos.problemtypes.extraPaths": {
++          "type": "array",
++          "items": {
++            "type": "string"
++          },
++          "default": [
++            ".kratos/problemtypes"
++          ],
++          "markdownDescription": "%config.kratos.problemtypes.extraPaths.markdownDescription%"
++        },
++        "kratos.materials.extraPaths": {
++          "type": "array",
++          "items": {
++            "type": "string"
++          },
++          "default": [
++            ".kratos/materials"
++          ],
++          "markdownDescription": "%config.kratos.materials.extraPaths.markdownDescription%"
++        },
+         "kratos.recipes.extraPaths": {
+           "type": "array",
+           "items": {
+@@ -914,6 +1128,24 @@
+           ],
+           "markdownDescription": "%config.kratos.recipes.extraPaths.markdownDescription%"
+         },
++        "kratos.flowgraph.splitOrientation": {
++          "type": "string",
++          "enum": [
++            "horizontal",
++            "vertical"
++          ],
++          "enumDescriptions": [
++            "%config.kratos.flowgraph.splitOrientation.enumDescriptions.0%",
++            "%config.kratos.flowgraph.splitOrientation.enumDescriptions.1%"
++          ],
++          "default": "horizontal",
++          "markdownDescription": "%config.kratos.flowgraph.splitOrientation.markdownDescription%"
++        },
++        "kratos.flowgraph.assetPathOverride": {
++          "type": "string",
++          "default": "",
++          "markdownDescription": "%config.kratos.flowgraph.assetPathOverride.markdownDescription%"
++        },
+         "kratos.preview.autoSave": {
+           "type": "boolean",
+           "default": false,
+@@ -984,6 +1216,60 @@
+           "default": "essential",
+           "scope": "window",
+           "markdownDescription": "%config.kratos.preview.ribbonCommands.markdownDescription%"
++        },
++        "kratos.run.launchMode": {
++          "type": "string",
++          "enum": [
++            "output",
++            "terminal"
++          ],
++          "default": "output",
++          "enumDescriptions": [
++            "%config.kratos.run.launchMode.enumDescriptions.0%",
++            "%config.kratos.run.launchMode.enumDescriptions.1%"
++          ],
++          "markdownDescription": "%config.kratos.run.launchMode.markdownDescription%"
++        },
++        "kratos.run.isolate": {
++          "type": "boolean",
++          "default": false,
++          "scope": "resource",
++          "markdownDescription": "%config.kratos.run.isolate.markdownDescription%"
++        },
++        "kratos.run.runsFolder": {
++          "type": "string",
++          "default": "runs",
++          "scope": "resource",
++          "markdownDescription": "%config.kratos.run.runsFolder.markdownDescription%"
++        },
++        "kratos.run.stopOnWindowClose": {
++          "type": "boolean",
++          "default": true,
++          "markdownDescription": "%config.kratos.run.stopOnWindowClose.markdownDescription%"
++        },
++        "kratos.run.guardWallClockSeconds": {
++          "type": "number",
++          "default": 0,
++          "scope": "resource",
++          "markdownDescription": "%config.kratos.run.guardWallClockSeconds.markdownDescription%"
++        },
++        "kratos.run.guardDivergenceFactor": {
++          "type": "number",
++          "default": 0,
++          "scope": "resource",
++          "markdownDescription": "%config.kratos.run.guardDivergenceFactor.markdownDescription%"
++        },
++        "kratos.run.guardPlateauWindowFrames": {
++          "type": "integer",
++          "default": 0,
++          "scope": "resource",
++          "markdownDescription": "%config.kratos.run.guardPlateauWindowFrames.markdownDescription%"
++        },
++        "kratos.run.guardPlateauTolerance": {
++          "type": "number",
++          "default": 0,
++          "scope": "resource",
++          "markdownDescription": "%config.kratos.run.guardPlateauTolerance.markdownDescription%"
+         }
+       }
+     },
+@@ -1000,8 +1286,19 @@
+           "group": "navigation"
+         }
+       ],
+-      "editor/context": [],
++      "editor/context": [
++        {
++          "command": "kratos.materials.previewTables",
++          "when": "resourceExtname == .json && resourceFilename =~ /material/i",
++          "group": "navigation"
++        }
++      ],
+       "explorer/context": [
++        {
++          "command": "kratos.materials.previewTables",
++          "when": "resourceExtname == .json && resourceFilename =~ /material/i",
++          "group": "navigation"
++        },
+         {
+           "command": "kratos.mdpa.openPreview",
+           "when": "resourceExtname == .mdpa",
+@@ -1014,6 +1311,21 @@
+         }
+       ],
+       "view/title": [
++        {
++          "command": "kratos.runs.stopAll",
++          "when": "(view == kratos.runs || view == kratos.runsSidebar)",
++          "group": "navigation@1"
++        },
++        {
++          "command": "kratos.runs.clearFinished",
++          "when": "(view == kratos.runs || view == kratos.runsSidebar)",
++          "group": "navigation@2"
++        },
++        {
++          "command": "kratos.runs.refresh",
++          "when": "(view == kratos.runs || view == kratos.runsSidebar)",
++          "group": "navigation@3"
++        },
+         {
+           "command": "kratos.recent.clear",
+           "when": "view == kratos.recentMeshes",
+@@ -1021,6 +1333,89 @@
+         }
+       ],
+       "view/item/context": [
++        {
++          "command": "kratos.runs.stop",
++          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\.(starting|running|detached)$/",
++          "group": "inline@1"
++        },
++        {
++          "command": "kratos.runs.showLog",
++          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\./",
++          "group": "inline@2"
++        },
++        {
++          "command": "kratos.runs.openResults",
++          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\./",
++          "group": "inline@3"
++        },
++        {
++          "command": "kratos.runs.openStageResults",
++          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem == stageResult"
++        },
++        {
++          "command": "kratos.runs.packResults",
++          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\.(finished|failed|cancelled|orphaned)$/"
++        },
++        {
++          "command": "kratos.runs.exportResults",
++          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\./"
++        },
++        {
++          "command": "kratos.runs.exportConvergence",
++          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\./"
++        },
++        {
++          "command": "kratos.runs.plotConvergence",
++          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\./"
++        },
++        {
++          "command": "kratos.runs.plotOptimization",
++          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\./"
++        },
++        {
++          "command": "kratos.runs.openDesignFields",
++          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\./"
++        },
++        {
++          "command": "kratos.runs.exportOptimizedCad",
++          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\./"
++        },
++        {
++          "command": "kratos.runs.plotSingularValues",
++          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\./"
++        },
++        {
++          "command": "kratos.runs.showHromElements",
++          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\./"
++        },
++        {
++          "command": "kratos.runs.exportMonitors",
++          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\./"
++        },
++        {
++          "command": "kratos.runs.plotMonitors",
++          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\./"
++        },
++        {
++          "command": "kratos.runs.plotMonitorPair",
++          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\./"
++        },
++        {
++          "command": "kratos.runs.revealCase",
++          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\./"
++        },
++        {
++          "command": "kratos.runs.compare",
++          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\.(finished|failed|cancelled)$/"
++        },
++        {
++          "command": "kratos.runs.quantityAcrossRuns",
++          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\.(finished|failed|cancelled)$/"
++        },
++        {
++          "command": "kratos.runs.remove",
++          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\.(finished|failed|cancelled|orphaned)$/"
++        },
+         {
+           "command": "kratos.recent.remove",
+           "when": "view == kratos.recentMeshes && viewItem == kratosRecentMesh",
+@@ -1028,6 +1423,42 @@
+         }
+       ],
+       "commandPalette": [
++        {
++          "command": "kratos.runs.stop",
++          "when": "false"
++        },
++        {
++          "command": "kratos.runs.showLog",
++          "when": "false"
++        },
++        {
++          "command": "kratos.runs.openResults",
++          "when": "false"
++        },
++        {
++          "command": "kratos.runs.openStageResults",
++          "when": "false"
++        },
++        {
++          "command": "kratos.runs.remove",
++          "when": "false"
++        },
++        {
++          "command": "kratos.runs.revealCase",
++          "when": "false"
++        },
++        {
++          "command": "kratos.runs.compare",
++          "when": "false"
++        },
++        {
++          "command": "kratos.runs.quantityAcrossRuns",
++          "when": "false"
++        },
++        {
++          "command": "kratos.runs.refresh",
++          "when": "false"
++        },
+         {
+           "command": "kratos.recent.open",
+           "when": "false"
+@@ -1035,6 +1466,54 @@
+         {
+           "command": "kratos.recent.remove",
+           "when": "false"
++        },
++        {
++          "command": "kratos.runs.packResults",
++          "when": "false"
++        },
++        {
++          "command": "kratos.runs.exportResults",
++          "when": "false"
++        },
++        {
++          "command": "kratos.runs.exportConvergence",
++          "when": "false"
++        },
++        {
++          "command": "kratos.runs.plotConvergence",
++          "when": "false"
++        },
++        {
++          "command": "kratos.runs.plotOptimization",
++          "when": "false"
++        },
++        {
++          "command": "kratos.runs.openDesignFields",
++          "when": "false"
++        },
++        {
++          "command": "kratos.runs.exportOptimizedCad",
++          "when": "false"
++        },
++        {
++          "command": "kratos.runs.plotSingularValues",
++          "when": "false"
++        },
++        {
++          "command": "kratos.runs.showHromElements",
++          "when": "false"
++        },
++        {
++          "command": "kratos.runs.exportMonitors",
++          "when": "false"
++        },
++        {
++          "command": "kratos.runs.plotMonitors",
++          "when": "false"
++        },
++        {
++          "command": "kratos.runs.plotMonitorPair",
++          "when": "false"
+         }
+       ]
+     },
+@@ -1066,7 +1545,7 @@
+     "vtkwasm:fetch": "node scripts/vtk-wasm/fetch.mjs --candidate latest-9.7.20261220",
+     "vtkwasm:prepare": "node scripts/vtk-wasm/prepare-assets.mjs",
+     "build:tests": "tsc -p ./tsconfig.test.json",
+-    "test": "npm run build:tests && node --test \"out/test/**/*.test.js\"",
++    "test": "npm run build:tests && node --test out/test/",
+     "docs:reference": "npm run build:tests && node scripts/gen-docs-reference.mjs",
+     "docs:workflow-gif": "node scripts/screenshots/workflow-gif.mjs",
+     "mcp": "node dist/mcpServer.js",
+@@ -1168,6 +1647,9 @@
+     "reinstall": "bash scripts/reinstall-local.sh"
+   },
+   "devDependencies": {
++    "@types/cors": "^2.8.17",
++    "@types/ejs": "^3.1.5",
++    "@types/express": "^5.0.6",
+     "@types/node": "^26.6.12",
+     "@types/vscode": "^1.150.0",
+     "@vscode/vsce": "^4.1.1",
+@@ -1176,15 +1658,20 @@
+   },
+   "dependencies": {
+     "@kitware/vtk.js": "^38.3.1",
++    "@kratos-flowgraph/flowgraph": "^1.1.0",
+     "@loumalouomega/mmg-wasm": "^0.1.0",
+     "@meshioplusplus/wasm": "^23.0.0",
+     "@modelcontextprotocol/sdk": "^1.32.3",
+     "cdt2d": "^1.0.0",
++    "cors": "^2.8.5",
++    "ejs": "^7.0.2",
++    "express": "^5.3.0",
+     "gifenc": "1.0.3",
+     "kkss-common": "1.0.3",
+     "mediabunny": "1.66.8",
+     "plotly.js-strict-dist-min": "4.3.1",
+     "polygon-clipping": "^0.15.7",
++    "pyodide": "^314.0.8",
+     "seek-bzip": "^2.0.0",
+     "zod": "^4.6.7"
+   },
+@@ -1211,6 +1698,9 @@
+     "@kitware/vtk.js": {
+       "shelljs": "^0.10.0"
+     },
++    "@kratos-flowgraph/flowgraph": {
++      "ejs": "^6.0.1"
++    },
+     "@vscode/vsce": {
+       "minimatch": "^11.0.1"
+     }
 diff --git b/package.nls.de.json a/package.nls.de.json
-index b41a7110..1be92883 100644
+index b41a7110..5e4504ae 100644
 --- b/package.nls.de.json
 +++ a/package.nls.de.json
 @@ -1,4 +1,5 @@
@@ -1296,11 +1944,10 @@ index b41a7110..1be92883 100644
    "config.kratos.preview.autoSave.markdownDescription": "Erlaubt `#files.autoSave#` von VS Code, Netzvorschauen auf die Platte zurückzuschreiben. Standardmäßig aus: Das Speichern einer Vorschau serialisiert das ganze Netz über die Quelldatei neu und kann Kommentare und Formatierung verlieren, und die einmalige Überschreibwarnung erscheint nach dem Akzeptieren nicht wieder — bei aktiviertem Autospeichern würde jede Bearbeitung die geöffnete Datei still überschreiben. Ist dies aus, wird ein automatisches Speichern verweigert und der Tab bleibt schlicht als ungespeichert markiert; `Ctrl+S` und **File ▸ Save** funktionieren weiterhin.",
    "config.kratos.export.provenance.markdownDescription": "Wo ein Export seine Herkunft verzeichnet. Das Export-Bericht-Panel zeigt beibehaltene/verwandelte/weggelassene/unverifizierte Daten unabhängig von dieser Einstellung. Natives MDPA, VTK-XML (inkl. VTM-Kinder), OBJ und PLY betten sichere Kommentare ein; Legacy-VTK nutzt einen 255-Byte-Titel und warnt bei Kürzung. STL und temporale XDMF haben keinen Einbettungsplatz: Nutzen Sie `sidecar` für ihren vollständigen Datensatz. Serien teilen eine Collection-Sidecar; Problem speichern bettet einen separaten Datensatz ein, ohne Quellnetz-Bytes neu zu schreiben.",
    "config.kratos.export.provenance.enumDescriptions.0": "Herkunft in unterstützte native Kommentare/Header oder meshio++-Slots einbetten; Problemarchive betten einen separaten Herkunftsdatensatz ein.",
-@@ -81,5 +124,14 @@
+@@ -81,5 +124,15 @@
    "config.kratos.preview.renderer.markdownDescription": "Render-Backend für Netzvorschauen. **VTK-wasm** ist der Standard: VTKs eigener C++-Renderer, kompiliert zu WebAssembly und mit der Erweiterung ausgeliefert (kein Download zur Laufzeit). **vtk.js** bleibt als Legacy-Fallback erhalten. Die Einstellung gilt für danach geöffnete Vorschauen; kann VTK-wasm nicht starten, fällt die Vorschau automatisch auf vtk.js zurück und sagt warum.",
    "config.kratos.preview.renderer.enumDescriptions.0": "VTK-wasm (Standard) — VTKs eigener C++-Renderer, kompiliert zu WebAssembly. Braucht WebAssembly JSPI (VS Code 1.138+ Desktop und aktuelles Chromium haben es); fällt automatisch auf vtk.js zurück, wenn er nicht starten kann.",
    "config.kratos.preview.renderer.enumDescriptions.1": "vtk.js (Legacy) — der bisherige reine JavaScript-Renderer, als Fallback erhalten.",
--  "command.kratos.mdpa.editConstraints.title": "Mehrpunktbedingungen"
 +  "config.kratos.run.launchMode.markdownDescription": "Wie `Run case` den Solver startet. `output` wird verfolgt; `terminal` ist interaktiv, aber nicht verfolgt.",
 +  "config.kratos.run.launchMode.enumDescriptions.0": "Den Solver als verfolgten Kindprozess ausführen, mit seiner Ausgabe in einem Output-Kanal. Gibt einen echten Exit-Code, Live-Fortschritt und ein funktionierendes Stoppen.",
 +  "config.kratos.run.launchMode.enumDescriptions.1": "In einem integrierten Terminal ausführen, wie bisher. Interaktiv (Prompts, conda activate), aber ein Terminal kann nicht melden, wann der Solver beendet, der Lauf wird daher als „abgetrennt“ geführt und sein Status nicht verfolgt.",
@@ -1310,10 +1957,11 @@ index b41a7110..1be92883 100644
 +  "config.kratos.run.guardWallClockSeconds.markdownDescription": "Laufwache (Roadmap-Item 104): einen verfolgten Lauf nach dieser Sekundenanzahl über die kooperative Leiter stoppen, damit der letzte Frame finalisiert wird. `0` (Standard) deaktiviert die Wache; ein `guards`-Wert je Lauf überschreibt sie.",
 +  "config.kratos.run.guardDivergenceFactor.markdownDescription": "Laufwache (Roadmap-Item 104): einen verfolgten Lauf stoppen, wenn das neueste Konvergenzresiduum ein Vielfaches des bisher besten erreicht (nach Aufwärmphase) oder ein Schritt kein brauchbares Residuum veröffentlicht. Über 1 zum Aktivieren; `0` (Standard) deaktiviert. Ein `guards`-Wert je Lauf überschreibt sie.",
 +  "config.kratos.run.guardPlateauWindowFrames.markdownDescription": "Laufwache (Roadmap-Item 104): einen verfolgten Lauf stoppen, wenn jeder gespeicherte Monitor sich über diese Anzahl ausgewerteter Frames um höchstens die Plateau-Toleranz änderte. Mindestens 2 zum Aktivieren; `0` (Standard) deaktiviert. Ein `guards`-Wert je Lauf überschreibt sie.",
-+  "config.kratos.run.guardPlateauTolerance.markdownDescription": "Laufwache (Roadmap-Item 104): die absolute Änderung je Monitor (in der eigenen Einheit jedes Monitors), innerhalb derer das Plateau-Fenster bleiben muss. `0` bedeutet exakt zur Ruhe gekommen. Aktiviert nur mit einem Plateau-Fenster von mindestens 2 Frames."
++  "config.kratos.run.guardPlateauTolerance.markdownDescription": "Laufwache (Roadmap-Item 104): die absolute Änderung je Monitor (in der eigenen Einheit jedes Monitors), innerhalb derer das Plateau-Fenster bleiben muss. `0` bedeutet exakt zur Ruhe gekommen. Aktiviert nur mit einem Plateau-Fenster von mindestens 2 Frames.",
+   "command.kratos.mdpa.editConstraints.title": "Mehrpunktbedingungen"
  }
 diff --git b/package.nls.es.json a/package.nls.es.json
-index 82e9f10f..2f7e94ac 100644
+index 82e9f10f..8e636112 100644
 --- b/package.nls.es.json
 +++ a/package.nls.es.json
 @@ -1,4 +1,5 @@
@@ -1396,11 +2044,10 @@ index 82e9f10f..2f7e94ac 100644
    "config.kratos.preview.autoSave.markdownDescription": "Permite que `#files.autoSave#` de VS Code escriba las vistas previas de malla de vuelta al disco. Desactivado por defecto: guardar una vista previa reserializa la malla completa sobre el archivo fuente y puede perder comentarios y formato, y la advertencia única de sobrescritura no vuelve a mostrarse una vez aceptada, así que con el autoguardado activado cada edición reescribiría silenciosamente el archivo abierto. Cuando está desactivado, un guardado automático se rechaza y la pestaña simplemente permanece marcada como no guardada; `Ctrl+S` y **File ▸ Save** siguen funcionando.",
    "config.kratos.export.provenance.markdownDescription": "Dónde registra una exportación su procedencia. El panel Export Report muestra los datos conservados/transformados/omitidos/no verificados independientemente de este ajuste. MDPA nativo, VTK XML (incluidos los hijos VTM), OBJ y PLY incrustan comentarios seguros; el VTK heredado usa un título de 255 bytes y avisa al truncar. STL y XDMF temporal no tienen dónde incrustar: use `sidecar` para su registro completo. Las series comparten un sidecar de colección; Guardar problema incrusta un registro separado sin reescribir los bytes de la malla fuente.",
    "config.kratos.export.provenance.enumDescriptions.0": "Incrustar procedencia en comentarios/encabezados nativos compatibles o en los huecos de meshio++; los archivos de problema incrustan un registro de procedencia separado.",
-@@ -81,5 +124,14 @@
+@@ -81,5 +124,15 @@
    "config.kratos.preview.renderer.markdownDescription": "Backend de renderizado para las vistas previas de malla. **VTK-wasm** es el predeterminado: el renderizador C++ propio de VTK compilado a WebAssembly, incluido con la extensión (sin descarga en tiempo de ejecución). **vtk.js** se mantiene como respaldo heredado. El ajuste se aplica a las vistas abiertas después de cambiarlo; si VTK-wasm no puede iniciar, la vista previa vuelve automáticamente a vtk.js y dice por qué.",
    "config.kratos.preview.renderer.enumDescriptions.0": "VTK-wasm (predeterminado): el renderizador C++ propio de VTK compilado a WebAssembly. Necesita WebAssembly JSPI (lo tienen VS Code 1.138+ de escritorio y Chromium reciente); vuelve automáticamente a vtk.js cuando no puede iniciar.",
    "config.kratos.preview.renderer.enumDescriptions.1": "vtk.js (heredado): el renderizador heredado en JavaScript puro, mantenido como respaldo.",
--  "command.kratos.mdpa.editConstraints.title": "Restricciones multipunto"
 +  "config.kratos.run.launchMode.markdownDescription": "Cómo lanza `Run case` el solver. `output` es rastreado; `terminal` es interactivo pero no rastreado.",
 +  "config.kratos.run.launchMode.enumDescriptions.0": "Ejecutar el solver como proceso hijo rastreado, con su salida en un canal Output. Da un código de salida real, progreso en vivo y un Stop funcional.",
 +  "config.kratos.run.launchMode.enumDescriptions.1": "Ejecutar en un terminal integrado, como antes. Interactivo (indicadores, conda activate), pero un terminal no puede informar cuándo sale el solver, así que la corrida aparece como «desconectada» y su estado no se rastrea.",
@@ -1410,10 +2057,11 @@ index 82e9f10f..2f7e94ac 100644
 +  "config.kratos.run.guardWallClockSeconds.markdownDescription": "Guarda de corrida (roadmap item 104): detener una corrida rastreada tras este número de segundos, por la escalera cooperativa para que se finalice el último fotograma. `0` (predeterminado) desactiva la guarda; un valor `guards` por corrida la sobrescribe.",
 +  "config.kratos.run.guardDivergenceFactor.markdownDescription": "Guarda de corrida (roadmap item 104): detener una corrida rastreada cuando el último residual de convergencia alcanza este múltiplo del mejor visto hasta ahora (tras un calentamiento), o cuando un paso no publica un residual utilizable. Mayor que 1 para armar; `0` (predeterminado) desactiva. Un valor `guards` por corrida la sobrescribe.",
 +  "config.kratos.run.guardPlateauWindowFrames.markdownDescription": "Guarda de corrida (roadmap item 104): detener una corrida rastreada cuando cada monitor guardado cambió como máximo la tolerancia de meseta durante este número de fotogramas evaluados. Al menos 2 para armar; `0` (predeterminado) desactiva. Un valor `guards` por corrida la sobrescribe.",
-+  "config.kratos.run.guardPlateauTolerance.markdownDescription": "Guarda de corrida (roadmap item 104): el cambio absoluto por monitor (en la unidad propia de cada monitor) dentro del cual debe permanecer la ventana de meseta. `0` significa exactamente asentado. Solo se arma con una ventana de meseta de al menos 2 fotogramas."
++  "config.kratos.run.guardPlateauTolerance.markdownDescription": "Guarda de corrida (roadmap item 104): el cambio absoluto por monitor (en la unidad propia de cada monitor) dentro del cual debe permanecer la ventana de meseta. `0` significa exactamente asentado. Solo se arma con una ventana de meseta de al menos 2 fotogramas.",
+   "command.kratos.mdpa.editConstraints.title": "Restricciones multipunto"
  }
 diff --git b/package.nls.fr.json a/package.nls.fr.json
-index 98c6e1f0..bf2d5f9e 100644
+index 98c6e1f0..15c9309d 100644
 --- b/package.nls.fr.json
 +++ a/package.nls.fr.json
 @@ -1,4 +1,5 @@
@@ -1496,11 +2144,10 @@ index 98c6e1f0..bf2d5f9e 100644
    "config.kratos.preview.autoSave.markdownDescription": "Autorise `#files.autoSave#` de VS Code à réécrire les aperçus de maillage sur le disque. Désactivé par défaut : enregistrer un aperçu resérialise tout le maillage sur le fichier source et peut perdre commentaires et mise en forme, et l'avertissement unique d'écrasement ne réapparaît pas une fois accepté — avec l'enregistrement automatique activé, chaque modification réécrirait silencieusement le fichier ouvert. Lorsqu'il est désactivé, un enregistrement automatique est refusé et l'onglet reste simplement marqué non enregistré ; `Ctrl+S` et **File ▸ Save** fonctionnent toujours.",
    "config.kratos.export.provenance.markdownDescription": "Où un export enregistre sa provenance. Le panneau Export Report affiche les données conservées/transformées/omises/non vérifiées quel que soit ce réglage. MDPA natif, VTK XML (y compris les enfants VTM), OBJ et PLY incorporent des commentaires sûrs ; le VTK hérité utilise un titre de 255 octets et avertit en cas de troncature. STL et XDMF temporel n'ont aucun emplacement d'incorporation : utilisez `sidecar` pour leur enregistrement complet. Les séries partagent un sidecar de collection ; Enregistrer le problème incorpore un enregistrement séparé sans réécrire les octets du maillage source.",
    "config.kratos.export.provenance.enumDescriptions.0": "Incorporer la provenance dans les commentaires/en-têtes natifs pris en charge ou les emplacements meshio++ ; les archives de problème incorporent un enregistrement de provenance séparé.",
-@@ -81,5 +124,14 @@
+@@ -81,5 +124,15 @@
    "config.kratos.preview.renderer.markdownDescription": "Backend de rendu pour les aperçus de maillage. **VTK-wasm** est la valeur par défaut : le moteur de rendu C++ propre de VTK compilé en WebAssembly, livré avec l'extension (aucun téléchargement à l'exécution). **vtk.js** est conservé comme solution de repli héritée. Le réglage s'applique aux aperçus ouverts après sa modification ; si VTK-wasm ne peut pas démarrer, l'aperçu retombe automatiquement sur vtk.js et explique pourquoi.",
    "config.kratos.preview.renderer.enumDescriptions.0": "VTK-wasm (par défaut) — le moteur de rendu C++ propre de VTK compilé en WebAssembly. Nécessite WebAssembly JSPI (VS Code 1.138+ bureau et Chromium récent l'ont) ; retombe automatiquement sur vtk.js lorsqu'il ne peut pas démarrer.",
    "config.kratos.preview.renderer.enumDescriptions.1": "vtk.js (hérité) — l'ancien moteur de rendu en JavaScript pur, conservé comme solution de repli.",
--  "command.kratos.mdpa.editConstraints.title": "Contraintes multipoints"
 +  "config.kratos.run.launchMode.markdownDescription": "Comment `Run case` lance le solveur. `output` est suivi ; `terminal` est interactif mais non suivi.",
 +  "config.kratos.run.launchMode.enumDescriptions.0": "Exécuter le solveur comme processus enfant suivi, avec sa sortie dans un canal Output. Donne un vrai code de sortie, une progression en direct et un arrêt fonctionnel.",
 +  "config.kratos.run.launchMode.enumDescriptions.1": "Exécuter dans un terminal intégré, comme avant. Interactif (invites, conda activate), mais un terminal ne peut pas dire quand le solveur se termine, le calcul est donc listé comme « détaché » et son état n'est pas suivi.",
@@ -1510,10 +2157,11 @@ index 98c6e1f0..bf2d5f9e 100644
 +  "config.kratos.run.guardWallClockSeconds.markdownDescription": "Garde de calcul (roadmap item 104) : arrêter un calcul suivi après ce nombre de secondes, par l'échelle coopérative afin que la dernière image soit finalisée. `0` (défaut) désactive la garde ; une valeur `guards` par calcul la remplace.",
 +  "config.kratos.run.guardDivergenceFactor.markdownDescription": "Garde de calcul (roadmap item 104) : arrêter un calcul suivi lorsque le dernier résidu de convergence atteint ce multiple du meilleur vu jusqu'ici (après un échauffement), ou lorsqu'un pas ne publie aucun résidu utilisable. Supérieur à 1 pour armer ; `0` (défaut) désactive. Une valeur `guards` par calcul la remplace.",
 +  "config.kratos.run.guardPlateauWindowFrames.markdownDescription": "Garde de calcul (roadmap item 104) : arrêter un calcul suivi lorsque chaque moniteur enregistré a changé d'au plus la tolérance de plateau sur ce nombre d'images évaluées. Au moins 2 pour armer ; `0` (défaut) désactive. Une valeur `guards` par calcul la remplace.",
-+  "config.kratos.run.guardPlateauTolerance.markdownDescription": "Garde de calcul (roadmap item 104) : la variation absolue par moniteur (dans l'unité propre de chaque moniteur) dans laquelle la fenêtre de plateau doit rester. `0` signifie exactement settled. Ne s'arme qu'avec une fenêtre de plateau d'au moins 2 images."
++  "config.kratos.run.guardPlateauTolerance.markdownDescription": "Garde de calcul (roadmap item 104) : la variation absolue par moniteur (dans l'unité propre de chaque moniteur) dans laquelle la fenêtre de plateau doit rester. `0` signifie exactement settled. Ne s'arme qu'avec une fenêtre de plateau d'au moins 2 images.",
+   "command.kratos.mdpa.editConstraints.title": "Contraintes multipoints"
  }
 diff --git b/package.nls.json a/package.nls.json
-index f621422a..51b2a412 100644
+index f621422a..77a6b7fc 100644
 --- b/package.nls.json
 +++ a/package.nls.json
 @@ -1,6 +1,7 @@
@@ -1602,12 +2250,10 @@ index f621422a..51b2a412 100644
    "config.kratos.preview.autoSave.markdownDescription": "Let VS Code's `#files.autoSave#` write mesh previews back to disk. Off by default: saving a preview re-serialises the whole mesh over the source file and can drop comments and formatting, and the one-time overwrite warning is not shown again once accepted — so with auto-save enabled every edit would silently rewrite the file you opened. When this is off, an automatic save is refused and the tab simply stays marked as unsaved; `Ctrl+S` and **File ▸ Save** still work.",
    "config.kratos.export.provenance.markdownDescription": "Where an export records its provenance. The Export Report panel shows retained/transformed/omitted/unverified data regardless of this setting. Native MDPA, VTK XML (including VTM children), OBJ and PLY embed safe comments; legacy VTK uses a 255-byte title and warns on truncation. STL and temporal XDMF have no embedding slot: use `sidecar` for their complete record. Series share one collection sidecar; Save problem embeds a separate record without rewriting source mesh bytes.",
    "config.kratos.export.provenance.enumDescriptions.0": "Embed provenance in supported native comments/headers or meshio++ slots; problem archives embed a separate provenance record.",
-@@ -92,6 +137,15 @@
+@@ -92,6 +137,16 @@
    "config.kratos.preview.renderer.markdownDescription": "Rendering backend for mesh previews. **VTK-wasm** is the default: VTK's own C++ renderer compiled to WebAssembly, shipped with the extension (no download at runtime). **vtk.js** is retained as a legacy fallback. The setting applies to previews opened after it changes; if VTK-wasm cannot start, the preview falls back to vtk.js automatically and says why.",
    "config.kratos.preview.renderer.enumDescriptions.0": "VTK-wasm (default) — VTK's own C++ renderer compiled to WebAssembly. Needs WebAssembly JSPI (VS Code 1.138+ desktop and recent Chromium have it); falls back to vtk.js automatically when it cannot start.",
    "config.kratos.preview.renderer.enumDescriptions.1": "vtk.js (legacy) — the legacy pure-JavaScript renderer, retained as a fallback.",
--  "command.kratos.mdpa.shapeHistory.title": "Shape History…",
--  "command.kratos.mdpa.editConstraints.title": "Multi-point constraints"
 +  "config.kratos.run.launchMode.markdownDescription": "How `Run case` launches the solver. `output` is tracked; `terminal` is interactive but untracked.",
 +  "config.kratos.run.launchMode.enumDescriptions.0": "Run the solver as a tracked child process, with its output in an Output channel. Gives a real exit code, live progress and a working Stop.",
 +  "config.kratos.run.launchMode.enumDescriptions.1": "Run in an integrated terminal, as before. Interactive (prompts, conda activate), but a terminal cannot report when the solver exits, so the run is listed as \"detached\" and its status is not tracked.",
@@ -1618,10 +2264,11 @@ index f621422a..51b2a412 100644
 +  "config.kratos.run.guardDivergenceFactor.markdownDescription": "Run guard (roadmap item 104): stop a tracked run when the latest convergence residual reaches this multiple of the best seen so far (after a warm-up), or a step publishes no usable residual. Above 1 to arm; 0 (default) disables. A per-run `guards` value overrides this.",
 +  "config.kratos.run.guardPlateauWindowFrames.markdownDescription": "Run guard (roadmap item 104): stop a tracked run when every saved monitor changed by at most the plateau tolerance over this many evaluated frames. At least 2 to arm; 0 (default) disables. A per-run `guards` value overrides this.",
 +  "config.kratos.run.guardPlateauTolerance.markdownDescription": "Run guard (roadmap item 104): the absolute per-monitor change (in each monitor's own unit) the plateau window must stay within. 0 means exactly settled. Only arms with a plateau window of at least 2 frames.",
-+  "command.kratos.mdpa.shapeHistory.title": "Shape History…"
+   "command.kratos.mdpa.shapeHistory.title": "Shape History…",
+   "command.kratos.mdpa.editConstraints.title": "Multi-point constraints"
  }
 diff --git b/package.nls.pt-br.json a/package.nls.pt-br.json
-index 2f8192ca..e809bca4 100644
+index 2f8192ca..76237b7e 100644
 --- b/package.nls.pt-br.json
 +++ a/package.nls.pt-br.json
 @@ -1,4 +1,5 @@
@@ -1704,11 +2351,10 @@ index 2f8192ca..e809bca4 100644
    "config.kratos.preview.autoSave.markdownDescription": "Permite que `#files.autoSave#` do VS Code grave as visualizações de malha de volta ao disco. Desativado por padrão: salvar uma visualização resserializa a malha inteira sobre o arquivo de origem e pode perder comentários e formatação, e o aviso único de sobrescrita não volta a aparecer depois de aceito — assim, com o salvamento automático ativado, cada edição reescreveria silenciosamente o arquivo aberto. Quando desativado, um salvamento automático é recusado e a guia simplesmente permanece marcada como não salva; `Ctrl+S` e **File ▸ Save** continuam funcionando.",
    "config.kratos.export.provenance.markdownDescription": "Onde uma exportação registra sua proveniência. O painel Export Report mostra dados retidos/transformados/omitidos/não verificados independentemente desta configuração. MDPA nativo, VTK XML (incluindo filhos VTM), OBJ e PLY incorporam comentários seguros; o VTK legado usa um título de 255 bytes e avisa ao truncar. STL e XDMF temporal não têm onde incorporar: use `sidecar` para o registro completo deles. Séries compartilham um sidecar de coleção; Salvar problema incorpora um registro separado sem reescrever os bytes da malha de origem.",
    "config.kratos.export.provenance.enumDescriptions.0": "Incorporar proveniência em comentários/cabeçalhos nativos suportados ou em slots do meshio++; arquivos de problema incorporam um registro de proveniência separado.",
-@@ -81,5 +124,14 @@
+@@ -81,5 +124,15 @@
    "config.kratos.preview.renderer.markdownDescription": "Backend de renderização para visualizações de malha. **VTK-wasm** é o padrão: o renderizador C++ próprio do VTK compilado para WebAssembly, incluído na extensão (sem download em tempo de execução). **vtk.js** é mantido como fallback legado. A configuração vale para visualizações abertas depois da alteração; se o VTK-wasm não puder iniciar, a visualização volta automaticamente ao vtk.js e diz por quê.",
    "config.kratos.preview.renderer.enumDescriptions.0": "VTK-wasm (padrão) — o renderizador C++ próprio do VTK compilado para WebAssembly. Precisa de WebAssembly JSPI (VS Code 1.138+ desktop e Chromium recente o têm); volta automaticamente ao vtk.js quando não pode iniciar.",
    "config.kratos.preview.renderer.enumDescriptions.1": "vtk.js (legado) — o renderizador legado em JavaScript puro, mantido como fallback.",
--  "command.kratos.mdpa.editConstraints.title": "Restrições multiponto"
 +  "config.kratos.run.launchMode.markdownDescription": "Como `Run case` inicia o solver. `output` é rastreado; `terminal` é interativo, mas não rastreado.",
 +  "config.kratos.run.launchMode.enumDescriptions.0": "Rodar o solver como processo filho rastreado, com sua saída em um canal Output. Fornece um código de saída real, progresso ao vivo e um Stop funcional.",
 +  "config.kratos.run.launchMode.enumDescriptions.1": "Rodar em um terminal integrado, como antes. Interativo (prompts, conda activate), mas um terminal não pode informar quando o solver termina, então a execução é listada como \"destacada\" e seu status não é rastreado.",
@@ -1718,7 +2364,8 @@ index 2f8192ca..e809bca4 100644
 +  "config.kratos.run.guardWallClockSeconds.markdownDescription": "Guarda de execução (item 104 do roadmap): interromper uma execução rastreada após este número de segundos, pela escada cooperativa para que o último frame seja finalizado. `0` (padrão) desativa a guarda; um valor `guards` por execução a substitui.",
 +  "config.kratos.run.guardDivergenceFactor.markdownDescription": "Guarda de execução (item 104 do roadmap): interromper uma execução rastreada quando o último resíduo de convergência atinge este múltiplo do melhor visto até agora (após um aquecimento), ou quando um passo não publica resíduo utilizável. Acima de 1 para armar; `0` (padrão) desativa. Um valor `guards` por execução a substitui.",
 +  "config.kratos.run.guardPlateauWindowFrames.markdownDescription": "Guarda de execução (item 104 do roadmap): interromper uma execução rastreada quando cada monitor salvo mudou no máximo a tolerância de platô durante este número de frames avaliados. Pelo menos 2 para armar; `0` (padrão) desativa. Um valor `guards` por execução a substitui.",
-+  "config.kratos.run.guardPlateauTolerance.markdownDescription": "Guarda de execução (item 104 do roadmap): a variação absoluta por monitor (na unidade própria de cada monitor) dentro da qual a janela de platô deve permanecer. `0` significa exatamente estabilizado. Só arma com uma janela de platô de pelo menos 2 frames."
++  "config.kratos.run.guardPlateauTolerance.markdownDescription": "Guarda de execução (item 104 do roadmap): a variação absoluta por monitor (na unidade própria de cada monitor) dentro da qual a janela de platô deve permanecer. `0` significa exatamente estabilizado. Só arma com uma janela de platô de pelo menos 2 frames.",
+   "command.kratos.mdpa.editConstraints.title": "Restrições multiponto"
  }
 diff --git b/scripts/beam-catalogue.cjs a/scripts/beam-catalogue.cjs
 index 2d74e8a0..694b778b 100644
@@ -2291,7 +2938,7 @@ index 6e953515..064e66d7 100644
  
  import {
 diff --git b/src/extension.ts a/src/extension.ts
-index 8a67cf79..a7adba50 100644
+index 8a67cf79..d51f9bac 100644
 --- b/src/extension.ts
 +++ a/src/extension.ts
 @@ -1,5 +1,6 @@
@@ -2516,11 +3163,9 @@ index 8a67cf79..a7adba50 100644
          ["compareSplit", t("compare another mesh in a split pane")],
          ["dataTable", t("open the data table")],
          ["lighting", t("adjust lighting")],
-@@ -388,8 +515,8 @@ export function activate(context: vscode.ExtensionContext): void {
-         ["bookmarks", t("manage camera bookmarks")],
-         ["record", t("record the viewport")],
+@@ -390,6 +517,7 @@ export function activate(context: vscode.ExtensionContext): void {
          ["propertiesEditor", t("open the Properties editor")],
--        ["editConstraints", t("Create and inspect multi-point constraints")],
+         ["editConstraints", t("Create and inspect multi-point constraints")],
          ["beamDesigner", t("design a beam section")],
 +        ["industrialPortal", t("generate a portal frame")],
          ["commandLine", t("focus the command line")],
@@ -3163,7 +3808,7 @@ index 9b9785fb..909b2ca9 100644
          meshPath: meshPath,
          outputPath: z.string().optional()
 diff --git b/src/mcp/tools.ts a/src/mcp/tools.ts
-index 96218551..44fb0314 100644
+index 96218551..22715ef1 100644
 --- b/src/mcp/tools.ts
 +++ a/src/mcp/tools.ts
 @@ -5,8 +5,26 @@ import { describeExponents } from "../parser/fieldDimensions";
@@ -3172,7 +3817,7 @@ index 96218551..44fb0314 100644
  import { listOpenFoamClouds } from "../parser/openfoamCloud";
 +import { preparedRestart, preparedValues } from "../problemtype/preparation";
 +import { loadShareReached } from "../problemtype/loadSteps";
-+import { readStability } from "../problemtype/stabilityFile";
++import { readAnalysisResults } from "../problemtype/analysisResults";
 +import { checkRestart, resolveStateRestart, restartIdentity } from "../problemtype/restartFile";
  import { computePartMeasures } from "../parser/partMeasuresHost";
  import { measureName, PartMeasures } from "../parser/partMeasures";
@@ -5186,7 +5831,7 @@ index 96218551..44fb0314 100644
 +  const rom = briefRom(path.dirname(abs));
 +  const restartedFrom = preparedRestart(path.dirname(abs));
 +  const values = preparedValues(path.dirname(abs));
-+  const stability = readStability(path.dirname(abs));
++  const stability = readAnalysisResults(path.dirname(abs));
 +  const loadShare = values && convergenceRead.parsed ? loadShareReached(values, convergenceRead.parsed.steps) : undefined;
 +  return {
 +    meshPath: abs,
@@ -8258,7 +8903,7 @@ index 51d76ed5..202fb208 100644
  
  /** The MCP tool table, rendered from `server.registerTool` calls in `src/mcp/register.ts`. */
 diff --git b/src/parser/referenceDocsEs.ts a/src/parser/referenceDocsEs.ts
-index f9e28fa8..215055dc 100644
+index f9e28fa8..7ceb76e1 100644
 --- b/src/parser/referenceDocsEs.ts
 +++ a/src/parser/referenceDocsEs.ts
 @@ -7,10 +7,12 @@
@@ -8324,7 +8969,7 @@ index f9e28fa8..215055dc 100644
    problem_pack: "Empaqueta el problema completo (malla + receta de edición + estado del caso + archivos generados) en un zip.",
    problem_unpack: "Extrae un archivo de problema empaquetado.",
    mesh_section_resultant: "Integra la tracción σ·n sobre un plano de corte a través de un resultado sólido (o suma directamente fuerzas de sección viga/lámina cuando se da `sectionForceField`) para calcular la fuerza total y el momento sobre `referencePoint`, por SubModelPart cruzado. Solo lectura; `outputPath` opcional escribe `.csv`.",
-@@ -346,16 +375,667 @@ const TOOL_DESC_ES: Record<string, string> = {
+@@ -346,16 +375,679 @@ const TOOL_DESC_ES: Record<string, string> = {
    mesh_select: "Evalúa un predicado de selección sobre una malla y devuelve los ids de entidad POR CLASE —la materia prima para `assignProperty` y `createSubModelPartFromSelection` de `mesh_transform`—.",
  };
  
@@ -8401,7 +9046,17 @@ index f9e28fa8..215055dc 100644
 +  Constraints: "Constraints",
 +  Objective: "Objetivo",
 +  Algorithm: "Algoritmo",
++  "Body charge": "Carga volumétrica",
++  "Capacitance between electrodes": "Capacidad entre electrodos",
++  "Charge density [C/m²]": "Densidad de carga [C/m²]",
++  "Charge density [C/m³]": "Densidad de carga [C/m³]",
++  "Electric": "Eléctrico",
++  "Electric field, charge and capacitance between electrodes (ConvectionDiffusionApplication)": "Campo eléctrico, carga y capacidad entre electrodos (ConvectionDiffusionApplication)",
++  "Electrode": "Electrodo",
++  "Electrostatics": "Electrostática",
++  "Insulating body": "Cuerpo aislante",
 +  "Line search": "Búsqueda lineal",
++  "Relative permittivity": "Permitividad relativa",
 +  "Strain energy": "Energía de deformación",
 +  "Linear strain energy": "Energía de deformación lineal",
 +  "Perturbation size": "Tamaño de perturbación",
@@ -8554,6 +9209,8 @@ index f9e28fa8..215055dc 100644
 +  "Fix Y": "Fijar Y",
 +  "Fix Z": "Fijar Z",
 +  "Fixed": "Fijo",
++  "Surface charge": "Carga superficial",
++  "Voltage [V]": "Tensión [V]",
 +
 +  "Fixed temperature": "Temperatura fija",
 +  "Flip normal": "Voltear normal",
@@ -8993,7 +9650,7 @@ index f9e28fa8..215055dc 100644
  };
  
  const HEADER_ES: Record<string, string> = {
-@@ -385,6 +1065,13 @@ export const ES_REFERENCE_LOCALE: ReferenceLocale = {
+@@ -385,6 +1077,13 @@ export const ES_REFERENCE_LOCALE: ReferenceLocale = {
  /** The Spanish reference pages: same islands, localized rendering. */
  export function esReferencePages(tools: readonly McpToolDoc[]): ReferencePage[] {
    const loc = ES_REFERENCE_LOCALE;
@@ -9007,7 +9664,7 @@ index f9e28fa8..215055dc 100644
    return [
      {
        file: "doc/es/reference/commands.md",
-@@ -407,5 +1094,6 @@ export function esReferencePages(tools: readonly McpToolDoc[]): ReferencePage[]
+@@ -407,5 +1106,6 @@ export function esReferencePages(tools: readonly McpToolDoc[]): ReferencePage[]
        islandId: "mcp-tools",
        render: () => renderMcpToolsIsland(tools, loc),
      },
@@ -9690,7 +10347,7 @@ index af85dda1..980e07c7 100644
  
  export type EngineEvent =
 diff --git b/src/test/docLanguages.test.ts a/src/test/docLanguages.test.ts
-index 07c3b1cb..b72da53c 100644
+index 07c3b1cb..dc203108 100644
 --- b/src/test/docLanguages.test.ts
 +++ a/src/test/docLanguages.test.ts
 @@ -18,8 +18,8 @@ const filesIn = (dir: string, ext = ".md"): string[] =>
@@ -9709,7 +10366,7 @@ index 07c3b1cb..b72da53c 100644
    const tools = extractMcpTools(fs.readFileSync(path.join(root, "src/mcp/register.ts"), "utf8"));
    const pages = esReferencePages(tools);
 -  assert.equal(pages.length, 3);
-+  assert.equal(pages.length, 27);
++  assert.equal(pages.length, 28);
    for (const page of pages) {
      const content = fs.readFileSync(path.join(root, page.file), "utf8");
      const head = content.split("\n").slice(0, 8).join("\n");
@@ -12068,7 +12725,7 @@ index 7b6cce86..9f7afa11 100644
      });
    }
 diff --git b/src/webviewChrome.ts a/src/webviewChrome.ts
-index 8afc2efd..1fbe7ed6 100644
+index 8afc2efd..078d5017 100644
 --- b/src/webviewChrome.ts
 +++ a/src/webviewChrome.ts
 @@ -44,7 +44,8 @@ const exportItems = EXPORT_MENU_GROUPS.map(
@@ -12108,17 +12765,15 @@ index 8afc2efd..1fbe7ed6 100644
    compareSplit: "kratos.mdpa.compareInSplit",
    exportReport: "kratos.mdpa.exportReport",
    dataTable: "kratos.mdpa.dataTable",
-@@ -202,8 +205,8 @@ export const MENU_ACTION_COMMANDS: Readonly<Record<string, string>> = {
-   meshSize: "kratos.mdpa.meshSize",
-   spheres: "kratos.mdpa.sphereGlyphs",
+@@ -204,6 +207,7 @@ export const MENU_ACTION_COMMANDS: Readonly<Record<string, string>> = {
    beams: "kratos.mdpa.beamGlyphs",
--  editConstraints: "kratos.mdpa.editConstraints",
+   editConstraints: "kratos.mdpa.editConstraints",
    beamDesigner: "kratos.mdpa.beamDesigner",
 +  industrialPortal: "kratos.mdpa.industrialPortal",
    shells: "kratos.mdpa.shellSections",
    axes: "kratos.mdpa.localAxes",
    volume: "kratos.mdpa.volume",
-@@ -245,6 +248,7 @@ export const ADVANCED_MENU_HTML = `<div id="advanced-popup" class="hidden" role=
+@@ -245,6 +249,7 @@ export const ADVANCED_MENU_HTML = `<div id="advanced-popup" class="hidden" role=
            <button type="button" class="file-menu-item" data-action="modeAnimation" role="menuitem" title="Sweep a vector result as a mode shape over one period, and view real/imaginary pairs as amplitude, phase, real, imaginary or the value at a phase (display only, never saved)">${ic("fieldQuiver")}<span>Mode animation…</span></button>
            <button type="button" class="file-menu-item" data-action="aleQuality" role="menuitem" title="Did the mesh solver keep the fluid mesh valid? Per-frame element measure and shape quality of the deformed mesh against the first frame, with the worst frame and the inverted elements">${ic("quality")}<span>ALE mesh quality…</span></button>
            <button type="button" class="file-menu-item" data-action="shapeHistory" role="menuitem" title="The outline of one SubModelPart, or one isovalue of a nodal field, at several frames of a run, drawn in one view and coloured by time (display only)">${ic("fieldContour")}<span>Shape history…</span></button>
@@ -12126,7 +12781,7 @@ index 8afc2efd..1fbe7ed6 100644
          </details>
          <details class="tb-fold" data-fold="derive">
            <summary>Derive</summary>
-@@ -267,6 +271,7 @@ export const ADVANCED_MENU_HTML = `<div id="advanced-popup" class="hidden" role=
+@@ -267,6 +272,7 @@ export const ADVANCED_MENU_HTML = `<div id="advanced-popup" class="hidden" role=
            <button type="button" class="file-menu-item" data-action="spheres" role="menuitem" title="Render one-node (particle) elements as spheres sized by RADIUS">${ic("spheres")}<span>Spheres…</span></button>
            <button type="button" class="file-menu-item" data-action="beams" role="menuitem" title="Render line (1D) elements as tubes sized by their CROSS_AREA section">${ic("beam")}<span>Beams…</span></button>
            <button type="button" class="file-menu-item" data-action="beamDesigner" role="menuitem" title="Design beam sections and inspect Timoshenko results">${ic("beam")}<span>Section Designer…</span></button>
@@ -12134,7 +12789,7 @@ index 8afc2efd..1fbe7ed6 100644
            <button type="button" class="file-menu-item" data-action="shells" role="menuitem" title="Extrude shell surfaces with THICKNESS into solid slabs, offset by SHELL_OFFSET">${ic("crop")}<span>Shell sections…</span></button>
            <button type="button" class="file-menu-item" data-action="axes" role="menuitem" title="Draw per-element local axes: beam frames from LOCAL_AXIS_2/ANG_ROT, shell frames from the face geometry">${ic("fieldQuiver")}<span>Local axes…</span></button>
            <button type="button" class="file-menu-item" data-action="volume" role="menuitem" title="Show a regular lattice (.vti, sampled grids) as a volume, slices or iso surfaces">${ic("fieldContour")}<span>Volume view…</span></button>
-@@ -278,6 +283,7 @@ export const ADVANCED_MENU_HTML = `<div id="advanced-popup" class="hidden" role=
+@@ -278,6 +284,7 @@ export const ADVANCED_MENU_HTML = `<div id="advanced-popup" class="hidden" role=
          </details>
          <details class="tb-fold" data-fold="workflows">
            <summary>Workflows</summary>
@@ -12142,7 +12797,7 @@ index 8afc2efd..1fbe7ed6 100644
            <button type="button" class="file-menu-item" data-action="exportReport" role="menuitem" title="Inspect the latest export's fidelity and provenance">${ic("info")}<span>Export report…</span></button>
          </details>
          <details class="tb-fold" data-fold="camera">
-@@ -308,7 +314,7 @@ export const VIEW_MENU_HTML = `<div id="view-popup" class="hidden" role="menu">
+@@ -308,7 +315,7 @@ export const VIEW_MENU_HTML = `<div id="view-popup" class="hidden" role="menu">
            <button type="button" class="file-menu-item" data-action="conditionIds" role="menuitemcheckbox" title="Label every condition at its centroid; the nearest ones are kept as you zoom">${ic("nodeIds")}<span>Condition IDs</span></button>
            <button type="button" class="file-menu-item" data-action="lod" role="menuitemcheckbox" title="Draw a decimated surface in place of the full layers — for navigating a big mesh. The mesh itself is untouched; picking is off while it shows">${ic("wireframe")}<span>Level of detail</span></button>
            <button type="button" class="file-menu-item" data-action="curved" role="menuitemcheckbox" title="Draw quadratic cells with their mid-side nodes (curved edges and faces). Display only: the stored cells and every export are unchanged">${ic("wireframe")}<span>Curved quadratic cells</span></button>
@@ -12151,7 +12806,7 @@ index 8afc2efd..1fbe7ed6 100644
            <button type="button" class="file-menu-item" data-action="constraintLinks" role="menuitemcheckbox" title="Draw a line from every slave node to its masters for the multi-point constraints (hanging nodes, tied dofs)">${ic("normals")}<span>Constraint links</span></button>
            <button type="button" class="file-menu-item" data-action="explode" role="menuitemcheckbox" title="Move each top-level SubModelPart away from the model centre. Display only: nothing is edited or written; use the command line to change the factor or restrict it to one axis">${ic("wireframe")}<span>Explode by SubModelPart</span></button>
            <button type="button" class="file-menu-item" data-action="timeExtrude" role="menuitemcheckbox" title="Stack the frames of a 2D result into a 3D block along time (space-time view). Display only: nothing is edited or written; use the command line to change the scale">${ic("wireframe")}<span>Time extrude</span></button>
-@@ -415,6 +421,28 @@ export const CUT_PANEL_HTML = `<button type="button" id="cut-toggle" class="nav-
+@@ -415,6 +422,28 @@ export const CUT_PANEL_HTML = `<button type="button" id="cut-toggle" class="nav-
            <input type="number" id="cut-normal-z" value="1" step="0.1" title="Normal Z" aria-label="Clip normal Z" class="cut-normal-input">
          </span>`;
  
@@ -12180,7 +12835,7 @@ index 8afc2efd..1fbe7ed6 100644
  /**
   * A sidebar section header in CAD-Preview's shape: a chevron BUTTON (the only
   * collapse control — the header itself is not clickable, because headers carry
-@@ -438,7 +466,7 @@ const sectionHeader = (
+@@ -438,7 +467,7 @@ const sectionHeader = (
  
  /**
   * The left sidebar. Top level holds the sections that EDIT the model — Layers,
@@ -12189,7 +12844,7 @@ index 8afc2efd..1fbe7ed6 100644
   * View Layers section (former roadmap item 4: named view annotations, never solver
   * data); the read-only / diagnostic ones (Information) are folded into one
   * collapsed `#advanced-group` card, the split rule CAD-Preview's sidebar uses.
-@@ -446,7 +474,10 @@ const sectionHeader = (
+@@ -446,7 +475,10 @@ const sectionHeader = (
   * `renderOutline()` and the view-layers renderer fill them unchanged.
   * Collapse wiring lives in `webview/sidebar.ts` (`initSidebarSections`), the
   * group's "n of m" availability badge in the same module; styling in
@@ -12201,7 +12856,7 @@ index 8afc2efd..1fbe7ed6 100644
   */
  export const SIDEBAR_HTML = `<aside id="sidebar">
        <section class="sb-section" data-section="layers">
-@@ -1561,6 +1592,36 @@ ${FORMS_181.map((f) => form181Html(f, ic(f.icon as never), ic("play"), ic("stop"
+@@ -1561,6 +1593,36 @@ ${FORMS_181.map((f) => form181Html(f, ic(f.icon as never), ic("play"), ic("stop"
            </div>
          </div>
        </section>
@@ -12238,7 +12893,7 @@ index 8afc2efd..1fbe7ed6 100644
        <!-- Advanced: the read-only / diagnostic sections, folded behind one
             collapsed group so the sidebar's top level holds only what EDITS the
             model (the split rule CAD-Preview's sidebar uses). Each child keeps
-@@ -1628,6 +1689,12 @@ export interface PreviewHtmlOptions {
+@@ -1628,6 +1690,12 @@ export interface PreviewHtmlOptions {
    title: string;
    /** The persisted scene theme, as `data-theme`. */
    theme: string;
@@ -12251,7 +12906,7 @@ index 8afc2efd..1fbe7ed6 100644
    /**
     * Start with the chrome visible and no mesh, instead of behind the loading
     * overlay. An attribute rather than a message: a host round-trip would flash
-@@ -1674,6 +1741,13 @@ export function buildCsp(o: { cspSource: string; nonce: string; renderer?: "vtkj
+@@ -1674,6 +1742,13 @@ export function buildCsp(o: { cspSource: string; nonce: string; renderer?: "vtkj
      `style-src ${o.cspSource} 'unsafe-inline'`,
      `script-src 'nonce-${o.nonce}' 'wasm-unsafe-eval'`,
      `worker-src blob:`,
@@ -12265,7 +12920,7 @@ index 8afc2efd..1fbe7ed6 100644
      `child-src blob:`,
      `connect-src ${o.cspSource}`,
    ].join("; ");
-@@ -1692,6 +1766,10 @@ export function buildCsp(o: { cspSource: string; nonce: string; renderer?: "vtkj
+@@ -1692,6 +1767,10 @@ export function buildCsp(o: { cspSource: string; nonce: string; renderer?: "vtkj
  export function buildPreviewHtml(o: PreviewHtmlOptions): string {
    const csp = buildCsp(o);
  
@@ -12276,7 +12931,7 @@ index 8afc2efd..1fbe7ed6 100644
    const startEmptyAttr = o.startEmpty ? ` data-start-empty="1"` : "";
    const rendererAttr =
      (o.renderer === "vtkwasm" ? ` data-renderer="vtkwasm" data-vtk-wasm-base="${o.vtkWasmBaseUri ?? ""}"` : "") +
-@@ -1712,7 +1790,7 @@ export function buildPreviewHtml(o: PreviewHtmlOptions): string {
+@@ -1712,7 +1791,7 @@ export function buildPreviewHtml(o: PreviewHtmlOptions): string {
     ${o.plotStyleUri ? `<link href="${o.plotStyleUri}" rel="stylesheet" />` : ""}
    <title>${o.title}</title>
  </head>
@@ -12285,7 +12940,7 @@ index 8afc2efd..1fbe7ed6 100644
    ${LOADING_HTML}
    <div id="app" style="display:none">
      ${MENUBAR_HTML}
-@@ -1751,6 +1829,7 @@ export function buildPreviewHtml(o: PreviewHtmlOptions): string {
+@@ -1751,6 +1830,7 @@ export function buildPreviewHtml(o: PreviewHtmlOptions): string {
        </div>
        <div id="render-root"></div>${emptyHint}
        </div>
@@ -13333,7 +13988,7 @@ index ce2c22f9..1e34f52d 100644
   * the older, wider ceiling.
   */
 diff --git b/webview/style.css a/webview/style.css
-index 1a94c805..ddf08698 100644
+index 1a94c805..c0fee255 100644
 --- b/webview/style.css
 +++ a/webview/style.css
 @@ -307,7 +307,7 @@ body {
@@ -14663,24 +15318,7 @@ index 1a94c805..ddf08698 100644
  /* Inspect ▸ Evaluation table: one snapshot row per pick. */
  .inspect-eval-scroll {
    max-height: 160px;
-@@ -5002,7 +5947,7 @@ button.outline-swatch.entity-shape:hover { outline: 1px solid currentColor; }
-   color: var(--vscode-foreground);
-   background: var(--ds-widget-bg, var(--vscode-editor-background));
-   border: 1px solid var(--vscode-contrastBorder, var(--ds-widget-border));
--  border-radius: var(--ui-r-sm);
-+  border-radius: 6px;
-   width: min(520px, 90vw);
-   max-height: 85vh;
-   overflow: auto;
-@@ -5011,14 +5956,14 @@ button.outline-swatch.entity-shape:hover { outline: 1px solid currentColor; }
- #mpc-editor::backdrop { background: rgb(0 0 0 / 35%); }
- #mpc-editor form, #mpc-editor label { display: grid; gap: 6px; min-width: 0; }
- #mpc-editor form { gap: 12px; }
--#mpc-editor h2 { font-size: var(--ui-fs-xl); margin: 0; }
-+#mpc-editor h2 { font-size: 16px; margin: 0; }
- #mpc-editor .mpc-row { display: grid; gap: 8px; grid-template-columns: 1fr 2fr 1fr auto; align-items: end; margin-bottom: 5px; }
- #mpc-editor input, #mpc-editor select {
-   min-width: 0; width: 100%; padding: 6px; box-sizing: border-box;
+@@ -5018,7 +5963,7 @@ button.outline-swatch.entity-shape:hover { outline: 1px solid currentColor; }
    color: var(--vscode-input-foreground); background: var(--vscode-input-background);
    border: 1px solid var(--vscode-input-border, var(--ds-widget-border));
  }

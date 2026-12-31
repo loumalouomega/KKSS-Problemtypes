@@ -42,6 +42,7 @@ export const FAMILIES: { id: ProblemtypeFamily | "other"; label: string }[] = [
   { id: "solid", label: "Solids & structures" },
   { id: "fluid", label: "Fluids" },
   { id: "thermal", label: "Thermal" },
+  { id: "electric", label: "Electric" },
   { id: "coupled", label: "Coupled physics" },
   { id: "particles", label: "Particles & granular" },
   { id: "reduced", label: "Reduced-order models" },

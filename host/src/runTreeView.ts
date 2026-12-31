@@ -58,7 +58,7 @@ import { packSeries } from "./sequenceExport";
 import { t } from "./parser/i18n/runtime";
 import { preparedNames, preparedValues } from "./problemtype/preparation";
 import { loadShareReached } from "./problemtype/loadSteps";
-import { readStability, stabilityRunRows } from "./problemtype/stabilityFile";
+import { readAnalysisResults, analysisResultRows } from "./problemtype/analysisResults";
 
 type Node =
   | { kind: "run"; record: RunRecord }
@@ -170,8 +170,8 @@ class RunTreeProvider implements vscode.TreeDataProvider<Node> {
         out.push({ kind: "detail", label: t("Load reached: {p} %", { p: Math.round(100 * share) }), icon: share < 1 ? "warning" : "check" });
       }
     }
-    const stability = isLive(r) ? undefined : readStability(r.caseDir);
-    for (const row of stability ? stabilityRunRows(stability) : []) {
+    const stability = isLive(r) ? undefined : readAnalysisResults(r.caseDir);
+    for (const row of stability ? analysisResultRows(stability) : []) {
       out.push({ kind: "detail", label: row.label, icon: row.ok ? "check" : "warning" });
     }
     if (r.progress?.optimization) {

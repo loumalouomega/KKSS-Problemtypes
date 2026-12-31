@@ -242,6 +242,7 @@ export type ProblemtypeFamily =
   | "solid"
   | "fluid"
   | "thermal"
+  | "electric"
   | "coupled"
   | "particles"
   | "reduced"
@@ -589,6 +590,10 @@ export interface ProblemtypeDeclaration {
   caseMeshNegate?: { variable: string; when?: VisibleRule | VisibleRule[] }[];
   /** Write the case mesh with boundary Conditions ordered like their element's edge or face. */
   caseMeshOrientBoundary?: boolean;
+  /** The solver's other shapes are unusable: cut quadrilaterals, hexahedra, wedges and pyramids into triangles and tetrahedra. */
+  caseMeshSimplices?: boolean;
+  /** The solver reads material values at the nodes: give each material its own nodes where two meet. */
+  caseMeshSplitMaterials?: boolean;
   /** Repeatable named-entry lists (see `CollectionSpec`), drawn as the "Setup" stage. */
   collections?: CollectionSpec[];
   /**

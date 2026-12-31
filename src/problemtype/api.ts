@@ -35,7 +35,7 @@ const FIELD_TYPES = new Set([
 ]);
 const TARGETS = new Set(["nodes", "surface", "volume", "any"]);
 const CATEGORIES = new Set(["initial", "constraints", "loads", "other"]);
-const FAMILIES = new Set(["solid", "fluid", "thermal", "coupled", "particles", "reduced", "optimization", "workflow"]);
+const FAMILIES = new Set(["solid", "fluid", "thermal", "electric", "coupled", "particles", "reduced", "optimization", "workflow"]);
 
 /** The GiD-standard process lists, always present in the generated document. */
 export const STANDARD_PROCESS_LISTS = [

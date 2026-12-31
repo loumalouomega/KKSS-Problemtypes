@@ -12,7 +12,7 @@ import { generateCase } from "../problemtype/generate";
 import type { ExecutionReceipt } from "../problemtype/runReceipt";
 import { collectExecutionArtifacts } from "../problemtype/runReceiptWriter";
 import { BUCKLING_SCOPE, parseBucklingResults, parseLoadedFrequencies } from "../problemtype/stability";
-import { readStability, stabilityRunRows } from "../problemtype/stabilityFile";
+import { readAnalysisResults, analysisResultRows } from "../problemtype/analysisResults";
 import type { Assignment, CaseState, JsonObject, JsonValue } from "../problemtype/types";
 
 const model = parseMdpa(`Begin Properties 0
@@ -168,12 +168,12 @@ test("results older than the case settings are not shown", (t) => {
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const settings = path.join(dir, "ProjectParameters.json"), results = path.join(dir, "kkss-buckling-v1.json");
   fs.writeFileSync(results, JSON.stringify({ version: 1, status: "ok", factors: [2] }));
-  assert.equal(readStability(dir), undefined);
+  assert.equal(readAnalysisResults(dir), undefined);
   fs.writeFileSync(settings, "{}");
   fs.utimesSync(settings, 100, 100);
-  assert.deepEqual(readStability(dir)?.buckling?.factors, [2]);
+  assert.deepEqual(readAnalysisResults(dir)?.buckling?.factors, [2]);
   fs.utimesSync(results, 50, 50);
-  assert.equal(readStability(dir), undefined);
+  assert.equal(readAnalysisResults(dir), undefined);
 });
 
 test("a run's receipt owns its load factors, and not those of an earlier case", async (t) => {
@@ -191,7 +191,7 @@ test("a run's receipt owns its load factors, and not those of an earlier case", 
 });
 
 test("a finished run states its answer, or why it has none", () => {
-  const labels = (r: Parameters<typeof stabilityRunRows>[0]): [string, boolean][] => stabilityRunRows(r).map((x) => [x.label, x.ok]);
+  const labels = (r: Parameters<typeof analysisResultRows>[0]): [string, boolean][] => analysisResultRows(r).map((x) => [x.label, x.ok]);
   assert.deepEqual(labels({ buckling: { status: "ok", factors: [34.5492], scope: BUCKLING_SCOPE } }), [["Buckles at 34.55 times the loads", true]]);
   assert.deepEqual(labels({ buckling: { status: "ok", factors: [0.5], scope: BUCKLING_SCOPE } }), [["Buckles at 0.5000 times the loads", false]]);
   assert.deepEqual(labels({ buckling: { status: "no_result", factors: [], reason: "tension", scope: BUCKLING_SCOPE } }), [["No buckling load: tension", false]]);

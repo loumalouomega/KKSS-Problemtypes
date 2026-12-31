@@ -87,7 +87,10 @@ Compact reference (mirrors the JavaScript API, spelled snake_case)::
         additionalSettings keys are these names. driver_template ("standard",
         "fsi" or "cosim") picks the shipped driver when there is no main_script
         hook. case_mesh_orient_boundary=True writes the case mesh with boundary
-        Conditions ordered like their element's edge or face. applications = Kratos applications the
+        Conditions ordered like their element's edge or face.
+        case_mesh_simplices=True cuts its elements into triangles or tetrahedra
+        and case_mesh_split_materials=True gives touching materials tied nodes of
+        their own, both for the diffusion solver. applications = Kratos applications the
         case needs beyond the analysis stage's and those its documents name
         (names, or application(name, when=rule)); the generated driver checks
         them before running. output = {"nodal_defaults": [...],
@@ -604,7 +607,7 @@ def define_problemtype(id, name, analysis_stage, model_part_name,
                        applications=None, coupling_interfaces=None,
                        primary_document_name=None, driver_script_name=None,
                        driver_template=None, solver_documents=None,
-                       case_mesh_orient_boundary=False):
+                       case_mesh_orient_boundary=False, case_mesh_simplices=False, case_mesh_split_materials=False):
     """Registers a problemtype; returns its handle (used internally).
 
     See the module docstring for every argument. Raises ``ValueError`` on a
@@ -732,6 +735,12 @@ def define_problemtype(id, name, analysis_stage, model_part_name,
     if case_mesh_orient_boundary:
         # The case mesh orders boundary Conditions like their element's edge or face.
         decl["caseMeshOrientBoundary"] = True
+    if case_mesh_simplices:
+        # The solver's other shapes are unusable: the case mesh holds triangles and tetrahedra.
+        decl["caseMeshSimplices"] = True
+    if case_mesh_split_materials:
+        # The solver reads material values at the nodes: each material gets its own where two meet.
+        decl["caseMeshSplitMaterials"] = True
     handle = _NEXT_HANDLE
     _NEXT_HANDLE += 1
     _REGISTRY[handle] = {

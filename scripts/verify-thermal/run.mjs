@@ -23,11 +23,16 @@
 //       carry ΔT / (L₁/k₁A + R/A + L₂/k₂A) within 1 %; the R = 0 conforming
 //       perfect-contact case reproduces linear conduction to round-off; R = 0
 //       as a layer is refused by name.
+//   128 Electrostatics: concentric spheres match 4πε·ab/(b−a) within 2 % and
+//       improve on refinement; two dielectrics in series, a body charge in part
+//       of a slab and a face charge match their closed forms; the stored energy
+//       is ½CV²; touching electrodes at different voltages are refused; and no
+//       result still carries a thermal name.
 //
 // Usage:
 //   node scripts/verify-thermal/run.mjs [--python /usr/bin/python3]
 //       [--install ~/src/Kratos/bin/Release] [--timeout 180]
-//       [--out /tmp/verify-thermal] [--item 57,58,68,108,109] [--list]
+//       [--out /tmp/verify-thermal] [--item 57,58,68,108,109,128] [--list]
 //
 // Environment: KRATOS_PYTHON and KRATOS_INSTALL override the flags.
 // Requires KratosMultiphysics with StructuralMechanicsApplication,
@@ -51,6 +56,7 @@ const ITEMS = [
   { id: "68", describe: "one-way free/clamped thermal bar closed forms and the two-way staggered shared-mesh solve" },
   { id: "108", describe: "still-air plate matches the hand correlations with/without radiation and tilted 90°" },
   { id: "109", describe: "thermal contact layer carries series conduction and R=0 is the perfect-contact limit" },
+  { id: "128", describe: "electrostatics: concentric spheres, layered capacitor, body and face charges, refusals and names" },
 ];
 
 function args(argv) {
@@ -365,31 +371,30 @@ function boxBarMesh({ L = 1, h = 0.1, nx = 4 } = {}) {
   return lines.join("\n");
 }
 
-/** One hexahedron plate with six outward-oriented quad face conditions. */
-function hexPlateMesh(Lx, Ly, Lz) {
-  const nodes = [
-    [0, 0, 0], [Lx, 0, 0], [Lx, Ly, 0], [0, Ly, 0],
-    [0, 0, Lz], [Lx, 0, Lz], [Lx, Ly, Lz], [0, Ly, Lz],
-  ];
-  const faces = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
-  const lines = [
-    "Begin Properties 0", "End Properties", "Begin Nodes",
-    ...nodes.map((p, i) => `${i + 1} ${p.join(" ")}`),
-    "End Nodes", "Begin Elements Element3D8N", "1 0 1 2 3 4 5 6 7 8", "End Elements",
-    "Begin Conditions SurfaceCondition3D4N",
-    ...faces.map((f, i) => `${i + 1} 0 ${f.map((k) => k + 1).join(" ")}`),
-    "End Conditions",
-  ];
-  const ids = [1, 2, 3, 4, 5, 6, 7, 8];
-  const part = (name, conds) =>
-    [`Begin SubModelPart ${name}`, "  Begin SubModelPartNodes", ...ids.map((x) => `  ${x}`), "  End SubModelPartNodes",
-      ...(conds ? ["  Begin SubModelPartConditions", ...conds.map((x) => `  ${x}`), "  End SubModelPartConditions"] : []), "End SubModelPart"].join("\n");
-  lines.push(
-    ["Begin SubModelPart Parts", "  Begin SubModelPartNodes", ...ids.map((x) => `  ${x}`), "  End SubModelPartNodes",
-      "  Begin SubModelPartElements", "  1", "  End SubModelPartElements", "End SubModelPart"].join("\n"),
-    part("Faces", [1, 2, 3, 4, 5, 6])
-  );
-  return { text: lines.join("\n"), volume: Lx * Ly * Lz, area: 2 * (Lx * Ly + Ly * Lz + Lx * Lz) };
+/** A plate of `cells` hexahedra per direction with outward-oriented quad conditions on its six faces. */
+function hexPlateMesh(Lx, Ly, Lz, cells = [1, 1, 1]) {
+  const L = [Lx, Ly, Lz], [nx, ny, nz] = cells;
+  const id = (i, j, k) => (k * (ny + 1) + j) * (nx + 1) + i + 1;
+  const nodes = [], elements = [], faces = [];
+  for (let k = 0; k <= nz; k++) for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) nodes.push([i, j, k].map((v, d) => (L[d] * v) / cells[d]));
+  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const c = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]].map(([a, b, d]) => id(i + a, j + b, k + d));
+    elements.push(c);
+    const onBoundary = [k === 0, k === nz - 1, j === 0, i === nx - 1, j === ny - 1, i === 0];
+    [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]].forEach((f, side) => {
+      if (onBoundary[side]) faces.push(f.map((n) => c[n]));
+    });
+  }
+  const all = nodes.map((_, i) => i + 1);
+  const text = [
+    "Begin Properties 0", "End Properties", "Begin Nodes", ...nodes.map((p, i) => `${i + 1} ${p.join(" ")}`), "End Nodes",
+    "Begin Elements Element3D8N", ...elements.map((e, i) => `${i + 1} 0 ${e.join(" ")}`), "End Elements",
+    "Begin Conditions SurfaceCondition3D4N", ...faces.map((f, i) => `${i + 1} 0 ${f.join(" ")}`), "End Conditions",
+    smp("Parts", all, elements.map((_, i) => i + 1)),
+    ["Begin SubModelPart Faces", "  Begin SubModelPartNodes", ...all.map((x) => `  ${x}`), "  End SubModelPartNodes",
+      "  Begin SubModelPartConditions", ...faces.map((_, i) => `  ${i + 1}`), "  End SubModelPartConditions", "End SubModelPart"].join("\n"),
+  ].join("\n");
+  return { text, volume: Lx * Ly * Lz, area: 2 * (Lx * Ly + Ly * Lz + Lx * Lz) };
 }
 
 /**
@@ -943,10 +948,12 @@ async function verify108(run) {
     { label: "vertical-radiation", dims: [0.1, 0.1, 0.002], orientation: "vertical", radiation: true },
     { label: "flat-no-radiation", dims: [0.1, 0.002, 0.1], orientation: "flat", radiation: false },
     { label: "flat-radiation", dims: [0.1, 0.002, 0.1], orientation: "flat", radiation: true },
+    { label: "vertical-refined", dims: [0.1, 0.1, 0.002], cells: [8, 8, 1], orientation: "vertical", radiation: false },
+    { label: "flat-refined", dims: [0.1, 0.002, 0.1], cells: [8, 1, 8], orientation: "flat", radiation: false },
   ];
   const handByKey = {};
   for (const c of cases) {
-    const info = hexPlateMesh(...c.dims);
+    const info = hexPlateMesh(...c.dims, c.cells);
     const r = await run(`108-${c.label}`, info.text, plateState(info, { radiation: c.radiation }));
     const model = (await readVtkFrames(r.dir)).at(-1).model;
     const T = nodalField(model, "TEMPERATURE");
@@ -965,7 +972,9 @@ async function verify108(run) {
       switchOk = Math.abs(hand.h - verticalHand.h) > 1 && Math.abs(hand.T - verticalHand.T) > 1;
     }
     add(
-      c.orientation === "flat"
+      c.cells
+        ? `the ${c.orientation} plate gives the same result on a mesh of 8 × 8 cells`
+        : c.orientation === "flat"
         ? `the plate tilted 90° (${c.radiation ? "with" : "without"} radiation) reads the horizontal correlations`
         : `the vertical plate ${c.radiation ? "with" : "without"} radiation matches the hand calculation of the correlations`,
       dT <= 0.1 && dh <= 0.1 && switchOk,
@@ -1077,6 +1086,21 @@ async function verify109(run) {
     }
   );
 
+  // Two materials that share their interface nodes. Kratos reads the conductivity at the
+  // nodes, so without nodes of their own the layer beside the interface would mix the two.
+  const series = contactLayerState({ layer: false });
+  series.materials[1] = { ...series.materials[1], values: { ...series.materials[1].values, CONDUCTIVITY: 1 } };
+  const twoMaterials = await run("109-two-materials", mesh, series);
+  const twoModel = (await readVtkFrames(twoMaterials.dir)).at(-1).model;
+  const twoT = nodalField(twoModel, "TEMPERATURE"), twoCoords = nodeCoords(twoModel);
+  const qSeries = deltaT / (1 / k + 1);
+  let seriesError = 0;
+  twoT.ids.forEach((id, row) => {
+    const [x] = twoCoords.get(id);
+    seriesError = Math.max(seriesError, Math.abs(twoT.values[row] - (x <= 1 ? 300 + (qSeries / k) * x : 400 - qSeries * (2 - x))));
+  });
+  add("two touching materials (50 : 1) follow the exact piecewise linear profile", seriesError < 1e-3, { maxTemperatureError: seriesError });
+
   // R = 0 is the perfect-contact limit: two blocks sharing their interface nodes
   // (no layer assignment) reproduce the linear conduction profile to output
   // precision.
@@ -1115,6 +1139,125 @@ async function verify109(run) {
     /resistance must be greater than zero/.test(refusal),
     { refusal: refusal.split("\n")[0] }
   );
+  return checks;
+}
+
+/**
+ * Tetrahedra between copies of one triangulated layer: `levels` holds the coordinates
+ * of the layer's nodes at each level, `faces` its triangles. Every prism is cut along
+ * the sorted node numbers, so neighbours conform. Returns the nodes and the elements
+ * (rows of 0-based nodes, one prism level after the other).
+ */
+function extrude(levels, faces) {
+  const m = levels[0].length, nodes = levels.flat(), elements = [];
+  for (let l = 0; l < levels.length - 1; l++) for (const f of faces) {
+    const [p, q, r] = [...f].sort((x, y) => x - y).map((x) => x + l * m);
+    for (const t of [[p, q, r, r + m], [p, q, q + m, r + m], [p, p + m, q + m, r + m]]) {
+      const [o, u, v, w] = t.map((k) => nodes[k]);
+      const [e, g, h] = [u, v, w].map((x) => x.map((c, d) => c - o[d]));
+      const volume = e[0] * (g[1] * h[2] - g[2] * h[1]) - e[1] * (g[0] * h[2] - g[2] * h[0]) + e[2] * (g[0] * h[1] - g[1] * h[0]);
+      elements.push(volume > 0 ? t : [t[0], t[2], t[1], t[3]]);
+    }
+  }
+  return { nodes, elements };
+}
+
+const upTo = (n, from = 0) => Array.from({ length: n }, (_, i) => i + from + 1);
+const meshText = ({ nodes, elements }, rest) => [
+  "Begin Properties 0", "End Properties", "Begin Nodes", ...nodes.map((p, i) => `${i + 1} ${p.join(" ")}`), "End Nodes",
+  "Begin Elements Element3D4N", ...elements.map((t, i) => `${i + 1} 0 ${t.map((k) => k + 1).join(" ")}`), "End Elements", ...rest,
+].join("\n");
+
+/** The gap between two concentric spheres: a refined octahedron in `layers` graded shells. */
+function sphereGapMesh(a, b, n, layers) {
+  const points = [], index = new Map(), faces = [];
+  const node = (i, j, k) => {
+    const key = `${i},${j},${k}`;
+    if (!index.has(key)) {
+      const r = Math.hypot(i, j, k);
+      index.set(key, points.push([i / r, j / r, k / r]) - 1);
+    }
+    return index.get(key);
+  };
+  for (const sx of [1, -1]) for (const sy of [1, -1]) for (const sz of [1, -1]) {
+    const at = (i, j) => node(sx * i, sy * j, sz * (n - i - j));
+    for (let i = 0; i < n; i++) for (let j = 0; j < n - i; j++) {
+      faces.push([at(i, j), at(i + 1, j), at(i, j + 1)]);
+      if (i + j < n - 1) faces.push([at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)]);
+    }
+  }
+  const m = points.length;
+  const mesh = extrude(Array.from({ length: layers + 1 }, (_, l) => points.map((p) => p.map((x) => x * a * (b / a) ** (l / layers)))), faces);
+  return meshText(mesh, [smp("Gap", upTo(mesh.nodes.length), upTo(mesh.elements.length)), smp("Inner", upTo(m)), smp("Outer", upTo(m, layers * m))]);
+}
+
+/** A 1 m² slab along x of thickness `L` in `n` layers: parts A (first half) and B, faces X0 and XL. */
+function slabMesh(L, n) {
+  const faces = [[0, 1, 2], [0, 2, 3]];
+  const mesh = extrude(Array.from({ length: n + 1 }, (_, i) => [[0, 0], [1, 0], [1, 1], [0, 1]].map(([y, z]) => [(L * i) / n, y, z])), faces);
+  const side = (level) => faces.map((f) => f.map((k) => 4 * level + k + 1));
+  const part = (name, level, conditions) => [`Begin SubModelPart ${name}`, "Begin SubModelPartNodes", ...upTo(4, 4 * level), "End SubModelPartNodes", "Begin SubModelPartConditions", ...conditions, "End SubModelPartConditions", "End SubModelPart"].join("\n");
+  return meshText(mesh, [
+    "Begin Conditions SurfaceCondition3D3N", ...[...side(0).map((f) => f.reverse()), ...side(n)].map((f, i) => `${i + 1} 0 ${f.join(" ")}`), "End Conditions",
+    smp("A", upTo(4 * (n / 2 + 1)), upTo(3 * n)), smp("B", upTo(4 * (n / 2 + 1), 2 * n), upTo(3 * n, 3 * n)),
+    part("X0", 0, [1, 2]), part("XL", n, [3, 4]),
+  ]);
+}
+
+async function verify128(run) {
+  const { checks, add } = passChecks();
+  const { electrostatics } = out("problemtype/builtins/electrostatics.js");
+  const { defaultCaseState } = out("problemtype/api.js");
+  const { ELECTROSTATICS_RESULTS, VACUUM_PERMITTIVITY: e0, parseElectrostatics } = out("problemtype/electrostatics.js");
+  const solve = async (label, mesh, permittivity, assignments) => {
+    const state = defaultCaseState(electrostatics.decl);
+    state.assignments = [...Object.keys(permittivity).map((p) => ["parts", p, {}]), ...assignments].map(([conditionId, smpPath, values]) => ({ conditionId, smpPath, values }));
+    state.materials = Object.entries(permittivity).map(([smpPath, value]) => ({ smpPath, lawId: "dielectric", values: { RELATIVE_PERMITTIVITY: value } }));
+    const { dir } = await run(label, mesh, state);
+    return { dir, ...parseElectrostatics(fs.readFileSync(path.join(dir, ELECTROSTATICS_RESULTS), "utf8")) };
+  };
+  const off = (value, exact) => Math.abs(value / exact - 1);
+  const electrode = (part, voltage) => ["electrode", part, { voltage }];
+
+  const exact = (4 * Math.PI * e0 * 0.1 * 0.2) / 0.1;
+  const errors = [];
+  let spheres;
+  for (const [n, layers] of [[6, 5], [12, 10]]) {
+    spheres = await solve(`electro-spheres-${n}`, sphereGapMesh(0.1, 0.2, n, layers), { Gap: 1 }, [electrode("Inner", 10), electrode("Outer", 0)]);
+    errors.push(off(spheres.capacitances[0].value, exact));
+  }
+  add("concentric spheres match 4πε·ab/(b−a) within 2 % and improve on refinement", errors[1] < 0.02 && errors[1] < errors[0], { exact, errors });
+  add("the stored energy is ½CV² and the charge CV", off(spheres.energy, 50 * spheres.capacitances[0].value) < 1e-6 && off(spheres.electrodes[0].charge, 10 * spheres.capacitances[0].value) < 1e-6, { energy: spheres.energy });
+  add("the largest field is at the inner sphere, near V·ab/(b−a)/a²", off(spheres.maxField.value, 200) < 0.1 && Math.hypot(...spheres.maxField.at) < 0.11, spheres.maxField);
+
+  const [frame] = await readVtkFrames(spheres.dir);
+  const names = frame.model.fields.map((f) => f.variable).sort();
+  add("one result frame with electrical names only", vtkSteps(spheres.dir).length === 1 && names.join() === "ELECTRIC_ENERGY_DENSITY,ELECTRIC_FIELD,ELECTRIC_POTENTIAL", { names });
+
+  const slab = slabMesh(0.2, 4);
+  const layered = await solve("electro-layers", slab, { A: 2, B: 5 }, [electrode("X0", 100), electrode("XL", 0)]);
+  const series = e0 / (0.1 / 2 + 0.1 / 5);
+  add("two dielectrics in series give ε₀A/(d₁/ε₁+d₂/ε₂)", off(layered.capacitances[0].value, series) < 1e-6 && off(layered.energy, 0.5 * series * 1e4) < 1e-6, { value: layered.capacitances[0].value, series });
+
+  const conductor = await solve("electro-solid-electrode", slab, { A: 2, B: 5 }, [electrode("A", 100), electrode("XL", 0)]);
+  add("a meshed conductor holds its voltage up to the next material", off(conductor.capacitances[0].value, (5 * e0) / 0.1) < 1e-6 && off(conductor.electrodes[0].charge, 500 * e0 / 0.1) < 1e-6, conductor.electrodes);
+
+  const charged = await solve("electro-body-charge", slabMesh(0.2, 40), { A: 1, B: 1 }, [electrode("X0", 0), electrode("XL", 0), ["bodyCharge", "A", { value: 1e-6 }]]);
+  // ρ in the first half between grounded plates: three quarters of the image charge sits on the nearer one.
+  add("a body charge keeps its total and splits 3 : 1 between grounded plates", off(charged.freeCharge, 1e-7) < 1e-6 && off(charged.electrodes[0].charge, -0.75e-7) < 0.01, { free: charged.freeCharge, plates: charged.electrodes });
+
+  const face = await solve("electro-face-charge", slab, { A: 1, B: 1 }, [electrode("X0", 0), ["surfaceCharge", "XL", { value: 1e-9 }]]);
+  add("a face charge gives the field σ/ε₀", off(face.maxField.value, 1e-9 / e0) < 1e-6 && off(face.electrodes[0].charge, -1e-9) < 1e-6 && face.capacitances.length === 0, { field: face.maxField.value });
+
+  let refusal = "";
+  try {
+    await solve("electro-touching", slab, { A: 1, B: 1 }, [electrode("X0", 0), electrode("A", 5), electrode("XL", 0)]);
+  } catch (e) {
+    refusal = e instanceof Error ? e.message : String(e);
+  }
+  add("electrodes that touch at different voltages are refused by name", /"X0" and "A" touch each other/.test(refusal), { refusal: refusal.split("\n").filter((l) => /touch/.test(l)).pop() });
+  const cube = await solve("electro-hexahedron", hexPlateMesh(1, 1, 1).text.replace(/$/, `\n${smp("Low", [1, 2, 3, 4])}\n${smp("High", [5, 6, 7, 8])}`), { Parts: 1 }, [electrode("Low", 0), electrode("High", 1)]);
+  add("a hexahedron is cut into tetrahedra and gives ε₀A/d", off(cube.capacitances[0].value, e0) < 1e-6, { value: cube.capacitances[0].value });
   return checks;
 }
 
@@ -1167,7 +1310,7 @@ async function main() {
     process.exitCode = 2;
     return;
   }
-  const runners = { "57": verify57, "58": verify58, "68": verify68, "108": verify108, "109": verify109 };
+  const runners = { "57": verify57, "58": verify58, "68": verify68, "108": verify108, "109": verify109, "128": verify128 };
   const run = makeRunner({ ...opts, python }, root);
   const results = [];
   for (const id of wanted) {

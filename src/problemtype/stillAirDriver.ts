@@ -4,7 +4,8 @@
  * `ThermalFace` reads CONVECTION_COEFFICIENT from the element properties on
  * every assembly (pinned ConvectionDiffusionApplication), so a small process
  * written beside the case recomputes it between steps: it classifies the
- * part's faces at initialize (orientation class, characteristic length, area),
+ * part's faces at initialize (orientation class, area, and the characteristic
+ * length of the connected surface each belongs to, whatever its mesh size),
  * then each step takes the part's mean temperature, evaluates the same
  * correlations as `src/parser/stillAir.ts` (embedded below from the same
  * table), and writes the area-weighted coefficient back to the properties.
@@ -58,21 +59,55 @@ def _nusselt(cls, ra, pr, tilt):
     return 0.52 * ra ** 0.25
 
 
-def _face_geometry(points):
-    n = len(points)
-    cx = sum(p[0] for p in points) / n
-    cy = sum(p[1] for p in points) / n
-    cz = sum(p[2] for p in points) / n
-    area = 0.0
-    perimeter = 0.0
-    for i in range(n):
-        a = points[i]
-        b = points[(i + 1) % n]
-        perimeter += math.sqrt((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 + (b[2] - a[2]) ** 2)
-        ux, uy, uz = a[0] - cx, a[1] - cy, a[2] - cz
-        vx, vy, vz = b[0] - cx, b[1] - cy, b[2] - cz
-        area += 0.5 * math.sqrt((uy * vz - uz * vy) ** 2 + (uz * vx - ux * vz) ** 2 + (ux * vy - uy * vx) ** 2)
-    return area, perimeter
+def _face(points):
+    """Area and unit normal of a planar face."""
+    n = [0.0, 0.0, 0.0]
+    for a, b in zip(points, points[1:] + points[:1]):
+        u = [a[j] - points[0][j] for j in range(3)]
+        v = [b[j] - points[0][j] for j in range(3)]
+        n[0] += 0.5 * (u[1] * v[2] - u[2] * v[1])
+        n[1] += 0.5 * (u[2] * v[0] - u[0] * v[2])
+        n[2] += 0.5 * (u[0] * v[1] - u[1] * v[0])
+    area = math.sqrt(sum(v * v for v in n))
+    return area, [v / area for v in n] if area > 0 else n
+
+
+def _surfaces(faces):
+    """Faces joined over edges where the surface stays in one class and turns by less than 30 degrees."""
+    edges = {}
+    for i, face in enumerate(faces):
+        points = face["points"]
+        for a, b in zip(points, points[1:] + points[:1]):
+            edges.setdefault((min(a, b), max(a, b)), []).append(i)
+    smooth = math.cos(math.radians(30.0))
+    owner = [None] * len(faces)
+    surfaces = []
+    neighbours = [set() for _ in faces]
+    for sharing in edges.values():
+        for i in sharing:
+            for j in sharing:
+                turn = sum(p * q for p, q in zip(faces[i]["normal"], faces[j]["normal"]))
+                if i != j and faces[i]["class"] == faces[j]["class"] and turn > smooth:
+                    neighbours[i].add(j)
+    for start in range(len(faces)):
+        if owner[start] is not None:
+            continue
+        owner[start] = len(surfaces)
+        members, open_faces = [], [start]
+        while open_faces:
+            i = open_faces.pop()
+            members.append(i)
+            for j in neighbours[i]:
+                if owner[j] is None:
+                    owner[j] = len(surfaces)
+                    open_faces.append(j)
+        surfaces.append(members)
+    rims = [0.0] * len(surfaces)
+    for (a, b), sharing in edges.items():
+        for s in {owner[i] for i in sharing}:
+            if sum(owner[i] == s for i in sharing) == 1:
+                rims[s] += math.dist(a, b)
+    return list(zip(surfaces, rims))
 
 
 class StillAirProcess(KratosMultiphysics.Process):
@@ -85,40 +120,38 @@ class StillAirProcess(KratosMultiphysics.Process):
         self.groups = {}
 
     def _classify(self):
-        g = self.model_part.GetCommunicator().GetDataCommunicator()
         gl = math.sqrt(sum(v * v for v in self.gravity)) or 1.0
         up = [-v / gl for v in self.gravity]
+        faces = []
         for cond in self.model_part.Conditions:
             geom = cond.GetGeometry()
-            if len(geom) < 2:
-                continue
-            pts = [[geom[i].X, geom[i].Y, geom[i].Z] for i in range(len(geom))]
-            area, perimeter = _face_geometry(pts)
-            if area <= 0 or perimeter <= 0:
-                continue
-            if len(pts) >= 3:
-                ux = [pts[1][j] - pts[0][j] for j in range(3)]
-                vx = [pts[2][j] - pts[0][j] for j in range(3)]
-                nrm = [ux[1] * vx[2] - ux[2] * vx[1], ux[2] * vx[0] - ux[0] * vx[2], ux[0] * vx[1] - ux[1] * vx[0]]
-                ln = math.sqrt(sum(v * v for v in nrm))
-                if ln <= 0:
-                    continue
-                nrm = [v / ln for v in nrm]
-            else:
+            if len(geom) < 3:
                 continue  # line faces have no area in 3D; skip
-            c = abs(nrm[0] * up[0] + nrm[1] * up[1] + nrm[2] * up[2])
-            tilt = math.asin(min(1.0, c))
-            if c < math.cos(math.radians(15.0)):
-                cls = "vertical"
-                lo = min(sum(p[j] * up[j] for j in range(3)) for p in pts)
-                hi = max(sum(p[j] * up[j] for j in range(3)) for p in pts)
-                char = hi - lo
-            else:
-                cls = "horizontal"  # resolved per step from the temperature sign
-                char = area / perimeter
+            points = [(geom[i].X, geom[i].Y, geom[i].Z) for i in range(len(geom))]
+            area, normal = _face(points)
+            if area <= 0:
+                continue
+            c = abs(sum(normal[j] * up[j] for j in range(3)))
             props = cond.Properties
-            self.groups.setdefault(props.Id, {"props": props, "faces": []})["faces"].append((area, char, cls, tilt, nrm, up))
-        return g
+            faces.append({
+                "points": points, "area": area, "normal": normal, "props": props,
+                "tilt": math.asin(min(1.0, c)),
+                # "horizontal" is resolved per step from the temperature sign
+                "class": "vertical" if c < math.cos(math.radians(15.0)) else "horizontal",
+            })
+        # The length in the correlations belongs to the whole surface, whatever its mesh:
+        # its height when it is upright, else its area over its outline.
+        for members, rim in _surfaces(faces):
+            heights = [sum(p[j] * up[j] for j in range(3)) for i in members for p in faces[i]["points"]]
+            area = sum(faces[i]["area"] for i in members)
+            for i in members:
+                f = faces[i]
+                if f["class"] == "vertical":
+                    char = max(heights) - min(heights)
+                else:
+                    char = area / rim if rim > 0 else math.sqrt(area)
+                group = self.groups.setdefault(f["props"].Id, {"props": f["props"], "faces": []})
+                group["faces"].append((f["area"], char, f["class"], f["tilt"], f["normal"], up))
 
     def ExecuteInitialize(self):
         self._classify()

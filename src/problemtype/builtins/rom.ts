@@ -432,6 +432,8 @@ export function romSamples(v: Record<string, JsonValue>, located: LocatedParamet
 export function romProblemtype(base: ProblemtypeRuntime, opts: RomOptions): ProblemtypeRuntime {
   const decl: ProblemtypeDeclaration = {
     ...base.decl,
+    // The reduced-order solvers do not take the constraints that tie split nodes.
+    caseMeshSplitMaterials: undefined,
     id: opts.id,
     name: opts.name,
     description: `Reduced-order model (POD-Galerkin ROM and HROM) of ${base.decl.name}, trained over sampled case values (RomApplication)`,

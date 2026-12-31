@@ -21,8 +21,9 @@ import { discoverOutputs } from "./outputDiscovery";
 import { PREPARATION_FILE, parsePreparationReport, type PreparationReport } from "./preparation";
 import { runFilePath } from "./caseFile";
 import { parseRunJson, type RunSidecar } from "./runFile";
+import { ELECTROSTATICS_RESULTS } from "./electrostatics";
 import { BUCKLING_RESULTS, PRELOAD_RESULTS } from "./stability";
-import { readStability } from "./stabilityFile";
+import { readAnalysisResults } from "./analysisResults";
 import { THREAD_RECEIPT } from "./threadControl";
 import { plotDirectorySource } from "../parser/plot/directoryInventory";
 import {
@@ -173,10 +174,11 @@ export async function collectExecutionArtifacts(
   add("convergence", path.join(path.dirname(receipt.meshPath), "kkss-convergence-v1.jsonl"));
   add("convergence", path.join(path.dirname(receipt.meshPath), "kkss-convergence-v2.jsonl"));
   add("preparation", path.join(path.dirname(receipt.meshPath), PREPARATION_FILE));
-  // Load factors and loaded frequencies, only while they belong to this case.
-  const stability = readStability(path.dirname(receipt.meshPath));
-  if (stability?.buckling) add("stability", path.join(path.dirname(receipt.meshPath), BUCKLING_RESULTS));
-  if (stability?.loadedFrequencies) add("stability", path.join(path.dirname(receipt.meshPath), PRELOAD_RESULTS));
+  // Load factors, loaded frequencies and electrostatic results, only while they belong to this case.
+  const results = readAnalysisResults(path.dirname(receipt.meshPath));
+  if (results?.buckling) add("stability", path.join(path.dirname(receipt.meshPath), BUCKLING_RESULTS));
+  if (results?.loadedFrequencies) add("stability", path.join(path.dirname(receipt.meshPath), PRELOAD_RESULTS));
+  if (results?.electrostatics) add("electrostatics", path.join(path.dirname(receipt.meshPath), ELECTROSTATICS_RESULTS));
   const outputs = discoverOutputs(path.dirname(receipt.meshPath));
   for (const file of outputs.results) add("result", file);
   for (const file of outputs.companions) add("result-companion", file);

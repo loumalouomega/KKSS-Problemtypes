@@ -29,6 +29,8 @@ import { addInterfacePointLoads } from "./interfacePointLoad";
 import { emitLoadConditions, LoadEmitRequest } from "./emitLoadConditions";
 import { discreteEmitRequests, emitDiscreteConditions, emitKinematicConstraints } from "./emitDiscreteConditions";
 import { CONTACT_LAYER_CONDITION, emitContactLayers, type ContactLayerRequest } from "./emitContactLayer";
+import { splitToSimplices } from "./simplexCaseMesh";
+import { splitMaterialInterfaces, type MaterialInterfaceRequest } from "./emitMaterialInterfaces";
 import { STRUCTURAL_ROTATION_FORMULATIONS } from "./builtins/structural";
 
 /** One physics domain's own mesh file, sliced from the source (coupled problemtypes). */
@@ -436,6 +438,18 @@ function adaptSplitMesh(
   };
 }
 
+/** Which parts differ in material and which hold a value fixed, for `splitMaterialInterfaces`. */
+function materialInterfaceRequest(decl: ProblemtypeRuntime["decl"], state: CaseState): MaterialInterfaceRequest {
+  const fixes = new Set(decl.conditions.filter((c) => c.category === "constraints").map((c) => c.id));
+  return {
+    materials: state.materials.flatMap((m) => {
+      const law = decl.materialLaws.find((l) => l.id === m.lawId);
+      return law ? [{ smpPath: m.smpPath, key: JSON.stringify(law.variables.map((f) => m.values[f.id] ?? fieldDefault(f))) }] : [];
+    }),
+    fixedPaths: state.assignments.filter((a) => fixes.has(a.conditionId)).map((a) => a.smpPath),
+  };
+}
+
 /**
  * Plans the case mesh for a source mesh of stem `stem`.
  *
@@ -470,7 +484,13 @@ export function planCaseMesh(
   const warnings = [...adapted.warnings];
   // Point, moment and moving loads synthesize their Kratos conditions from
   // the assigned parts into sibling parts (the mesh rarely carries them).
-  const emitted = emitLoads(adapted.model, decl, values, state.assignments, domainSize);
+  const simplices = decl.caseMeshSimplices ? splitToSimplices(adapted.model) : { model: adapted.model, cells: 0 };
+  if (simplices.cells > 0) {
+    warnings.push(
+      `The case mesh cuts ${simplices.cells} elements into triangles or tetrahedra, because Kratos integrates its other diffusion elements at one point and can then return wrong values. The source mesh is unchanged.`
+    );
+  }
+  const emitted = emitLoads(simplices.model, decl, values, state.assignments, domainSize);
   warnings.push(...emitted.warnings);
   // Springs, point masses and rigid links synthesize their elements/constraints
   // the same way (roadmap item 95); standalone problemtypes and shared-mesh
@@ -521,7 +541,14 @@ export function planCaseMesh(
     if (keepFlat) warnings.push("Keep flat uses the initial face normal and assumes small rotations only.");
     discrete.model = emitKinematicConstraints(discrete.model, state.assignments, state.contact);
   }
-  const caseModel = contactRequests.length ? emitContactLayers(discrete.model, contactRequests).model : discrete.model;
+  let layered = contactRequests.length ? emitContactLayers(discrete.model, contactRequests).model : discrete.model;
+  // A 2D contact layer is made of quadrilaterals.
+  if (decl.caseMeshSimplices) layered = splitToSimplices(layered).model;
+  const interfaces = decl.caseMeshSplitMaterials ? splitMaterialInterfaces(layered, materialInterfaceRequest(decl, state)) : { model: layered, nodes: 0 };
+  if (interfaces.nodes > 0 && state.parallel?.type === "mpi") {
+    throw new Error("This case has touching materials, whose shared nodes are tied by constraints. MPI cannot run it; use threads instead.");
+  }
+  const caseModel = interfaces.model;
   if (
     model.subModelParts.length === 0 &&
     (state.assignments.length > 0 || state.materials.length > 0)
