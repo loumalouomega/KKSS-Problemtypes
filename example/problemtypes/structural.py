@@ -611,6 +611,13 @@ CONDITIONS = [
     condition("keepFlat", "Keep flat", list="constraints_process_list", target="nodes",
               fields=[], process_template={},
               help="Keep a planar face free to translate and tilt while allowing in-plane deformation. Select at least four nodes. Linear static 3D only, small rotations only.", category="constraints", icon="ptConstraint", no_process=True),
+    condition("restsOn", "Rests on", list="constraints_process_list", target="nodes",
+              fields=[field("floorSide", "Side the floor is on", "enum", default="auto", options=[{"value": "auto", "label": "From the shape"}, {"value": "-X", "label": "-X"}, {"value": "+X", "label": "+X"}, {"value": "-Y", "label": "-Y"}, {"value": "+Y", "label": "+Y"}, {"value": "-Z", "label": "-Z"}, {"value": "+Z", "label": "+Z"}]),
+                      field("gap", "Gap at the start [m]", "number", default=0, unit="m", min=0)],
+              process_template={
+
+              },
+              help="A rigid floor that pushes but does not pull, without friction. The part can lift off and slide, so hold it against sliding elsewhere. Static analyses; flat faces across X, Y or Z.", category="constraints", icon="ptConstraint", no_process=True),
     condition("rollerXY", "Roller support (XY)", list="constraints_process_list", target="nodes",
               fields=[field("mode", "Blocked direction", "enum", default="normal", options=[{"value": "normal", "label": "Normal to slope"}, {"value": "radial", "label": "Radial"}, {"value": "tangential", "label": "Tangential"}]),
                       field("angle", "Slope angle from +X [deg]", "number", default=0, visible_when={"field": "mode", "equals": "normal"}),

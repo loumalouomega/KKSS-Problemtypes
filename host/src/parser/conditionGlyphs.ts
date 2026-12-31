@@ -18,6 +18,7 @@ import { evaluateParameters, kratosFunctionPlan, resolveFieldExpression } from "
 import { interpolateRows, isTableValue, parseTableText } from "../problemtype/caseTables";
 import { parseSizeExpr } from "../parser/sizeExpr";
 import { rollerNormal } from "../problemtype/rollerNormal";
+import { RESTS_ON, floorOf } from "../problemtype/restsOn";
 import { isRemoteLoad } from "../problemtype/remoteLoad";
 
 export interface ConditionGlyphData {
@@ -202,6 +203,23 @@ export function conditionGlyphs(
         } catch (error) {
           notes.push(String(error));
         }
+      }
+      continue;
+    }
+    // A floor that only pushes: a bar from each node towards the floor, as long as the gap at least.
+    if (cond.id === RESTS_ON) {
+      const pts = partNodePositions(model, a.smpPath, MAX_SUPPORTS_PER_ASSIGNMENT);
+      const { min, max } = model.bounds;
+      const floor = floorOf(model, a, max[2] === min[2] ? 2 : 3);
+      if (!pts) notes.push(`${label}: the part has no nodes in this mesh — nothing drawn.`);
+      else if (typeof floor === "string") notes.push(`${label}: ${floor}`);
+      else {
+        const reach = floor.sign * Math.max(floor.gap, 0.05 * Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]));
+        for (let i = 0; i < pts.length; i += 3) {
+          const at = [pts[i], pts[i + 1], pts[i + 2]];
+          links.push(...at, ...at.map((v, axis) => (axis === floor.axis ? v + reach : v)));
+        }
+        supports.push(...pts);
       }
       continue;
     }

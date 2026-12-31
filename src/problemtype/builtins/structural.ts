@@ -696,6 +696,24 @@ export const structural = defineProblemtype(
         help: "Keep a planar face free to translate and tilt while allowing in-plane deformation. Select at least four nodes. Linear static 3D only, small rotations only.",
       },
       {
+        id: "restsOn",
+        label: "Rests on",
+        list: "constraints_process_list",
+        target: "nodes",
+        category: "constraints",
+        icon: "ptConstraint",
+        noProcess: true,
+        fields: [
+          { id: "floorSide", label: "Side the floor is on", type: "enum", default: "auto", options: [
+            { value: "auto", label: "From the shape" },
+            ...["-X", "+X", "-Y", "+Y", "-Z", "+Z"].map((value) => ({ value, label: value })),
+          ] },
+          { id: "gap", label: "Gap at the start [m]", type: "number", default: 0, min: 0, unit: "m" },
+        ],
+        processTemplate: {},
+        help: "A rigid floor that pushes but does not pull, without friction. The part can lift off and slide, so hold it against sliding elsewhere. Static analyses; flat faces across X, Y or Z.",
+      },
+      {
         id: "rollerXY",
         label: "Roller support (XY)",
         list: "constraints_process_list",

@@ -13,6 +13,7 @@ import { PLANE_STRESS_SHELLS } from "./builtins/structural";
 import { beamLaw } from "./sections/assignment";
 import { writeSection } from "./beamSection";
 import { applyLoadSteps, cutsFailedSteps, singleStepForLaminate, wantsStepCuts } from "./loadSteps";
+import { RESTS_ON_MODULE, heldWithoutFloors, planRestsOn, restsOnPy, restsOnSettings } from "./restsOn";
 import { saturateJ2 } from "./j2Saturation";
 import { STEP_CUTS_MODULE, stepCutsPy } from "./stepCutsDriver";
 import { PRELOAD_CHECK_PY, PRELOAD_RESULTS, applyBuckling, bucklingFiles, hasEigenPreload, isBuckling, preloadStageDocument, preloadStages, stabilityProblems } from "./stability";
@@ -620,6 +621,7 @@ export async function generateCase(
     warnings.push(`Modal harmonic analysis composes an eigen_value pre-stage ("eigen", ${synthesized.eigenCount} mass-normalized eigenvalues) on the shared model part, so the modal strategy receives its eigenmodes.`);
   }
   const isMultistage = (effectiveState.stages?.length ?? 0) >= 2 && supportsStages(decl.id);
+  const restsOn = planRestsOn(model, ctx, state);
   const processes = await buildProcesses(runtime, ctx, state, warnings, loadMeasures);
   // Collection problems come first and gate the hook: a validate hook may then
   // assume every ref resolves and every entry has a known type.
@@ -633,6 +635,7 @@ export async function generateCase(
     ...collectionIssues,
     ...(collectionIssues.length === 0 ? await runtime.validate(ctx) : []),
     ...(buckling || preload ? stabilityProblems(ctx, state) : []),
+    ...restsOn.problems,
   ];
   if (missing.length > 0) {
     throw new Error(`The case is incomplete, so no case files were written:\n- ${missing.join("\n- ")}`);
@@ -791,7 +794,13 @@ export async function generateCase(
   }
   if (cutSteps) finalExtraFiles.push({ name: `${STEP_CUTS_MODULE}.py`, content: stepCutsPy() });
   const steppedDriver = cutSteps ? withAnalysis(driverScript, STEP_CUTS_MODULE, "StepCutsAnalysis", "The same analysis; a load step that fails is solved again in shorter cuts.") : driverScript;
-  const mainScript = applicationCheckPy(applications) + mpiPrelude + portalDriver(steppedDriver, ctx);
+  let restingDriver = steppedDriver;
+  if (restsOn.floors.length > 0) {
+    const base = cutSteps ? { module: STEP_CUTS_MODULE, name: "StepCutsAnalysis" } : { module: "KratosMultiphysics.StructuralMechanicsApplication.structural_mechanics_analysis", name: "StructuralMechanicsAnalysis" };
+    finalExtraFiles.push({ name: `${RESTS_ON_MODULE}.py`, content: restsOnPy(restsOnSettings(restsOn.floors, heldWithoutFloors(model, state, ctx.domainSize === 2 ? 2 : 3)), base) });
+    restingDriver = withAnalysis(driverScript, RESTS_ON_MODULE, "RestsOnAnalysis", "The same analysis, with supports that push but do not pull.");
+  }
+  const mainScript = applicationCheckPy(applications) + mpiPrelude + portalDriver(restingDriver, ctx);
 
   // Physics-based size advice (roadmap item 33): computed from the same
   // inputs case_validate reports; published into the handoff manifest by

@@ -50,7 +50,7 @@
 // Usage:
 //   node scripts/verify-structural/run.mjs [--python /usr/bin/python3]
 //       [--install ~/src/Kratos/bin/Release] [--timeout 180]
-//       [--out /tmp/verify-structural] [--item 56,89,92,95,96,98,99,103,107,110,120,154,155,laws]
+//       [--out /tmp/verify-structural] [--item 56,89,92,95,96,98,99,103,107,110,120,154,155,158,laws]
 //       [--list]
 //
 // Environment: KRATOS_PYTHON and KRATOS_INSTALL override the flags.
@@ -82,6 +82,7 @@ const ITEMS = [
   { id: "120", describe: "buckling loads against Euler and lateral-torsional theory; tension gives no result" },
   { id: "154", describe: "frequencies of a bar under tension and compression against the closed form" },
   { id: "155", describe: "load steps that fail are solved again in shorter cuts and reach the same shape" },
+  { id: "158", describe: "supports that only push: a beam on three supports, blocks that lift at one end, gaps and refusals" },
   { id: "laws", describe: "every solid element gives the right force with every material law it is offered for" },
 ];
 
@@ -1902,6 +1903,87 @@ async function verify155(run, ctx) {
   return checks;
 }
 
+async function verify158(run, ctx) {
+  const { checks, add } = passChecks();
+  const E = STEEL.YOUNG_MODULUS;
+  const results = (dir) => out("problemtype/restsOn.js").parseRestsOn(fs.readFileSync(path.join(dir, "kkss-rests-on-v1.json"), "utf8"));
+  const state = (elementBase, assignments, material, problem = {}) => {
+    const s = baseStructuralState();
+    Object.assign(s.values.problem, { solverType: "static", analysisType: "linear", elementBase, startTime: 0, timeStep: 1, endTime: 0.5, ...problem });
+    s.assignments = [["parts", "Parts", {}], ...assignments].map(([conditionId, smpPath, values]) => ({ conditionId, smpPath, values }));
+    s.materials = [material];
+    s.output = { ...s.output, controlType: "step", interval: 1, nodalVariables: ["DISPLACEMENT", "REACTION"] };
+    return s;
+  };
+  {
+    // A beam of 2 m on supports at 0, 1 and 2 m, loaded at 0.5 m: half the load on each of the first two.
+    const P = 1000, nx = 16, L = 2;
+    const nodes = Array.from({ length: nx + 1 }, (_, i) => [i + 1, 0, 0, (i * L) / nx]);
+    const at = (z) => (n) => Math.abs(n[3] - z) < 1e-9;
+    const mesh = blockMesh(nodes, Array.from({ length: nx }, (_, i) => [i + 1, i + 2]), "Element3D2N", { A: at(0), B: at(1), C: at(2), Load: at(0.5) });
+    const base = [["displacement", "A", { value: CLAMP, constrained: [true, false, true] }], ["rotation", "A", { value: CLAMP, constrained: [false, false, true] }], ["displacement", "C", { value: CLAMP, constrained: [true, false, false] }], ["pointLoad", "Load", { modulus: P, direction: [0, -1, 0] }]];
+    const material = materialFor("CrLinearBeamElement");
+    for (const [name, extra] of [["linear", {}], ["non-linear, in load steps that may be cut", { analysisType: "non_linear", elementBase: "CrBeamElement", loadSteps: 4, loadStepCuts: true, endTime: 1 }]]) {
+      const r = await run(`158-three-supports-${name}`, mesh, state("CrLinearBeamElement", [...base, ...["A", "B", "C"].map((p) => ["restsOn", p, { floorSide: "-Y" }])], material, extra));
+      const last = results(r.dir).steps.pop().supports;
+      add(`a beam on three supports, loaded in the first span (${name}), carries half the load on each of the first two`, Math.abs(last[0].force / P - 0.5) < 2e-3 && Math.abs(last[1].force / P - 0.5) < 2e-3 && last[2].touching === 0, last);
+    }
+    const fixed = await run("158-ordinary-supports", mesh, state("CrLinearBeamElement", [...base, ...["A", "B", "C"].map((p) => ["displacement", p, { value: CLAMP, constrained: [false, true, false] }])], material));
+    const pull = nodalValue((await lastVtkModel(fixed.dir)).model, "REACTION", nx + 1, 1) / P;
+    add("with ordinary supports the third one pulls with 3/32 of the load", Math.abs(pull + 3 / 32) < 5e-3, { pull });
+  }
+  {
+    // Blocks of three element types under an even pressure stay down on every node; under a pull at one end they lift there.
+    const cells = { "20-node hexahedra": solidBarMesh({ L: 1, b: 0.2, h: 0.1, nx: 8 }), "8-node hexahedra": gridBar(8, false), "4-node tetrahedra": gridBar(8, true) };
+    for (const [name, text] of Object.entries(cells)) {
+      const mesh = withParts(text, { Bottom: (n) => n[3] === 0, Top: (n) => n[3] > 0.0999, Tip: (n) => n[1] === 1 && n[3] > 0.0999, Corner: (n) => n[1] === 0 && n[2] === 0 && n[3] === 0, Edge: (n) => n[1] === 0 && n[3] === 0 });
+      const slide = [["displacement", "Edge", { value: CLAMP, constrained: [true, false, false] }], ["displacement", "Corner", { value: CLAMP, constrained: [false, true, false] }]];
+      const material = { smpPath: "Parts", lawId: "linear_elastic_3d", values: { DENSITY: 7850, YOUNG_MODULUS: E, POISSON_RATIO: 0 } };
+      const weight = 7850 * 9.81 * 0.02;
+      const down = [["restsOn", "Bottom", {}], ["selfWeight", "Parts", { modulus: 9.81, direction: [0, 0, -1] }]];
+      const flat = results((await run(`158-weight-${name}`, mesh, state("SmallDisplacementElement", [...slide, ...down], material))).dir).steps[0].supports[0];
+      add(`${name}: a block under its own weight rests on every node with its weight`, flat.touching === flat.nodes && Math.abs(flat.force / weight - 1) < 1e-6, { ...flat, weight });
+      const tipNodes = 3, lift = 0.4 * weight;
+      const r = await run(`158-lifted-${name}`, mesh, state("SmallDisplacementElement", [...slide, ...down, ["pointLoad", "Tip", { modulus: lift / tipNodes, direction: [0, 0, 1] }]], material));
+      const up = results(r.dir).steps[0].supports[0];
+      const { model } = await lastVtkModel(r.dir), field = nodalField(model, "DISPLACEMENT"), reaction = nodalField(model, "REACTION");
+      let lowest = 0, pulled = 0;
+      field.ids.forEach((id, i) => { lowest = Math.min(lowest, field.values[i * 3 + 2]); });
+      const bottom = new Set(nodeIdsWhere(text, (n) => n[3] === 0));
+      const bottomLowest = Math.min(...[...field.ids].map((id, i) => (bottom.has(id) ? field.values[i * 3 + 2] : 0)));
+      reaction.ids.forEach((id, i) => { if (bottom.has(id)) pulled = Math.min(pulled, reaction.values[i * 3 + 2]); });
+      add(`${name}: pulled up at one end it lifts there, and nothing goes into the floor`, up.touching > 0 && up.touching < 0.5 * up.nodes && bottomLowest > -1e-15 && Math.abs(up.force / (weight - lift) - 1) < 1e-6, { ...up, bottomLowest, pulled, expected: weight - lift });
+    }
+    const mesh = withParts(cells["8-node hexahedra"], { Bottom: (n) => n[3] === 0, Low: (n) => n[3] === 0 && n[1] === 1, Clamp: (n) => n[1] === 0 });
+    const material = { smpPath: "Parts", lawId: "linear_elastic_3d", values: { DENSITY: 7850, YOUNG_MODULUS: E, POISSON_RATIO: 0 } };
+    const gapState = (force) => state("SmallDisplacementElement", [["displacement", "Clamp", { value: CLAMP, constrained: true }], ["restsOn", "Low", { floorSide: "-Z", gap: 1e-4 }], ["pointLoad", "Low", { modulus: force / 3, direction: [0, 0, -1] }]], material);
+    const open = results((await run("158-gap-open", mesh, gapState(10))).dir).steps[0].supports[0];
+    const shut = await run("158-gap-closed", mesh, gapState(10000));
+    const closed = results(shut.dir).steps[0].supports[0], end = nodalValue((await lastVtkModel(shut.dir)).model, "DISPLACEMENT", nodeIdsWhere(cells["8-node hexahedra"], (n) => n[3] === 0 && n[1] === 1)[0], 2);
+    add("a gap stays open under a small load and closes at its size under a large one", open.touching === 0 && closed.touching === closed.nodes && Math.abs(end + 1e-4) < 1e-9, { open, closed, end });
+    const lifted = await failingRun(run, "158-lifts-off", withParts(cells["8-node hexahedra"], { Bottom: (n) => n[3] === 0, Side: (n) => n[1] === 0 && n[3] === 0 }), state("SmallDisplacementElement", [["displacement", "Side", { value: CLAMP, constrained: [true, true, false] }], ["restsOn", "Bottom", {}], ["selfWeight", "Parts", { modulus: 9.81, direction: [0, 0, 1] }]], material));
+    add("a part pulled off its only floor stops with the reason", /lifts off every floor/.test(lifted), { message: lifted.match(/Rests on: the part.*/)?.[0] });
+    const loose = await failingRun(run, "158-loose", mesh, state("SmallDisplacementElement", [["restsOn", "Bottom", {}], ["selfWeight", "Parts", { modulus: 9.81, direction: [0, 0, -1] }]], material));
+    add("a part that can still slide is refused before the run", /can still slide along X and Y/.test(loose), { message: loose.match(/The part can still.*/)?.[0] });
+  }
+  return checks;
+}
+
+const meshNodes = (text) => text.split("Begin Nodes\n")[1].split("\nEnd Nodes")[0].split("\n").map((l) => l.trim().split(/\s+/).map(Number));
+const nodeIdsWhere = (text, pick) => meshNodes(text).filter(pick).map((n) => n[0]);
+const withParts = (text, groups) => text + Object.entries(groups).map(([name, pick]) => `Begin SubModelPart ${name}\nBegin SubModelPartNodes\n${nodeIdsWhere(text, pick).join("\n")}\nEnd SubModelPartNodes\nEnd SubModelPart\n`).join("");
+/** A bar 1 x 0.2 x 0.1 of nx x 2 x 1 hexahedra, or of the tetrahedra they split into. */
+function gridBar(nx, tetrahedra) {
+  const id = (i, j, k) => 1 + i + (nx + 1) * (j + 3 * k), nodes = [], cells = [];
+  for (let k = 0; k < 2; k++) for (let j = 0; j < 3; j++) for (let i = 0; i <= nx; i++) nodes.push([id(i, j, k), i / nx, 0.1 * j, 0.1 * k]);
+  for (let j = 0; j < 2; j++) for (let i = 0; i < nx; i++) {
+    const c = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]].map(([a, b, d]) => id(i + a, j + b, d));
+    if (tetrahedra) for (const t of [[0, 1, 2, 6], [0, 2, 3, 6], [0, 3, 7, 6], [0, 7, 4, 6], [0, 4, 5, 6], [0, 5, 1, 6]]) cells.push(t.map((q) => c[q]));
+    else cells.push(c);
+  }
+  return blockMesh(nodes, cells, `Element3D${tetrahedra ? 4 : 8}N`, {});
+}
+
 /** Every solid element with every law it is offered for, one block sheared past yield: the force must be the one of the law. */
 async function verifyLaws(run) {
   const { checks, add } = passChecks();
@@ -1995,7 +2077,7 @@ async function main() {
     process.exitCode = 2;
     return;
   }
-  const runners = { "56": verify56, "89": verify89, "92": verify92, "95": verify95, "96": verify96, "98": verify98, "99": verify99, "103": verify103, "107": verify107, "110": verify110, "120": verify120, "154": verify154, "155": verify155, laws: verifyLaws };
+  const runners = { "56": verify56, "89": verify89, "92": verify92, "95": verify95, "96": verify96, "98": verify98, "99": verify99, "103": verify103, "107": verify107, "110": verify110, "120": verify120, "154": verify154, "155": verify155, "158": verify158, laws: verifyLaws };
   const run = makeRunner({ ...opts, python }, root);
   const ctx = {
     root,

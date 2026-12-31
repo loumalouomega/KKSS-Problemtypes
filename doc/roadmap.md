@@ -14,7 +14,6 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 | 143 | 2 | Check settings against Kratos's own defaults | M | Needs probe |
 | 145 | 2 | Particles hitting a flexible structure | L | Needs probe |
 | 156 | 2 | Keep or empty regions in topology optimisation | M | Needs probe |
-| 158 | 2 | Supports that only push | M | Needs probe |
 | 159 | 2 | Energy balance of a dynamic run | M | Needs probe |
 
 **Delivered (129).** [Beam sections from dimensions](./guide/simulation.md#beam-section-preview) now follow the member axes in the integrated 3D view. The CAD frame regression covers a rolled rectangular tube split into two elements. Custom inertia-only sections still need an outline for an exact preview.
@@ -24,6 +23,8 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 **Delivered (135).** [Resistive heating](./guide/simulation.md#resistive-heating): a thermal case can carry a direct current through its conductors, with a resistance that depends on temperature. FreeCAD's heated wire gives 351.09 K after 50 s, as calculated by hand.
 
 **Delivered (160).** [Thermal meshes](./guide/simulation.md#thermal-and-electric-meshes) are now corrected in thermo-mechanical, buoyancy and conjugate heat transfer cases too. Layers of 50 : 1 and hexahedra follow the exact profile. Reduced-order cases cut hexahedra and warn about touching materials.
+
+**Delivered (158).** [Rests on](./guide/simulation.md#supports-that-only-push) is a support that pushes but does not pull, with an optional gap. A run lists the nodes that still touch and the force on each floor.
 
 **Delivered (155).** [Load steps](./guide/simulation.md) that fail can be solved again in shorter cuts, and a run that still fails reports the share of the load it reached. Contact cases and corotational beams are not covered. The check also repaired material laws that could not run with Kratos 10.4.3: kinematic plasticity, damage, plastic damage and J2. Element and law pairs that crash or give a wrong force are no longer offered.
 
@@ -125,21 +126,6 @@ The configured Python reads published default parameters without building a mode
 - Count both regions in the volume target, and show the volume that is really free to change.
 
 **Done when:** a cantilever with a solid ring around a hole and an empty box ends with every ring element above 0.99 and every box element at the minimum density, and reaches its volume target. A support or load on an empty region is refused, and so is a target that the solid regions alone already exceed.
-
-### 158. Supports that only push — M
-
-**State:** Needs probe · **Depends on:** — · **MCP:** a new condition in the structural problemtype.
-
-**Why:** A machine standing on the floor can lift off, but a fixed support also holds it down, and so does a spring. The result looks stiffer than it is and shows pulling forces that cannot exist. PrePoMax offers a **compression only** support. Here the only way is to mesh a floor and define contact with it.
-
-**What remains:**
-
-- **Probe:** make a thin rigid floor under the chosen face and use the contact that already ships. Measure the extra time and whether it converges when the part starts exactly on the floor.
-- **Probe:** as the simpler choice, solve with springs, remove those that pull, and solve again until none change.
-- Offer whichever is more reliable as **Rests on**, with an optional starting gap.
-- Show which part of the face is still touching.
-
-**Done when:** a beam on three equally spaced supports, loaded at the middle of the first span, carries half the load on each of the first two supports and none on the third. With ordinary supports the third would pull down with 3/32 of the load. A part that nothing else holds is reported before the run.
 
 ### 159. Energy balance of a dynamic run — M
 

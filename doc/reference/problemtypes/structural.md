@@ -167,6 +167,15 @@ List: `loads_process_list` — marks a SubModelPart, emits no process
 
 List: `constraints_process_list` — marks a SubModelPart, emits no process
 
+### Rests on (`restsOn`)
+
+List: `constraints_process_list` — marks a SubModelPart, emits no process
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `floorSide` | Side the floor is on | enum | `"auto"` |  | auto, -X, +X, -Y, +Y, -Z, +Z |
+| `gap` | Gap at the start [m] | number | `0` | m |  |
+
 ### Roller support (XY) (`rollerXY`)
 
 List: `constraints_process_list` — marks a SubModelPart, emits no process

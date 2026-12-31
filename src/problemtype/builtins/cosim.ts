@@ -226,7 +226,7 @@ const fluidConditions: ConditionSpec[] = fluid.decl.conditions
   label: c.id === "parts" ? "Fluid body" : c.label,
   list: c.id === "parts" ? "list_other_processes" : fluidList(c),
 }));
-const structConditions: ConditionSpec[] = structural.decl.conditions.filter(c => c.id !== "rollerXY" && c.id !== "keepFlat").map((c) => ({
+const structConditions: ConditionSpec[] = structural.decl.conditions.filter(c => !["rollerXY", "keepFlat", "restsOn"].includes(c.id)).map((c) => ({
   ...c,
   id: S + c.id,
   label: c.id === "parts" ? "Structure body" : c.label,
