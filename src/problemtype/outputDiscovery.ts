@@ -198,6 +198,8 @@ export function discoverOutputs(directory: string): OutputDiscovery {
       if (!safe(folder)) return out;
       specs.push({ folder, pattern: new RegExp(`^${escaped}(?:_[^/\\\\]*)?\\.post\\.bin$`, 'i') });
     }
+    // Particles coupled to a structure: the structure writes its own files.
+    if (fs.existsSync(path.join(root, 'ProjectParametersCoSim.json'))) destination('vtk_output', '', 'vtk|vtu|vtp|pvtu|pvtp|pvd', false);
   // A multi-stage project (roadmap item 57) holds each stage's output processes
   // in `stages.<name>.stage_settings`; every stage writes its own folder, whose
   // name carries the stage label. It has no top-level output_processes.

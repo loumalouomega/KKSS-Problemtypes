@@ -71,6 +71,10 @@ Generado desde la `ProblemtypeDeclaration` incorporada; ejecute `npm run docs:re
 
 Lista: `list_other_processes` — marca un SubModelPart, no emite ningún proceso
 
+| Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
+| --- | --- | --- | --- | --- | --- |
+| `initialVelocity` | Velocidad inicial [m/s] | vector3 | `[0,0,0]` | m/s |  |
+
 ### Pared (`wall`)
 
 Lista: `list_other_processes` — marca un SubModelPart, no emite ningún proceso

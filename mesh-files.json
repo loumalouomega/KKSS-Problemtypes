@@ -14,6 +14,7 @@
   "scripts/verify-monitors-convergence",
   "scripts/verify-mpi",
   "scripts/verify-optimization-rom",
+  "scripts/verify-particles",
   "scripts/verify-structural",
   "scripts/verify-symmetry",
   "scripts/verify-thermal",

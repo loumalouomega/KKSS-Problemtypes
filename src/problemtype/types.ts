@@ -415,6 +415,8 @@ export interface DomainSpec {
   pointLoadInterface?: { conditionId: string };
   /** `caseMeshSplitMaterials` for this domain's own mesh file. */
   caseMeshSplitMaterials?: boolean;
+  /** The domain's solver reads the declaration's `splitMeshFiles` instead of one mesh file. */
+  splitMeshes?: boolean;
 }
 
 export interface MaterialLawSpec {
@@ -644,6 +646,8 @@ export interface SplitMeshFileSpec {
    * (roadmap item 69, DEM inlets): one row per line, resolved per part.
    */
   smpData?: SplitMeshSmpDataLine[];
+  /** Vector fields of the assignment written as Nodal data on its part (a zero vector writes nothing). */
+  nodalVectors?: { variable: string; field: string }[];
   /**
    * Keep the parts' listed nodes even when no block references them (DEM
    * inlets: an injector is a bare node with data and no elements).

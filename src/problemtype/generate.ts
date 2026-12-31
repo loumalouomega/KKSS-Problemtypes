@@ -159,6 +159,9 @@ export function domainProblems(
   return out;
 }
 
+/** A setting of the structure, which coupled cases keep behind the `s_` prefix. */
+const structureValue = (values: Record<string, JsonValue>, id: string): JsonValue | undefined => values[`s_${id}`] ?? values[id];
+
 /** Builds the plain-data hook context from model + state. */
 export function buildGenContext(
   runtime: ProblemtypeRuntime,
@@ -315,7 +318,7 @@ export function buildMaterials(
     // A law restricted to one mesh dimension (`plane-strain` laws, the 2D beam
     // law) means nothing on a mesh of the other size.
     // A plane stress law is also what a thin shell takes, in a 3D case.
-    const onShell = law.id.endsWith("plane_stress") && PLANE_STRESS_SHELLS.includes(String(ctx.values.elementBase ?? ""));
+    const onShell = law.id.endsWith("plane_stress") && PLANE_STRESS_SHELLS.includes(String(structureValue(ctx.values, "elementBase") ?? ""));
     if (law.domainSize !== undefined && law.domainSize !== ctx.domainSize && !onShell) {
       problems.push(
         `"${m.smpPath}": material law "${law.name || law.id}" is written for a ${law.domainSize}D mesh, but this case is ${ctx.domainSize}D.`
@@ -340,7 +343,7 @@ export function buildMaterials(
       writeSection(variables, m.values);
       if (law.name.startsWith("SmallStrainJ2Plasticity")) saturateJ2(variables);
       if (law.name === "BeamConstitutiveLaw" && (law.id === "beam_2d" || law.id === "beam_3d")) {
-        lawName = beamLaw(String(ctx.values.elementBase), ctx.domainSize, variables, m.values, ctx.values.solverType !== "static");
+        lawName = beamLaw(String(structureValue(ctx.values, "elementBase")), ctx.domainSize, variables, m.values, structureValue(ctx.values, "solverType") !== "static");
         if (usesPlanarBeams(ctx.problemtypeId ?? "structural", ctx.values, ctx.domainSize)) completePlanarSection(variables);
         if (ctx.values.portal && m.smpPath === "Braces") {
           lawName = "TrussConstitutiveLaw";
@@ -857,7 +860,7 @@ export async function generateCase(
     if (m.lawId === DEM_CLUSTER_LAW && m.values.clusterShape === DEM_CLUSTER_CUSTOM) addRef(m.values.clusterFile);
   }
   for (const a of state.assignments) {
-    if (a.conditionId === "inlet" && a.values.clusterShape === DEM_CLUSTER_CUSTOM) addRef(a.values.clusterFile);
+    if (["inlet", "p_inlet"].includes(a.conditionId) && a.values.clusterShape === DEM_CLUSTER_CUSTOM) addRef(a.values.clusterFile);
   }
 
   return {

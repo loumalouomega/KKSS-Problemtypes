@@ -17,7 +17,7 @@
 import { enabledState } from "./enabled";
 import { orientBoundaryConditions } from "../parser/orientBoundary";
 import { MdpaModel, SubModelPart, SubModelPartDataEntry } from "../parser/types";
-import { extractSubModelParts } from "../parser/subModelPartExtract";
+import { extractSubModelParts, findSubModelPart } from "../parser/subModelPartExtract";
 import { Assignment, CaseState, ConditionEmitSpec, ConditionSpec, FieldSpec, JsonValue, ProblemtypeRuntime, SplitMeshFileSpec, SplitMeshSmpDataLine } from "./types";
 import { meshShapeKey } from "./meshNaming";
 import { asStr, fieldDefault, flattenValues, resolveMeshNaming } from "./api";
@@ -272,6 +272,7 @@ function adaptSplitMesh(
     const shape = meshShapeKey(domainSize, block.stride);
     let kind = block.kind;
     let name = block.name;
+    if (spec.flipElementsToConditions && block.kind === "Elements" && isTetrahedra(model, block)) return drop(block);
     if (spec.flipElementsToConditions && block.kind === "Elements") {
       const target = spec.blockNames?.conditions?.[shape];
       if (target === undefined) {
@@ -348,6 +349,7 @@ function adaptSplitMesh(
     }
   }
 
+  fields = addNodalVectors(model, spec, splitCtx, fields);
   if (problems.length > 0) {
     throw new Error(
       `The "${spec.label}" mesh file cannot be written, so no case files were written:\n- ${[...new Set(problems)].join("\n- ")}`
@@ -372,6 +374,16 @@ function adaptSplitMesh(
       }
     };
     collectListed(model.subModelParts);
+  }
+  if (spec.flipElementsToConditions) {
+    const faces = (p: SubModelPart): boolean =>
+      [...p.elementIds].some((id) => flippedIds.has(id)) || [...p.conditionIds].some((id) => keptConditionIds.has(id)) || p.children.some(faces);
+    for (const { smpPath } of splitCtx.assignments) {
+      const part = findSubModelPart(model, smpPath);
+      if (part && !faces(part)) {
+        problems.push(`"${smpPath}" has no faces that particles can touch. Assign a part made of ${domainSize === 2 ? "lines" : "triangles or quadrilaterals"} without mid-side nodes.`);
+      }
+    }
   }
   const pruneTree = (part: SubModelPart): SubModelPart => ({
     ...part,
@@ -438,6 +450,33 @@ function adaptSplitMesh(
   };
 }
 
+/** One mesh slice per declared split file whose conditions are assigned (`<stem><tag>.mdpa`). */
+function splitMeshesOf(
+  decl: ProblemtypeRuntime["decl"],
+  state: CaseState,
+  model: MdpaModel,
+  stem: string,
+  domainSize: 2 | 3,
+  warnings: string[]
+): DomainMesh[] {
+  const out: DomainMesh[] = [];
+  for (const spec of decl.splitMeshFiles ?? []) {
+    const own = state.assignments.filter((a) => spec.conditionIds.includes(a.conditionId));
+    if (own.length === 0) continue;
+    const slice = extractSubModelParts(model, own.map((a) => a.smpPath), { keepTree: true });
+    if (!slice) {
+      warnings.push(`"${spec.label}": none of its assigned SubModelParts exist in the mesh, so its mesh file is empty.`);
+    }
+    const base = slice ?? { ...model, nodeCount: 0, nodeIds: new Int32Array(0), coords: new Float32Array(0), blocks: [], subModelParts: [], fields: [] };
+    const adapted = adaptSplitMesh(base, spec, domainSize, {
+      assignments: own,
+      condById: new Map(decl.conditions.map((c) => [c.id, c])),
+    });
+    out.push({ domainId: spec.id, stem: `${stem}${spec.tag}`, model: adapted.model, renames: adapted.renames });
+  }
+  return out;
+}
+
 /** Which parts differ in material and which hold a value fixed, for `splitMaterialInterfaces`. */
 function materialInterfaceRequest(decl: ProblemtypeRuntime["decl"], state: Pick<CaseState, "assignments" | "materials">): MaterialInterfaceRequest {
   const fixes = new Set(decl.conditions.filter((c) => c.category === "constraints").map((c) => c.id));
@@ -448,6 +487,70 @@ function materialInterfaceRequest(decl: ProblemtypeRuntime["decl"], state: Pick<
     }),
     fixedPaths: state.assignments.filter((a) => fixes.has(a.conditionId)).map((a) => a.smpPath),
   };
+}
+
+/** Four-node cells of a 3D mesh are quadrilaterals or tetrahedra; only the shape tells which. */
+function isTetrahedra(model: MdpaModel, block: MdpaModel["blocks"][number]): boolean {
+  if (!model.is3D || block.stride !== 4 || block.count === 0) return false;
+  const row = new Map<number, number>();
+  model.nodeIds.forEach((id, i) => row.set(id, i));
+  const volumes = Array.from({ length: Math.min(block.count, 50) }, (_, c) => {
+    const p = [0, 1, 2, 3].map((k) => {
+      const i = row.get(block.connectivity[c * 4 + k])! * 3;
+      return [model.coords[i], model.coords[i + 1], model.coords[i + 2]];
+    });
+    const [u, v, w] = [1, 2, 3].map((k) => p[k].map((x, d) => x - p[0][d]));
+    const size = Math.max(...[u, v, w].map((x) => Math.hypot(...x)));
+    const det = u[0] * (v[1] * w[2] - v[2] * w[1]) - u[1] * (v[0] * w[2] - v[2] * w[0]) + u[2] * (v[0] * w[1] - v[1] * w[0]);
+    return Math.abs(det) / size ** 3;
+  });
+  return volumes.sort((a, b) => a - b)[volumes.length >> 1] > 0.02;
+}
+
+/** Writes the spec's vector fields on the nodes of each part, over what the mesh already carries. */
+function addNodalVectors(
+  model: MdpaModel,
+  spec: SplitMeshFileSpec,
+  { assignments, condById }: { assignments: Assignment[]; condById: Map<string, ConditionSpec> },
+  fields: MdpaModel["fields"]
+): MdpaModel["fields"] {
+  let out = fields;
+  for (const { variable, field } of spec.nodalVectors ?? []) {
+    const value = new Map<number, number[]>();
+    for (const a of assignments) {
+      const declared = condById.get(a.conditionId)?.fields.find((f) => f.id === field);
+      const v = a.values[field] ?? (declared ? fieldDefault(declared) : undefined);
+      const vector = Array.isArray(v) ? [0, 1, 2].map((i) => Number(v[i] ?? 0)) : [];
+      if (vector.length !== 3 || !vector.every(Number.isFinite) || vector.every((x) => x === 0)) continue;
+      const part = findSubModelPart(model, a.smpPath);
+      const elements = new Set<number>();
+      const collect = (p: SubModelPart): void => {
+        for (const id of p.nodeIds) value.set(id, vector);
+        for (const id of p.elementIds) elements.add(id);
+        p.children.forEach(collect);
+      };
+      if (part) collect(part);
+      for (const block of model.blocks) {
+        if (block.kind !== "Elements") continue;
+        for (let c = 0; c < block.count; c++) {
+          if (elements.has(block.entityIds[c])) for (let k = 0; k < block.stride; k++) value.set(block.connectivity[c * block.stride + k], vector);
+        }
+      }
+    }
+    if (value.size === 0) continue;
+    const ids = Int32Array.from([...value.keys()].sort((a, b) => a - b));
+    ["X", "Y", "Z"].forEach((axis, k) => {
+      const name = `${variable}_${axis}`;
+      const before = out.find((f) => f.kind === "Nodal" && f.variable === name);
+      const kept = before ? [...before.ids].flatMap((id, i) => (value.has(id) ? [] : [[id, before.values[i]] as const])) : [];
+      const rows = [...kept, ...[...ids].map((id) => [id, value.get(id)![k]] as const)];
+      out = [
+        ...out.filter((f) => f !== before),
+        { kind: "Nodal", variable: name, components: 1, numericType: "float", ids: Int32Array.from(rows.map((r) => r[0])), values: Float64Array.from(rows.map((r) => r[1])) },
+      ];
+    });
+  }
+  return out;
 }
 
 /**
@@ -569,7 +672,12 @@ export function planCaseMesh(
     // there (its conditions' and its materials'), keeping the original paths so
     // a path assigned in the source still addresses the same part in the slice.
     const domainMeshes: DomainMesh[] = [];
+    let splitMeshes: DomainMesh[] = [];
     for (const d of decl.domains) {
+      if (d.splitMeshes) {
+        splitMeshes = splitMeshesOf(decl, state, model, stem, domainSize, warnings);
+        continue;
+      }
       const own = state.assignments.filter((a) => d.conditionIds.includes(a.conditionId));
       const paths = [
         ...own.map((a) => a.smpPath),
@@ -611,10 +719,10 @@ export function planCaseMesh(
       caseStem: stem,
       shouldWriteMesh: false,
       domainSize,
-      renames: domainMeshes.flatMap((m) => m.renames),
+      renames: [...domainMeshes, ...splitMeshes].flatMap((m) => m.renames),
       warnings,
       domainMeshes,
-      splitMeshes: [],
+      splitMeshes,
     };
   }
   if (decl.splitMeshFiles && decl.splitMeshFiles.length > 0) {
@@ -622,22 +730,7 @@ export function planCaseMesh(
     // case stem, one slice per declared tag. A tag whose conditions have no
     // assignment is skipped — the solver treats a missing file as absent
     // input, so an all-particles case writes no walls file.
-    const splitMeshes: DomainMesh[] = [];
-    for (const spec of decl.splitMeshFiles) {
-      const own = state.assignments.filter((a) => spec.conditionIds.includes(a.conditionId));
-      if (own.length === 0) continue;
-      const paths = own.map((a) => a.smpPath);
-      const slice = extractSubModelParts(caseModel, paths, { keepTree: true });
-      if (!slice) {
-        warnings.push(`"${spec.label}": none of its assigned SubModelParts exist in the mesh, so its mesh file is empty.`);
-      }
-      const base = slice ?? { ...model, nodeCount: 0, nodeIds: new Int32Array(0), coords: new Float32Array(0), blocks: [], subModelParts: [], fields: [] };
-      const adaptedSlice = adaptSplitMesh(base, spec, domainSize, {
-        assignments: own,
-        condById: new Map(decl.conditions.map((c) => [c.id, c])),
-      });
-      splitMeshes.push({ domainId: spec.id, stem: `${stem}${spec.tag}`, model: adaptedSlice.model, renames: adaptedSlice.renames });
-    }
+    const splitMeshes = splitMeshesOf(decl, state, caseModel, stem, domainSize, warnings);
     return {
       caseModel,
       caseStem: stem,

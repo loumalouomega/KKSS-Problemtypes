@@ -32,30 +32,33 @@
  * run here (roadmap item 16's acceptance run).
  */
 
-import { asNum, asStr, defaultCaseState, defineProblemtype } from "../api";
-import { buildProcesses, buildSolverDocument } from "../generate";
+import { asNum, asStr, defineProblemtype } from "../api";
 import { validateFluidTimeStepping } from "../timeStepEstimate";
 import type {
-  Assignment,
-  CaseState,
   ConditionSpec,
-  DomainContext,
-  FieldGroupSpec,
   FieldSpec,
   GenContext,
   JsonObject,
   JsonValue,
   ProblemtypeDeclaration,
-  ProblemtypeRuntime,
 } from "../types";
 import { classicFluid as fluid } from "./fluid";
-import { STRUCTURAL_PROBLEM_SECTION, structural, STRUCTURAL_ELEMENT_NAMES } from "./structural";
+import { structural, STRUCTURAL_ELEMENT_NAMES } from "./structural";
+import {
+  STRUCTURE_PARTS as STRUCT_PARTS,
+  STRUCTURE_PREFIX as S,
+  dotted,
+  own,
+  participantDocument,
+  regroup,
+  structConditions,
+  structFields,
+  structGroups,
+} from "./participants";
 import { prefixFields, prefixLawRules, unprefixValues, vectorConstraint } from "./common";
 
 const F = "f_";
-const S = "s_";
 const FLUID_PARTS = `${F}parts`;
-const STRUCT_PARTS = `${S}parts`;
 
 /** The documents the coupled solver names as each participant's input file. */
 const PRIMARY_DOCUMENT = "ProjectParametersCoSim.json";
@@ -72,15 +75,9 @@ const fluidDisplacementVariable = (ale: boolean): string => (ale ? "MESH_DISPLAC
 
 /** The Fluid problemtype's field the structure also reads: shared start/end time live at top level. */
 const FLUID_SECTION = fluid.decl.sections[0];
-const STRUCT_SECTION = STRUCTURAL_PROBLEM_SECTION;
 const FLUID_OMIT = ["startTime", "endTime"];
-const STRUCT_OMIT = ["startTime", "timeStep", "endTime", "loadSteps", "loadStepCuts"];
 
 const fluidFields = prefixFields(FLUID_SECTION.fields.filter((f) => !FLUID_OMIT.includes(f.id)), F);
-const structFields = prefixFields(STRUCT_SECTION.fields.filter((f) => !STRUCT_OMIT.includes(f.id) && f.group !== "time"), S);
-const regroup = (groups: FieldGroupSpec[] | undefined, prefix: string, owner: string, omit: string[]): FieldGroupSpec[] =>
-  (groups ?? []).filter((g) => !omit.includes(g.id)).map((g) => ({ ...g, id: prefix + g.id, label: `${owner} · ${g.label}` }));
-
 const STRONG = { field: "couplingType", equals: "strong" };
 const AITKEN = [STRONG, { field: "accelerator", equals: "aitken" }];
 const ALE_ON = { field: "aleMesh", equals: true };
@@ -213,9 +210,6 @@ const fluidList = (cond: ConditionSpec): string =>
     : cond.list === "auxiliar_process_list"
       ? "fluid_auxiliar_process_list"
       : "fluid_boundary_conditions_process_list";
-const structList = (cond: ConditionSpec): string =>
-  cond.list === "loads_process_list" ? "structure_loads_process_list" : "structure_constraints_process_list";
-
 // The integration-point statistics monitor merges in the Fluid problemtype's own
 // post-process; the coupled document has no such merge, so it stays fluid-only.
 const fluidConditions: ConditionSpec[] = fluid.decl.conditions
@@ -226,15 +220,6 @@ const fluidConditions: ConditionSpec[] = fluid.decl.conditions
   label: c.id === "parts" ? "Fluid body" : c.label,
   list: c.id === "parts" ? "list_other_processes" : fluidList(c),
 }));
-const structConditions: ConditionSpec[] = structural.decl.conditions.filter(c => !["rollerXY", "keepFlat", "restsOn", "memberHinges"].includes(c.id)).map((c) => ({
-  ...c,
-  id: S + c.id,
-  label: c.id === "parts" ? "Structure body" : c.label,
-  list: c.id === "parts" ? "list_other_processes" : structList(c),
-  // The load-emission rules read the formulation field, which carries the prefix here.
-  ...(c.emit?.formulationField ? { emit: { ...c.emit, formulationField: S + c.emit.formulationField } } : {}),
-}));
-
 const fluidInterface: ConditionSpec = {
   id: "fluidInterface",
   label: "Coupling interface (fluid side)",
@@ -354,7 +339,7 @@ const decl: ProblemtypeDeclaration = {
       id: "structure",
       label: "Structure",
       icon: "ptStructural",
-      groups: regroup(STRUCT_SECTION.groups, S, "Structure", ["time"]),
+      groups: structGroups,
       fields: structFields,
     },
   ],
@@ -367,40 +352,11 @@ const decl: ProblemtypeDeclaration = {
   output: fluid.decl.output,
 };
 
-const own = (cond: ConditionSpec, prefix: string, base: ConditionSpec[]): ConditionSpec =>
-  base.find((c) => c.id === cond.id.slice(prefix.length)) ?? cond;
-const stripPrefix = (a: Assignment, prefix: string): Assignment => ({ ...a, conditionId: a.conditionId.slice(prefix.length) });
-const dotted = (smp: string): string => smp.split("/").join(".");
-
 /** The SubModelPart paths assigned as each side of the interface, in assignment order (pair i is the i-th of each). */
 function interfaces(ctx: GenContext): { fluid: string[]; structure: string[] } {
   const fluidSide = (ctx.domains?.fluid.assignments ?? []).filter((a) => a.conditionId === "fluidInterface");
   const structureSide = (ctx.domains?.structure.assignments ?? []).filter((a) => a.conditionId === "structureInterface");
   return { fluid: fluidSide.map((a) => a.smpPath), structure: structureSide.map((a) => a.smpPath) };
-}
-
-/**
- * One participant's own solver document, built by its physics problemtype from
- * that participant's domain of this case. The interface marks are not processes
- * of the participant, so only its own conditions go in.
- */
-async function participantDocument(
-  runtime: ProblemtypeRuntime,
-  prefix: string,
-  ctx: GenContext,
-  domain: DomainContext,
-  extra: Record<string, JsonValue>,
-  nodalVariables: string[]
-): Promise<JsonObject> {
-  const assignments = domain.assignments.filter((a) => a.conditionId.startsWith(prefix)).map((a) => stripPrefix(a, prefix));
-  const ownCtx: GenContext = { ...domain, values: { ...unprefixValues(ctx.values, prefix), ...extra }, assignments };
-  const state: CaseState = {
-    ...defaultCaseState(runtime.decl),
-    assignments,
-    output: { ...(ctx.output ?? defaultCaseState(runtime.decl).output), nodalVariables },
-  };
-  const processes = await buildProcesses(runtime, ownCtx, state, []);
-  return buildSolverDocument(runtime, ownCtx, state, processes);
 }
 
 /** The data-name suffix of pair i (0-based): the first pair keeps the plain names. */

@@ -7,6 +7,7 @@ import { t } from "../parser/i18n/runtime";
 import { ELECTROSTATICS_RESULTS, parseElectrostatics, siValue, type ElectrostaticResults } from "./electrostatics";
 import { JOULE_RESULTS, jouleResistance, parseJoule, type JouleResults } from "./jouleHeating";
 import { ENERGY_DRIFT_LIMIT, ENERGY_RESULTS, energyDrift, parseEnergy, percent, type EnergyBalance } from "./energyBalance";
+import { PARTICLE_CONTACT_RESULTS, SEVERAL_FACES_LIMIT, parseParticleContact, type ParticleContactResults } from "./particleStructure";
 import { RESTS_ON_RESULTS, parseRestsOn, type RestsOnResults } from "./restsOn";
 import {
   BUCKLING_RESULTS,
@@ -24,6 +25,7 @@ export interface AnalysisResults {
   jouleHeating?: JouleResults;
   restsOn?: RestsOnResults;
   energy?: EnergyBalance;
+  particleContact?: ParticleContactResults;
 }
 
 /**
@@ -35,7 +37,9 @@ export function readAnalysisResults(caseDir: string): AnalysisResults | undefine
   const read = (name: string): string | undefined => {
     try {
       const file = path.join(caseDir, name);
-      const settings = fs.statSync(path.join(caseDir, "ProjectParameters.json"));
+      const document = ["ProjectParameters.json", "ProjectParametersCoSim.json"].map((f) => path.join(caseDir, f)).find((f) => fs.existsSync(f));
+      if (!document) return undefined;
+      const settings = fs.statSync(document);
       return fs.statSync(file).mtimeMs >= settings.mtimeMs ? fs.readFileSync(file, "utf8") : undefined;
     } catch {
       return undefined;
@@ -51,7 +55,8 @@ export function readAnalysisResults(caseDir: string): AnalysisResults | undefine
   const jouleHeating = parse(JOULE_RESULTS, parseJoule);
   const restsOn = parse(RESTS_ON_RESULTS, parseRestsOn);
   const energy = parse(ENERGY_RESULTS, parseEnergy);
-  if (!buckling && !loadedFrequencies && !electrostatics && !jouleHeating && !restsOn && !energy) return undefined;
+  const particleContact = parse(PARTICLE_CONTACT_RESULTS, parseParticleContact);
+  if (!buckling && !loadedFrequencies && !electrostatics && !jouleHeating && !restsOn && !energy && !particleContact) return undefined;
   return {
     ...(buckling ? { buckling } : {}),
     ...(loadedFrequencies ? { loadedFrequencies } : {}),
@@ -59,11 +64,12 @@ export function readAnalysisResults(caseDir: string): AnalysisResults | undefine
     ...(jouleHeating ? { jouleHeating } : {}),
     ...(restsOn ? { restsOn } : {}),
     ...(energy ? { energy } : {}),
+    ...(particleContact ? { particleContact } : {}),
   };
 }
 
 /** The run's answer in one line per analysis, for the run list and the sidebar's status. */
-export function analysisResultRows({ buckling, loadedFrequencies, electrostatics, jouleHeating, restsOn, energy }: AnalysisResults): { label: string; ok: boolean }[] {
+export function analysisResultRows({ buckling, loadedFrequencies, electrostatics, jouleHeating, restsOn, energy, particleContact }: AnalysisResults): { label: string; ok: boolean }[] {
   const rows: { label: string; ok: boolean }[] = [];
   if (buckling?.status === "ok") {
     rows.push({ label: t("Buckles at {n} times the loads", { n: buckling.factors[0].toPrecision(4) }), ok: buckling.factors[0] >= 1 });
@@ -93,6 +99,16 @@ export function analysisResultRows({ buckling, loadedFrequencies, electrostatics
     if (jouleHeating.maxTemperature) rows.push({ label: t("Highest temperature: {v} K", { v: jouleHeating.maxTemperature.value.toPrecision(5) }), ok: true });
   } else if (jouleHeating) {
     rows.push({ label: t("No resistive heating: {reason}", { reason: jouleHeating.reason ?? t("the run did not finish") }), ok: false });
+  }
+  if (particleContact?.status === "ok") {
+    const { maxForce, maxDisplacement } = particleContact;
+    rows.push({ label: maxForce ? t("Largest contact force: {f}", { f: siValue(maxForce.value, "N") }) : t("No particle touched the structure"), ok: maxForce !== undefined });
+    if (maxForce && maxDisplacement) rows.push({ label: t("Contact surface moves by up to {d}", { d: siValue(maxDisplacement.value, "m") }), ok: true });
+    if (particleContact.severalFaces > SEVERAL_FACES_LIMIT) {
+      rows.push({ label: t("Contact force too high: particles pressed on several faces at once. Aim beside the mesh nodes or use a finer mesh"), ok: false });
+    }
+  } else if (particleContact) {
+    rows.push({ label: t("No result: {reason}", { reason: particleContact.reason ?? t("the run did not finish") }), ok: false });
   }
   if (restsOn?.reason) rows.push({ label: t("Rests on: {reason}", { reason: restsOn.reason }), ok: false });
   else {

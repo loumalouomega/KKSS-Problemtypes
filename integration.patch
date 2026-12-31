@@ -179,7 +179,7 @@ index c75871f8..832f1643 100644
 +
 +KKSS provides `../problemtypes` as a sibling of this viewer. For a standalone build, run `git clone https://github.com/loumalouomega/KKSS-Problemtypes.git ../problemtypes` from the viewer root if that checkout is absent. Edit shared sources in [KKSS-Problemtypes](https://github.com/loumalouomega/KKSS-Problemtypes). See the [Problemtypes roadmap](https://github.com/loumalouomega/KKSS-Problemtypes/blob/master/doc/roadmap.md) for open solver and case work. Run `npm run problemtypes:stage` after editing the submodule. The staged paths in `mesh-files.json` are generated copies.
 diff --git b/doc/.vitepress/config.ts a/doc/.vitepress/config.ts
-index 2dc17f6a..4d14444c 100644
+index 2dc17f6a..33a38f9e 100644
 --- b/doc/.vitepress/config.ts
 +++ a/doc/.vitepress/config.ts
 @@ -48,11 +48,13 @@ export default defineConfig({
@@ -233,7 +233,7 @@ index 2dc17f6a..4d14444c 100644
                  { text: 'Edición de malla e historial', link: '/es/guide/mesh-editing' }
                ]
              }
-@@ -101,6 +113,32 @@ export default defineConfig({
+@@ -101,6 +113,33 @@ export default defineConfig({
                text: 'Tipos de problema',
                collapsed: false,
                items: [
@@ -255,6 +255,7 @@ index 2dc17f6a..4d14444c 100644
 +                { text: 'Thermo-Mechanical', link: '/es/reference/problemtypes/thermoMechanical' },
 +                { text: 'FSI', link: '/es/reference/problemtypes/fsi' },
 +                { text: 'CoSimulation', link: '/es/reference/problemtypes/cosim' },
++                { text: 'Partículas y estructura', link: '/es/reference/problemtypes/demStructure' },
 +                { text: 'ROM Structural', link: '/es/reference/problemtypes/romStructural' },
 +                { text: 'ROM Thermal', link: '/es/reference/problemtypes/romThermal' },
 +                { text: 'ROM Fluid', link: '/es/reference/problemtypes/romFluid' },
@@ -266,7 +267,7 @@ index 2dc17f6a..4d14444c 100644
                ]
              }
            ]
-@@ -189,7 +227,19 @@ export default defineConfig({
+@@ -189,7 +228,19 @@ export default defineConfig({
        {
          text: 'Simulation',
          items: [
@@ -286,7 +287,7 @@ index 2dc17f6a..4d14444c 100644
          ]
        },
        {
-@@ -205,6 +255,8 @@ export default defineConfig({
+@@ -205,6 +256,8 @@ export default defineConfig({
            { text: 'Commands', link: '/reference/commands' },
            { text: 'Operations', link: '/reference/operations' },
            { text: 'MCP Tools', link: '/reference/tools' },
@@ -295,7 +296,7 @@ index 2dc17f6a..4d14444c 100644
          ]
        },
        {
-@@ -278,7 +330,19 @@ export default defineConfig({
+@@ -278,7 +331,19 @@ export default defineConfig({
            text: 'Simulation',
            collapsed: false,
            items: [
@@ -8950,7 +8951,7 @@ index 51d76ed5..202fb208 100644
  
  /** The MCP tool table, rendered from `server.registerTool` calls in `src/mcp/register.ts`. */
 diff --git b/src/parser/referenceDocsEs.ts a/src/parser/referenceDocsEs.ts
-index f9e28fa8..de4efef3 100644
+index f9e28fa8..96b1bfef 100644
 --- b/src/parser/referenceDocsEs.ts
 +++ a/src/parser/referenceDocsEs.ts
 @@ -7,10 +7,12 @@
@@ -9016,7 +9017,7 @@ index f9e28fa8..de4efef3 100644
    problem_pack: "Empaqueta el problema completo (malla + receta de edición + estado del caso + archivos generados) en un zip.",
    problem_unpack: "Extrae un archivo de problema empaquetado.",
    mesh_section_resultant: "Integra la tracción σ·n sobre un plano de corte a través de un resultado sólido (o suma directamente fuerzas de sección viga/lámina cuando se da `sectionForceField`) para calcular la fuerza total y el momento sobre `referencePoint`, por SubModelPart cruzado. Solo lectura; `outputPath` opcional escribe `.csv`.",
-@@ -346,16 +375,695 @@ const TOOL_DESC_ES: Record<string, string> = {
+@@ -346,16 +375,702 @@ const TOOL_DESC_ES: Record<string, string> = {
    mesh_select: "Evalúa un predicado de selección sobre una malla y devuelve los ids de entidad POR CLASE —la materia prima para `assignProperty` y `createSubModelPartFromSelection` de `mesh_transform`—.",
  };
  
@@ -9102,6 +9103,13 @@ index f9e28fa8..de4efef3 100644
 +  "Electrode": "Electrodo",
 +  "Electrostatics": "Electrostática",
 +  "Insulating body": "Cuerpo aislante",
++  "Particles on a structure (DEM)": "Partículas sobre una estructura (DEM)",
++  "Particles that hit a structure which bends under them, for example a barrier, a hopper wall or a protective plate": "Partículas que golpean una estructura que se deforma, por ejemplo una barrera, la pared de una tolva o una placa de protección",
++  "Particle contact surface": "Superficie de contacto de partículas",
++  "Rigid wall": "Pared rígida",
++  "Contact Young modulus [Pa]": "Módulo de Young del contacto [Pa]",
++  "Contact Poisson ratio": "Coeficiente de Poisson del contacto",
++  "Initial velocity [m/s]": "Velocidad inicial [m/s]",
 +  "Resistive (Joule) heating": "Calentamiento resistivo (Joule)",
 +  "Heat from a direct current through conductors, steady or over time (ConvectionDiffusionApplication)": "Calor de una corriente continua en conductores, estacionario o en el tiempo (ConvectionDiffusionApplication)",
 +  "Electric terminal": "Terminal eléctrico",
@@ -9713,7 +9721,7 @@ index f9e28fa8..de4efef3 100644
  };
  
  const HEADER_ES: Record<string, string> = {
-@@ -385,6 +1093,13 @@ export const ES_REFERENCE_LOCALE: ReferenceLocale = {
+@@ -385,6 +1100,13 @@ export const ES_REFERENCE_LOCALE: ReferenceLocale = {
  /** The Spanish reference pages: same islands, localized rendering. */
  export function esReferencePages(tools: readonly McpToolDoc[]): ReferencePage[] {
    const loc = ES_REFERENCE_LOCALE;
@@ -9727,7 +9735,7 @@ index f9e28fa8..de4efef3 100644
    return [
      {
        file: "doc/es/reference/commands.md",
-@@ -407,5 +1122,6 @@ export function esReferencePages(tools: readonly McpToolDoc[]): ReferencePage[]
+@@ -407,5 +1129,6 @@ export function esReferencePages(tools: readonly McpToolDoc[]): ReferencePage[]
        islandId: "mcp-tools",
        render: () => renderMcpToolsIsland(tools, loc),
      },
@@ -10410,7 +10418,7 @@ index af85dda1..980e07c7 100644
  
  export type EngineEvent =
 diff --git b/src/test/docLanguages.test.ts a/src/test/docLanguages.test.ts
-index 07c3b1cb..afa741b6 100644
+index 07c3b1cb..fbe73fd7 100644
 --- b/src/test/docLanguages.test.ts
 +++ a/src/test/docLanguages.test.ts
 @@ -18,8 +18,8 @@ const filesIn = (dir: string, ext = ".md"): string[] =>
@@ -10429,7 +10437,7 @@ index 07c3b1cb..afa741b6 100644
    const tools = extractMcpTools(fs.readFileSync(path.join(root, "src/mcp/register.ts"), "utf8"));
    const pages = esReferencePages(tools);
 -  assert.equal(pages.length, 3);
-+  assert.equal(pages.length, 29);
++  assert.equal(pages.length, 30);
    for (const page of pages) {
      const content = fs.readFileSync(path.join(root, page.file), "utf8");
      const head = content.split("\n").slice(0, 8).join("\n");

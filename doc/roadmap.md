@@ -7,7 +7,8 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 | Item | Tier | Title | Effort | State |
 |---|---|---|---|---|
 | 122 | 2 | Supports in rotated or cylindrical axes | M | Delivered for Z axes and slopes, more cases open |
-| 145 | 2 | Particles hitting a flexible structure | L | Needs probe |
+
+**Delivered (145).** [Particles on a structure](./guide/simulation.md#particles-on-a-structure): balls, rocks or grains that hit a shell or solid which bends. A steel ball on a steel plate rebounds with 0.421 m/s where a calculation without finite elements gives 0.424, and the peak force and deflection agree within 1.5 %. A particle that goes through the structure ends the run as failed. A particle aimed exactly at a mesh node gets too much force from Kratos, which the results point out.
 
 **Delivered (129).** [Beam sections from dimensions](./guide/simulation.md#beam-section-preview) now follow the member axes in the integrated 3D view. The CAD frame regression covers a rolled rectangular tube split into two elements. Custom inertia-only sections still need an outline for an exact preview.
 
@@ -52,19 +53,6 @@ The [standalone fluid strategy](./guide/simulation.md#vectorized-cfd-on-gpu-or-c
 **Verification.** KKSS runs `tools/tutorials/rollerSupport.mjs` with Kratos 10.4.3. The 30° block slides 0.25 mm with zero normal motion and a 500 N reaction at each support. The tangentially supported ring converges to the Lamé plane-stress displacement with maximum relative errors of 0.77% and 0.20% on successive meshes.
 
 **Remaining scope.** Arbitrary 3D axes, moving frames and nonzero prescribed local displacements are outside this first implementation.
-
-### 145. Particles hitting a flexible structure — L
-
-**State:** Needs probe · **Depends on:** — · **MCP:** a new coupled case type in the existing problemtype tools.
-
-**Why:** Rockfall nets, barriers and hoppers need particles and a deforming structure in one case. Particle cases here have rigid walls, and none of the coupled case types includes particles. KratosSalomePlugin lists two such examples, balls against a barrier and a rock falling into a cable net, but in the revision read both are empty placeholders.
-
-**What remains:**
-
-- **Probe:** find which released Kratos packages provide this coupling, and run the smallest case: one ball dropped on a clamped plate.
-- If it passes, offer the coupled case with a particle part, a structural part and the contact surface between them.
-
-**Done when:** the ball's rebound and the plate's peak deflection settle as the time step is reduced, and total momentum balances with the support reactions. A ball that passes through the plate is reported as a failure, not shown as a result.
 
 ## Section geometry
 

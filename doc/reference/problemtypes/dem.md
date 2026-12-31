@@ -69,6 +69,10 @@ Generated from the built-in `ProblemtypeDeclaration`; run `npm run docs:referenc
 
 List: `list_other_processes` — marks a SubModelPart, emits no process
 
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `initialVelocity` | Initial velocity [m/s] | vector3 | `[0,0,0]` | m/s |  |
+
 ### Wall (`wall`)
 
 List: `list_other_processes` — marks a SubModelPart, emits no process

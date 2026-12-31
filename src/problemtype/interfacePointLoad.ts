@@ -88,6 +88,8 @@ export function addInterfacePointLoads(
     }
   }
 
+  // Interfaces that touch share nodes. A second condition there would add the load twice.
+  const loaded = new Set<number>();
   for (const path of [...new Set(paths)]) {
     const part = findSubModelPart(output, path);
     if (!part) {
@@ -96,7 +98,10 @@ export function addInterfacePointLoads(
     }
     const siblingPath = `${parentPathOf(path) ? `${parentPathOf(path)}/` : ""}${part.name}${SIBLING_SUFFIX}`;
     if (findSubModelPart(output, siblingPath)) continue;
-    const nodes = nodesOf(part, byId);
+    const own = nodesOf(part, byId);
+    const nodes = own.filter((id) => !loaded.has(id));
+    own.forEach((id) => loaded.add(id));
+    if (own.length && !nodes.length) continue;
     if (!nodes.length) {
       warnings.push(`The load interface "${path}" holds no nodes, so no point conditions were emitted for it.`);
       continue;
