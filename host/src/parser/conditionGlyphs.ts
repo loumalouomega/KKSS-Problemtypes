@@ -20,7 +20,8 @@ import { parseSizeExpr } from "../parser/sizeExpr";
 import { rollerNormal } from "../problemtype/rollerNormal";
 import { MEMBER_HINGES, hingedEnds } from "../problemtype/memberHinges";
 import { RESTS_ON, floorOf } from "../problemtype/restsOn";
-import { isRemoteLoad } from "../problemtype/remoteLoad";
+import { faceQuadrature, isRemoteLoad } from "../problemtype/remoteLoad";
+import { cylinderLoadKind, cylinderPreview } from "../problemtype/cylinderLoad";
 
 export interface ConditionGlyphData {
   /** Support marker positions (xyz per marker). */
@@ -171,6 +172,19 @@ export function conditionGlyphs(
         for (const f of faces) links.push(...point, ...f.centroid);
         const force = asVec3(a.values.force);
         if (force) pushArrow(point, force);
+      }
+      continue;
+    }
+
+    // Bearing, gear and belt loads: the fitted axis with the force through its middle.
+    const drive = cylinderLoadKind(cond.id);
+    if (drive) {
+      const drawn = cylinderPreview(drive, a, faceQuadrature(model, a.smpPath));
+      if (typeof drawn === "string") notes.push(`${label}: ${drawn}.`);
+      else {
+        links.push(...drawn.axis[0], ...drawn.axis[1]);
+        remotePoints.push(...drawn.centre);
+        if (drawn.force) pushArrow(drawn.force.at as [number, number, number], drawn.force.vector as [number, number, number]);
       }
       continue;
     }

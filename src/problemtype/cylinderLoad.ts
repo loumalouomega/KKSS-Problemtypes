@@ -184,6 +184,28 @@ export function driveResultant(kind: "gearLoad" | "beltLoad", cylinder: Cylinder
   return { force: add(scale(u, (plus + minus) * cos), scale(v, (plus - minus) * sin)), torque: (minus - plus) * radius };
 }
 
+/** What the preview draws: the axis, a little longer than the face, and the force through its middle. On a shaft the arrow starts at the surface, where it can be seen. */
+export function cylinderPreview(kind: CylinderLoadKind, a: Pick<Assignment, "values">, face: FaceQuadrature): { axis: [number[], number[]]; centre: number[]; force?: { at: number[]; vector: number[] } } | string {
+  const cylinder = fitCylinder(face);
+  if (typeof cylinder === "string") return cylinder;
+  const { axis, centre, radius } = cylinder;
+  let low = 0, high = 0;
+  for (const p of face.points ?? []) {
+    const along = dot(sub(p, centre), axis);
+    low = Math.min(low, along);
+    high = Math.max(high, along);
+  }
+  const drive = kind === "bearingLoad" ? undefined : driveResultant(kind, cylinder, a.values);
+  const given = a.values.force;
+  const force = kind === "bearingLoad" ? (Array.isArray(given) && given.length === 3 && given.every((x) => typeof x === "number" && Number.isFinite(x)) ? (given as number[]) : undefined) : typeof drive === "object" ? drive.force : undefined;
+  const outside = kind !== "bearingLoad" || a.values.seat === "shaft";
+  return {
+    axis: [add(centre, scale(axis, low - radius / 2)), add(centre, scale(axis, high + radius / 2))],
+    centre,
+    ...(force ? { force: { at: outside ? add(centre, scale(unit(force), radius)) : centre, vector: force } } : {}),
+  };
+}
+
 /** Fills the process' value with the formulas, and names the fitted cylinder. Throws when it cannot. */
 export function applyCylinderLoad(kind: CylinderLoadKind, process: JsonObject, a: Assignment, face: FaceQuadrature | undefined, warnings: string[]): JsonObject {
   const where = `${kind === "bearingLoad" ? "Bearing" : kind === "gearLoad" ? "Gear" : "Belt"} load on "${a.smpPath}"`;

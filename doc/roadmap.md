@@ -7,7 +7,6 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 | Item | Tier | Title | Effort | State |
 |---|---|---|---|---|
 | 120 | 2 | Linear buckling analysis | M | Delivered, one comparison open |
-| 121 | 2 | Bearing, gear and belt loads on cylinders | M | Ready |
 | 122 | 2 | Supports in rotated or cylindrical axes | M | Needs probe |
 | 133 | 2 | Keep a face flat | S–M | Needs probe |
 | 143 | 2 | Check settings against Kratos's own defaults | M | Needs probe |
@@ -20,6 +19,8 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 **Delivered (135).** [Resistive heating](./guide/simulation.md#resistive-heating): a thermal case can carry a direct current through its conductors, with a resistance that depends on temperature. FreeCAD's heated wire gives 351.09 K after 50 s, as calculated by hand.
 
 **Delivered (160).** [Thermal meshes](./guide/simulation.md#thermal-and-electric-meshes) are now corrected in thermo-mechanical, buoyancy and conjugate heat transfer cases too. Layers of 50 : 1 and hexahedra follow the exact profile. Reduced-order cases cut hexahedra and warn about touching materials.
+
+**Delivered (121).** Bearing, gear and belt loads fit their cylinder and give exactly the intended force and torque. **Show conditions on model** draws the fitted axis and the force before the case is generated.
 
 **Delivered (131).** [Hinged ends](./guide/simulation.md#hinged-member-ends) of beam members, for linear static cases with two-node CrLinear beams. A stiffness check of the whole frame refuses hinges that leave it loose and names a node that can move. Item 131 of `verify-structural` compares 2D and 3D beams with their closed solutions. Hinges in dynamic and nonlinear analyses stay out: the beams used there ignore them.
 
@@ -51,18 +52,6 @@ Checked on Kratos 10.4.3 by item 120 of `scripts/verify-structural/run.mjs`: Eul
 
 - Compare with FreeCAD's lateral-torsional beam and its reference moment of 43.28 kNm.
 - 2D beams: Kratos 10.4.3's `CrBeamElement2D2N` overestimates Euler's load 16 times and is refused. A planar frame needs a 3D mesh until that is understood.
-
-### 121. Bearing, gear and belt loads on cylinders — M
-
-**State:** Ready · **Depends on:** — · **MCP:** new condition types appear in the existing problemtype tools.
-
-**Why:** **Bearing load**, **Gear load** and **Belt load** now fit the cylinder, give exactly the intended force and torque on coarse and fine meshes (checked on a real run) and refuse a face that is not a cylinder.
-
-**What remains:**
-
-- Show the fitted axis in the view; today it is named in the generation notes.
-
-**Done when:** the axis is visible on the model before the case is generated.
 
 ### 122. Supports in rotated or cylindrical axes — M
 
