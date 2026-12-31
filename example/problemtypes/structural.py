@@ -619,6 +619,13 @@ CONDITIONS = [
 
               },
               help="A rigid floor that pushes but does not pull, without friction. The part can lift off and slide, so hold it against sliding elsewhere. Static analyses; flat faces across X, Y or Z.", category="constraints", icon="ptConstraint", no_process=True),
+    condition("memberHinges", "Hinged ends", list="constraints_process_list", target="any",
+              fields=[field("ends", "Which ends", "enum", default="both", options=[{"value": "both", "label": "Both ends"}, {"value": "low", "label": "The end with the lower X (then Y, then Z)"}, {"value": "high", "label": "The end with the higher X (then Y, then Z)"}]),
+                      field("axes", "Turns about", "enum", default="both", options=[{"value": "both", "label": "Both bending axes"}, {"value": "y", "label": "The member's local Y (3D)"}, {"value": "z", "label": "The member's local Z"}])],
+              process_template={
+
+              },
+              help="Members of this part turn freely at their ends: they pass on forces but no bending moment there. Pick the part that holds the members; elements in line count as one member. Needs the formulation Beam small displacements (corotational) in a linear static analysis.", category="constraints", icon="ptConstraint", no_process=True),
     condition("rollerXY", "Roller support (XY)", list="constraints_process_list", target="nodes",
               fields=[field("mode", "Blocked direction", "enum", default="normal", options=[{"value": "normal", "label": "Normal to slope"}, {"value": "radial", "label": "Radial"}, {"value": "tangential", "label": "Tangential"}]),
                       field("angle", "Slope angle from +X [deg]", "number", default=0, visible_when={"field": "mode", "equals": "normal"}),

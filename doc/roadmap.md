@@ -9,7 +9,6 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 | 120 | 2 | Linear buckling analysis | M | Delivered, one comparison open |
 | 121 | 2 | Bearing, gear and belt loads on cylinders | M | Ready |
 | 122 | 2 | Supports in rotated or cylindrical axes | M | Needs probe |
-| 131 | 2 | Hinged member ends | M | Static probe passed |
 | 133 | 2 | Keep a face flat | S–M | Needs probe |
 | 143 | 2 | Check settings against Kratos's own defaults | M | Needs probe |
 | 145 | 2 | Particles hitting a flexible structure | L | Needs probe |
@@ -21,6 +20,8 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 **Delivered (135).** [Resistive heating](./guide/simulation.md#resistive-heating): a thermal case can carry a direct current through its conductors, with a resistance that depends on temperature. FreeCAD's heated wire gives 351.09 K after 50 s, as calculated by hand.
 
 **Delivered (160).** [Thermal meshes](./guide/simulation.md#thermal-and-electric-meshes) are now corrected in thermo-mechanical, buoyancy and conjugate heat transfer cases too. Layers of 50 : 1 and hexahedra follow the exact profile. Reduced-order cases cut hexahedra and warn about touching materials.
+
+**Delivered (131).** [Hinged ends](./guide/simulation.md#hinged-member-ends) of beam members, for linear static cases with two-node CrLinear beams. A stiffness check of the whole frame refuses hinges that leave it loose and names a node that can move. Item 131 of `verify-structural` compares 2D and 3D beams with their closed solutions. Hinges in dynamic and nonlinear analyses stay out: the beams used there ignore them.
 
 **Delivered (161).** [Axisymmetric bodies](./guide/simulation.md#axisymmetric-bodies): line loads and pressures now act on the whole circumference. They were applied without the factor 2πr, so earlier results with them are wrong. Found while preparing FreeCAD's stepped shaft as a benchmark.
 
@@ -70,21 +71,6 @@ Checked on Kratos 10.4.3 by item 120 of `scripts/verify-structural/run.mjs`: Eul
 **Verification.** KKSS runs `tools/tutorials/rollerSupport.mjs` with Kratos 10.4.3. The 30° block slides 0.25 mm with zero normal motion and a 500 N reaction at each support. The tangentially supported ring converges to the Lamé plane-stress displacement with maximum relative errors of 0.77% and 0.20% on successive meshes.
 
 **Remaining scope.** Arbitrary 3D axes, moving frames and nonzero prescribed local displacements are outside this first implementation.
-
-### 131. Hinged member ends — M
-
-**State:** Static probe passed for two-node CrLinear beams · **Depends on:** item 130 to check the result · **MCP:** a release field on beam Properties or elements.
-
-**Why:** Many real frames have pinned connections, but every beam joint here is rigid. The Kratos 10.4.3 wheel contains `CONDENSED_DOF_LIST`, which its beam element uses to release end rotations. No matching FreeCAD feature was found; the need comes from KKSS's building-frame proposal.
-
-**What remains:**
-
-- **Verified scope.** The [static probe](./guide/simulation.md#beam-end-releases) covers both ends and both bending directions in 3D, with Skyline LU and CG. Keep releases limited to the tested two-node CrLinear elements.
-- The diagram probe in `caseBeamResults.test.ts` checks signed shear and bending for static 2D and 3D CrLinear and linear Timoshenko beams. The 3D cantilevers also check Vz, My and torque against equilibrium and the tip rotations against FL²/(2EI) and TL/(GJ). The exporter records local bending releases at each member end. The diagram probe checks zero moment at the released support, continuity under the point load and the opposite fixed-end moment for both ends in 2D and both bending axes in 3D.
-- Let the user edit rotations at either end of a member and preview releases before solving.
-- Check for mechanisms before a run: a node where every member is released can spin freely.
-
-**Done when:** a beam fixed at one end and hinged at the other carries zero moment at the hinge and matches the closed-form deflection. An unstable frame is refused by naming the free node, and an element type that ignores the setting is not offered it.
 
 ### 133. Keep a face flat — S–M
 

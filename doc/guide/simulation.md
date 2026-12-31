@@ -288,6 +288,17 @@ The face must lie across X, Y or Z. Its floor is found from the shape of the par
 
 The solver repeats each step until no node is pulled and none goes into the floor. The run list shows how many nodes of each face still touch and the force the floor carries, and `kkss-rests-on-v1.json` holds both for every step. In the result, `REACTION` is zero where the face has lifted. A part that lifts off every floor, with nothing else to hold it, stops the run with that reason. Contact, parallel, restarted and multi-stage cases cannot use this support.
 
+## Hinged member ends
+
+Beams that meet at a node are joined rigidly. To make a connection a hinge, assign **Hinged ends** to a part that holds the members, not to their nodes. The members then pass on forces at their ends but no bending moment. Elements in line count as one member, so only its two ends turn.
+
+- **Which ends**: both, or the end with the lower or higher X. Members across X are ordered by Y, then by Z.
+- **Turns about**: both bending axes, or the member's local Y or Z alone. A hinge about one axis stays stiff about the other. In 2D there is only one.
+
+**Show conditions on model** marks every end that turns freely. Generate refuses a frame that the hinges leave loose and names a node that can move, for example one whose members are all hinged. Frames with springs, links or solid parts are generated without that check, and a warning says so.
+
+Hinges need the formulation **Beam small displacements (corotational)** in a linear static analysis, because Kratos ignores them on its other beams. Item 131 of `verify-structural` compares beams in 2D and 3D with their closed solutions.
+
 ## Roller supports
 
 For a linear static Structural Mechanics case, assign **Roller support (XY)** to a node group. Pick **Normal to slope** and enter the slope angle counterclockwise from +X. At 30°, a node can slide along the slope and must satisfy `uy = tan(30°) ux`. For a cylindrical support, enter the XY centre of the Z axis. **Radial** prevents changes in radius. **Tangential** lets a ring expand while preventing circumferential motion.
@@ -452,7 +463,7 @@ For static two-node CrLinear beams, the generated driver saves the bending rotat
 
 The staged `caseBeamResults.test.js` test also checks each released end of a 2 m span with a central 1000 N load. Extrapolating the interior samples on each element gives moment magnitudes of 0 N·m at the hinge, 312.5 N·m at midspan and 375 N·m at the fixed support. The exporter keeps the measured stations.
 
-Run `python scripts/verify-structural/beam_releases.py` from the Problemtypes checkout with Kratos Structural Mechanics 10.4.3. This is a solver check. The case editor still creates rigid connections.
+Run `python scripts/verify-structural/beam_releases.py` from the Problemtypes checkout with Kratos Structural Mechanics 10.4.3. This is a solver check. In a case, assign [Hinged ends](#hinged-member-ends).
 
 For two linear corotational elements along X under a central point load P, the test keeps both nodal end rotations fixed and changes only the element’s `CONDENSED_DOF_LIST`. A successful release changes the end moment magnitude from PL/8 to zero and the midpoint deflection from PL³/(192 EI) to 7PL³/(768 EI), where L is the full span.
 

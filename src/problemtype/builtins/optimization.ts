@@ -736,7 +736,7 @@ export function optimizationProblems(ctx: GenContext): string[] {
 
 const decl: ProblemtypeDeclaration = {
   ...structural.decl,
-  conditions: structural.decl.conditions.filter(c => !["rollerXY", "keepFlat", "restsOn"].includes(c.id)),
+  conditions: structural.decl.conditions.filter(c => !["rollerXY", "keepFlat", "restsOn", "memberHinges"].includes(c.id)),
   id: "optimization",
   name: "Structural Optimization",
   description: "Gradient-based structural optimization: material, thickness, shape and SIMP topology controls (OptimizationApplication)",

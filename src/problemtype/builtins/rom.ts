@@ -440,7 +440,7 @@ export function romProblemtype(base: ProblemtypeRuntime, opts: RomOptions): Prob
     icon: "ptRom",
     family: "reduced",
     driverScriptName: "MainKratosROM.py",
-    conditions: base.decl.conditions.filter(c => !["rollerXY", "keepFlat", "restsOn"].includes(c.id)),
+    conditions: base.decl.conditions.filter(c => !["rollerXY", "keepFlat", "restsOn", "memberHinges"].includes(c.id)),
     applications: [...(base.decl.applications ?? []), "RomApplication"],
     // ANN training imports TensorFlow in the run Python (item 77 slice 3);
     // inference and RBF training need only numpy.

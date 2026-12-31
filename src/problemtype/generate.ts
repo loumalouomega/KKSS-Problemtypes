@@ -16,6 +16,7 @@ import { applyLoadSteps, cutsFailedSteps, singleStepForLaminate, wantsStepCuts }
 import { LUMPED_MASS_MODULE, dynamicProblems, lumpRotationalMass, lumpedMassProcessPy } from "./dynamicRotations";
 import { ENERGY_MODULE, energyPy, wantsEnergy } from "./energyBalance";
 import { DESIGN_REGIONS_MODULE, designRegionsPy, planDesignRegions } from "./designRegions";
+import { MEMBER_HINGES_MODULE, memberHingesProcess, memberHingesPy, planMemberHinges } from "./memberHinges";
 import { RESTS_ON_MODULE, heldWithoutFloors, planRestsOn, restsOnPy, restsOnSettings } from "./restsOn";
 import { thickShellProblems } from "./thickShells";
 import { saturateJ2 } from "./j2Saturation";
@@ -632,8 +633,10 @@ export async function generateCase(
   const isMultistage = (effectiveState.stages?.length ?? 0) >= 2 && supportsStages(decl.id);
   const restsOn = planRestsOn(model, ctx, state);
   const regions = planDesignRegions(model, ctx);
-  warnings.push(...regions.notes);
+  const hinges = planMemberHinges(model, ctx, state);
+  warnings.push(...regions.notes, ...hinges.notes);
   const processes = await buildProcesses(runtime, ctx, state, warnings, loadMeasures);
+  if (hinges.ends.length > 0) processes.constraints_process_list.push(memberHingesProcess(hinges.ends, ctx.domainSize === 2 ? 2 : 3, ctx.modelPartName));
   // Collection problems come first and gate the hook: a validate hook may then
   // assume every ref resolves and every entry has a known type.
   const collectionIssues = collectionProblems(decl, state, ctx.subModelParts).map((p) => p.message);
@@ -647,6 +650,7 @@ export async function generateCase(
     ...(collectionIssues.length === 0 ? await runtime.validate(ctx) : []),
     ...(buckling || preload ? stabilityProblems(ctx, state) : []),
     ...restsOn.problems,
+    ...hinges.problems,
     ...regions.problems,
     ...dynamicProblems(values, state.assignments),
     ...thickShellProblems(model, values, state.materials),
@@ -751,6 +755,7 @@ export async function generateCase(
     materialsText = materialJson(materials, runtime);
   }
   extraFiles.push(...(await runtime.extraFiles(ctx, materials)));
+  if (hinges.ends.length > 0) extraFiles.push({ name: `${MEMBER_HINGES_MODULE}.py`, content: memberHingesPy() });
   if (regions.used) extraFiles.push({ name: `${DESIGN_REGIONS_MODULE}.py`, content: designRegionsPy() });
   if (decl.id.replace(/_py$/, "") === "structural" && ctx.constraintRepair) {
     extraFiles.push({ name: `${CONSTRAINT_REPAIR_MODULE}.py`, content: constraintRepairProcessPy() });

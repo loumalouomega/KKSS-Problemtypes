@@ -274,6 +274,17 @@ La cara debe ser perpendicular a X, Y o Z. El lado del suelo se deduce de la for
 
 El solver repite cada paso hasta que el suelo no tira de ningún nodo y ninguno entra en él. La lista de ejecuciones muestra cuántos nodos de cada cara siguen tocando y la fuerza que soporta el suelo, y `kkss-rests-on-v1.json` guarda ambos datos de cada paso. En el resultado, `REACTION` es cero donde la cara se ha levantado. Si la pieza se separa de todos los suelos y nada más la sujeta, el cálculo se detiene con ese motivo. Los casos de contacto, paralelos, reiniciados y de varias etapas no pueden usar este apoyo.
 
+## Extremos articulados
+
+Las vigas que coinciden en un nodo quedan unidas rígidamente. Para convertir una unión en una articulación, asigna **Hinged ends** a una parte que contenga las barras, no sus nodos. Las barras transmiten entonces fuerzas en sus extremos, pero ningún momento flector. Los elementos alineados cuentan como una sola barra, así que solo giran sus dos extremos.
+
+- **Which ends**: ambos, o el extremo con la X menor o mayor. En barras perpendiculares a X decide Y, y después Z.
+- **Turns about**: ambos ejes de flexión, o solo el eje local Y o Z de la barra. Una articulación en torno a un eje sigue siendo rígida en torno al otro. En 2D solo hay uno.
+
+**Show conditions on model** marca cada extremo que gira libremente. Generate rechaza un pórtico que las articulaciones dejan suelto e indica un nodo que puede moverse, por ejemplo uno cuyas barras están todas articuladas. Los pórticos con muelles, enlaces o partes sólidas se generan sin esa comprobación, y un aviso lo dice.
+
+Las articulaciones necesitan la formulación **Beam small displacements (corotational)** en un análisis estático lineal, porque Kratos las ignora en sus otras vigas. El item 131 de `verify-structural` compara vigas en 2D y 3D con sus soluciones exactas.
+
 ## Apoyos deslizantes
 
 En un caso estático lineal de mecánica estructural, asigna **Roller support (XY)** a un grupo de nodos. Con **Normal to slope**, introduce el ángulo de la pendiente en sentido antihorario desde +X. A 30°, el nodo se desliza por la pendiente y cumple `uy = tan(30°) ux`. Para un apoyo cilíndrico, indica el centro XY del eje paralelo a Z. **Radial** impide cambios de radio. **Tangential** permite que un anillo se dilate sin movimiento circunferencial.
@@ -438,7 +449,7 @@ Para vigas CrLinear estáticas de dos nodos, el controlador lee los giros de fle
 
 El ensayo `caseBeamResults.test.js` aplica 1000 N en el centro de una luz de 2 m. Al extrapolar las muestras interiores de cada elemento se obtienen magnitudes de 0 N·m en la rótula, 312,5 N·m en el centro y 375 N·m en el empotramiento.
 
-Ejecuta `python scripts/verify-structural/beam_releases.py` desde el repositorio de Problemtypes con Kratos Structural Mechanics 10.4.3. El editor todavía genera uniones rígidas.
+Ejecuta `python scripts/verify-structural/beam_releases.py` desde el repositorio de Problemtypes con Kratos Structural Mechanics 10.4.3. En un caso, asigna [Hinged ends](#extremos-articulados).
 
 El ensayo usa dos elementos sobre X y una carga puntual P en el centro de una luz L. Mantiene fijos los giros nodales de los apoyos y cambia solo `CONDENSED_DOF_LIST` en el elemento. La rótula reduce la magnitud del momento de PL/8 a cero y aumenta la flecha central de PL³/(192 EI) a 7PL³/(768 EI).
 

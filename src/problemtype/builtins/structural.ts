@@ -714,6 +714,29 @@ export const structural = defineProblemtype(
         help: "A rigid floor that pushes but does not pull, without friction. The part can lift off and slide, so hold it against sliding elsewhere. Static analyses; flat faces across X, Y or Z.",
       },
       {
+        id: "memberHinges",
+        label: "Hinged ends",
+        list: "constraints_process_list",
+        target: "any",
+        category: "constraints",
+        icon: "ptConstraint",
+        noProcess: true,
+        fields: [
+          { id: "ends", label: "Which ends", type: "enum", default: "both", options: [
+            { value: "both", label: "Both ends" },
+            { value: "low", label: "The end with the lower X (then Y, then Z)" },
+            { value: "high", label: "The end with the higher X (then Y, then Z)" },
+          ] },
+          { id: "axes", label: "Turns about", type: "enum", default: "both", options: [
+            { value: "both", label: "Both bending axes" },
+            { value: "y", label: "The member's local Y (3D)" },
+            { value: "z", label: "The member's local Z" },
+          ] },
+        ],
+        processTemplate: {},
+        help: "Members of this part turn freely at their ends: they pass on forces but no bending moment there. Pick the part that holds the members; elements in line count as one member. Needs the formulation Beam small displacements (corotational) in a linear static analysis.",
+      },
+      {
         id: "rollerXY",
         label: "Roller support (XY)",
         list: "constraints_process_list",

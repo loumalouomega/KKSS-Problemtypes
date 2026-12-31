@@ -50,7 +50,7 @@
 // Usage:
 //   node scripts/verify-structural/run.mjs [--python /usr/bin/python3]
 //       [--install ~/src/Kratos/bin/Release] [--timeout 180]
-//       [--out /tmp/verify-structural] [--item 56,89,92,95,96,98,99,103,107,110,120,154,155,158,159,axisymmetric,shells,laws]
+//       [--out /tmp/verify-structural] [--item 56,89,92,95,96,98,99,103,107,110,120,131,154,155,158,159,axisymmetric,shells,laws]
 //       [--list]
 //
 // Environment: KRATOS_PYTHON and KRATOS_INSTALL override the flags.
@@ -80,6 +80,7 @@ const ITEMS = [
   { id: "107", describe: "stress-error patch, interface and plate-with-hole refinements through structural solves" },
   { id: "110", describe: "2% damped cantilever shake-table sweep peak, amplification and static limit" },
   { id: "120", describe: "buckling loads against Euler and lateral-torsional theory; tension gives no result" },
+  { id: "131", describe: "hinged member ends pass on no moment, and a frame they leave loose is refused" },
   { id: "154", describe: "frequencies of a bar under tension and compression against the closed form" },
   { id: "155", describe: "load steps that fail are solved again in shorter cuts and reach the same shape" },
   { id: "158", describe: "supports that only push: a beam on three supports, blocks that lift at one end, gaps and refusals" },
@@ -2130,6 +2131,62 @@ async function verifyLaws(run) {
 }
 
 /** Every shell element with every law it is offered for: the tip of a strip must bend by FL³/3EI. */
+/**
+ * A beam of length 2 along Z (or X in 2D), clamped at both ends, with a load of 1000 N at
+ * midspan. `Left` and `Right` are its halves, each of two elements; the right
+ * half runs backwards, so an end is not where its elements start.
+ */
+async function verify131(run) {
+  const { checks, add } = passChecks();
+  const L = 2, P = 1000, I = 2e-6, EI = 2.1e11 * I, clamp = { value: CLAMP, constrained: true };
+  const nodes = [0, 0.5, 1, 1.5, 2].map((z, i) => [i + 1, 0, 0, z]), cells = [[1, 2], [2, 3], [4, 3], [5, 4]];
+  const half = (name, ids, elements) => `Begin SubModelPart ${name}\nBegin SubModelPartNodes\n${ids.join("\n")}\nEnd SubModelPartNodes\nBegin SubModelPartElements\n${elements.join("\n")}\nEnd SubModelPartElements\nEnd SubModelPart\n`;
+  const meshOf = (points, element) => blockMesh(points, cells, element, { Clamped: (n) => n[0] === 1 || n[0] === 5, Middle: (n) => n[0] === 3 }) + half("Left", [1, 2, 3], [1, 2]) + half("Right", [3, 4, 5], [3, 4]);
+  const solid = meshOf(nodes, "Element3D2N"), flat = meshOf(nodes.map((n) => [n[0], n[3], 0, 0]), "Element2D2N");
+  const solve = async (name, hinges, { direction = [0, -1, 0], elementBase = "CrLinearBeamElement", turning = true, plane = false } = {}) => {
+    const s = baseStructuralState();
+    Object.assign(s.values.problem, { solverType: "static", analysisType: "linear", elementBase });
+    s.assignments = [["parts", "Parts", {}], ["displacement", "Clamped", clamp], ...(turning ? [["rotation", "Clamped", clamp]] : []), ["pointLoad", "Middle", { modulus: P, direction }], ...hinges.map(([part, values]) => ["memberHinges", part, values])].map(([conditionId, smpPath, values]) => ({ conditionId, smpPath, values }));
+    const material = materialFor(elementBase, { I22: I, I33: I });
+    s.materials = [plane ? { ...material, lawId: "beam_2d" } : material];
+    s.output = { ...s.output, controlType: "step", interval: 1, nodalVariables: ["DISPLACEMENT", "ROTATION", "REACTION", "REACTION_MOMENT"] };
+    const { model } = await lastVtkModel((await run(`131-${name}`, plane ? flat : solid, s)).dir);
+    const k = direction[1] ? 1 : 0, about = plane ? 2 : direction[1] ? 0 : 1;
+    return { sag: Math.abs(nodalValue(model, "DISPLACEMENT", 3, k)), left: Math.abs(nodalValue(model, "REACTION_MOMENT", 1, about)), right: Math.abs(nodalValue(model, "REACTION_MOMENT", 5, about)) };
+  };
+  const near = (value, expected) => Math.abs(value / expected - 1) < 1e-3, zero = (value) => value < 1e-6 * P * L;
+  const PL3 = (P * L ** 3) / EI;
+  const rigid = await solve("rigid", []);
+  add("without hinges: PL/8 at both ends and PL³/192EI", near(rigid.left, (P * L) / 8) && near(rigid.right, (P * L) / 8) && near(rigid.sag, PL3 / 192), rigid);
+  for (const [name, direction, axes] of [["about both axes, load down", [0, -1, 0], "both"], ["about both axes, load sideways", [-1, 0, 0], "both"]]) {
+    const high = await solve(`high-${axes}-${direction[1] ? "y" : "z"}`, [["Parts", { ends: "high", axes }]], { direction });
+    add(`hinged at the higher end ${name}: no moment there, 3PL/16 at the other and 7PL³/768EI`, zero(high.right) && near(high.left, (3 * P * L) / 16) && near(high.sag, (7 * PL3) / 768), high);
+  }
+  const low = await solve("low", [["Parts", { ends: "low" }]]);
+  add("hinged at the lower end: the mirror image", zero(low.left) && near(low.right, (3 * P * L) / 16) && near(low.sag, (7 * PL3) / 768), low);
+  const both = await solve("both", [["Parts", { ends: "both" }]]);
+  add("hinged at both ends: no moments and PL³/48EI", zero(both.left) && zero(both.right) && near(both.sag, PL3 / 48), both);
+  const middle = await solve("middle", [["Left", { ends: "high" }]]);
+  add("hinged at midspan: two cantilevers, PL/4 and PL³/48EI", near(middle.left, (P * L) / 4) && near(middle.right, (P * L) / 4) && near(middle.sag, PL3 / 48), middle);
+  // With the default axes of a beam along Z, local y is global Y and local z is global -X.
+  const plane = await solve("plane", [["Parts", { ends: "high" }]], { plane: true });
+  add("the same in 2D", zero(plane.right) && near(plane.left, (3 * P * L) / 16) && near(plane.sag, (7 * PL3) / 768), plane);
+  const oneAxis = [];
+  for (const [axes, direction, free] of [["z", [0, -1, 0], true], ["z", [-1, 0, 0], false], ["y", [-1, 0, 0], true], ["y", [0, -1, 0], false]]) {
+    const one = await solve(`one-${axes}-${direction[1] ? "y" : "z"}`, [["Parts", { ends: "high", axes }]], { direction });
+    oneAxis.push({ axes, direction, free, ...one, ok: free ? zero(one.right) : near(one.right, (P * L) / 8) });
+  }
+  add("a hinge about one local axis stays stiff about the other", oneAxis.every((x) => x.ok), oneAxis);
+  const refusal = async (...args) => { try { await solve(...args); return "it ran"; } catch (e) { return e.message; } };
+  const spinning = await refusal("spinning", [["Left", { ends: "high" }], ["Right", { ends: "low" }]]);
+  add("a node hinged from both sides is refused by name", /not stable: Node 3 .*can turn about/.test(spinning), spinning.slice(0, 300));
+  const folding = await refusal("folding", [["Left", { ends: "high" }]], { turning: false });
+  add("a beam on two pins with a hinge at midspan is refused", /not stable: Node \d/.test(folding), folding.slice(0, 300));
+  const ignored = await refusal("ignored", [["Parts", { ends: "high" }]], { elementBase: "CrBeamElement" });
+  add("a beam element that ignores hinges is refused", /Kratos ignores them/.test(ignored), ignored.slice(0, 300));
+  return checks;
+}
+
 async function verifyAxisymmetric(run) {
   const { checks, add } = passChecks();
   const a = 1, b = 2, L = 1, n = 12, E = 2.1e11, nu = 0.3, area = Math.PI * (b * b - a * a), id = (i, j) => 1 + i + (n + 1) * j;
@@ -2248,7 +2305,7 @@ async function main() {
     process.exitCode = 2;
     return;
   }
-  const runners = { "56": verify56, "89": verify89, "92": verify92, "95": verify95, "96": verify96, "98": verify98, "99": verify99, "103": verify103, "107": verify107, "110": verify110, "120": verify120, "154": verify154, "155": verify155, "158": verify158, "159": verify159, axisymmetric: verifyAxisymmetric, shells: verifyShells, laws: verifyLaws };
+  const runners = { "56": verify56, "89": verify89, "92": verify92, "95": verify95, "96": verify96, "98": verify98, "99": verify99, "103": verify103, "107": verify107, "110": verify110, "120": verify120, "131": verify131, "154": verify154, "155": verify155, "158": verify158, "159": verify159, axisymmetric: verifyAxisymmetric, shells: verifyShells, laws: verifyLaws };
   const run = makeRunner({ ...opts, python }, root);
   const ctx = {
     root,

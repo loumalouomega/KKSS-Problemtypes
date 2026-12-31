@@ -179,6 +179,15 @@ Lista: `constraints_process_list` — marca un SubModelPart, no emite ningún pr
 | `floorSide` | Side the floor is on | enum | `"auto"` |  | auto, -X, +X, -Y, +Y, -Z, +Z |
 | `gap` | Gap at the start [m] | number | `0` | m |  |
 
+### Hinged ends (`memberHinges`)
+
+Lista: `constraints_process_list` — marca un SubModelPart, no emite ningún proceso
+
+| Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
+| --- | --- | --- | --- | --- | --- |
+| `ends` | Which ends | enum | `"both"` |  | both, low, high |
+| `axes` | Turns about | enum | `"both"` |  | both, y, z |
+
 ### Roller support (XY) (`rollerXY`)
 
 Lista: `constraints_process_list` — marca un SubModelPart, no emite ningún proceso

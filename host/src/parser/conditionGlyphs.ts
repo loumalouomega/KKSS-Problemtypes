@@ -18,6 +18,7 @@ import { evaluateParameters, kratosFunctionPlan, resolveFieldExpression } from "
 import { interpolateRows, isTableValue, parseTableText } from "../problemtype/caseTables";
 import { parseSizeExpr } from "../parser/sizeExpr";
 import { rollerNormal } from "../problemtype/rollerNormal";
+import { MEMBER_HINGES, hingedEnds } from "../problemtype/memberHinges";
 import { RESTS_ON, floorOf } from "../problemtype/restsOn";
 import { isRemoteLoad } from "../problemtype/remoteLoad";
 
@@ -220,6 +221,20 @@ export function conditionGlyphs(
           links.push(...at, ...at.map((v, axis) => (axis === floor.axis ? v + reach : v)));
         }
         supports.push(...pts);
+      }
+      continue;
+    }
+    // The ends that turn freely, so they can be checked before the run.
+    if (cond.id === MEMBER_HINGES) {
+      const ends = hingedEnds(model, a, model.is3D ? 3 : 2);
+      if (typeof ends === "string") notes.push(`${label}: ${ends}`);
+      else {
+        const row = new Map<number, number>();
+        model.nodeIds.forEach((id, i) => row.set(id, i));
+        for (const node of new Set(ends.map((e) => e.node))) {
+          const i = 3 * row.get(node)!;
+          supports.push(model.coords[i], model.coords[i + 1], model.coords[i + 2]);
+        }
       }
       continue;
     }
