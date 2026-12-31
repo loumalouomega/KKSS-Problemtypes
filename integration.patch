@@ -3163,7 +3163,7 @@ index 9b9785fb..909b2ca9 100644
          meshPath: meshPath,
          outputPath: z.string().optional()
 diff --git b/src/mcp/tools.ts a/src/mcp/tools.ts
-index 96218551..a898f8a3 100644
+index 96218551..44fb0314 100644
 --- b/src/mcp/tools.ts
 +++ a/src/mcp/tools.ts
 @@ -5,8 +5,26 @@ import { describeExponents } from "../parser/fieldDimensions";
@@ -3483,7 +3483,7 @@ index 96218551..a898f8a3 100644
      // peaks ride an inline log-log recipe (roadmap item 110).
      const p = (args.params ?? {}) as { path?: unknown; variable?: unknown; stressVariable?: unknown; regions?: unknown; layout?: unknown; shear?: unknown; eigenFrequencies?: unknown };
      if (typeof p.path !== "string" || !p.path) throw new Error("frequencyResponse needs params.path (mesh or result file).");
-@@ -4484,133 +4625,2258 @@ export async function plotPreset(args: { preset: string; params: unknown; evalua
+@@ -4484,133 +4625,2283 @@ export async function plotPreset(args: { preset: string; params: unknown; evalua
    return { preset: args.preset, recipe, ...(pairNotes.length > 0 ? { notes: pairNotes } : {}), ...(worstPart ? { worstPart } : {}), ...(dataset.comparisons ? { comparisons: dataset.comparisons } : {}), diagnostics: dataset.diagnostics, partial: dataset.partial, ...(threshold ? { threshold } : {}), ...(differences ? { differences: differences.map(d => ({ ...d, totalPoints: d.points.length, points: d.points.slice(0, limit) })) } : {}), outputPath: args.outputPath, jsonLimit: limit, series: dataset.series.map(s => ({ id: s.id, name: s.name, statistics: s.statistics, diagnostics: s.diagnostics, totalPoints: s.points.length, points: s.points.slice(0, limit) })) };
  }
  
@@ -4389,6 +4389,26 @@ index 96218551..a898f8a3 100644
 +  return { requestId: resolved.requestId, ownerId: resolved.ownerId, runDirectory };
 +}
 +
++/**
++ * Runs this server started whose end is not on disk yet, by run id. Their
++ * process can be gone a moment before its exit is handled, and until then the
++ * record still says "running": that is not an orphaned run.
++ */
++const endingRuns = new Map<string, Promise<unknown>>();
++
++/** Waits for the record of a run whose process has just ended. */
++async function awaitRunRecord(sidecarPath: string): Promise<void> {
++  let text: string;
++  try {
++    text = fs.readFileSync(sidecarPath, "utf8");
++  } catch {
++    return;
++  }
++  const { sidecar } = parseRunJson(text);
++  const ending = sidecar && endingRuns.get(sidecar.runId);
++  if (ending && sidecar.endedAt === undefined && sidecar.pid !== undefined && !isPidAlive(sidecar.pid)) await ending;
++}
++
 +/** Reads the sidecar and reconciles it, the same way case_status does. */
 +function readRun(meshPath: string): {
 +  path: string;
@@ -4776,6 +4796,9 @@ index 96218551..a898f8a3 100644
 +    }
 +    return exit;
 +  });
++  // A failure to record the end leaves the run orphaned, which is then the truth.
++  const recorded = settled.catch(() => undefined).finally(() => endingRuns.delete(record.id));
++  endingRuns.set(record.id, recorded);
 +
 +  let budget = args.waitSeconds ?? RUN_WAIT_DEFAULT_S;
 +  if (!Number.isFinite(budget) || budget < 0) budget = RUN_WAIT_DEFAULT_S;
@@ -4923,6 +4946,7 @@ index 96218551..a898f8a3 100644
 +    if (!args.meshPath) throw new Error("meshPath or a complete requestId/ownerId/runDirectory identity is required.");
 +    abs = path.resolve(args.meshPath);
 +  }
++  await awaitRunRecord(runFilePath(abs));
 +  if (!fs.existsSync(abs)) {
 +    if (owned && request) return { stopped: false, status: request.state, message: "The request has no attached run process to cancel.", executionReceipt: request };
 +    throw new Error(`File not found: ${abs}`);
@@ -5116,6 +5140,7 @@ index 96218551..a898f8a3 100644
 +    throw new Error(`File not found: ${abs}`);
 +  }
 +  const sidecarPath = runFilePath(abs);
++  await awaitRunRecord(sidecarPath);
 +
 +  const discovered = discoverOutputs(path.dirname(abs));
 +  const latestFile = discovered.results[0];
