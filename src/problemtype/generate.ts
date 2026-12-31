@@ -12,7 +12,9 @@ import { FACE_FLUX_MODULE, faceFluxProcessPy, isolateFaceFlux } from "./faceFlux
 import { PLANE_STRESS_SHELLS } from "./builtins/structural";
 import { beamLaw } from "./sections/assignment";
 import { writeSection } from "./beamSection";
-import { applyLoadSteps, singleStepForLaminate } from "./loadSteps";
+import { applyLoadSteps, cutsFailedSteps, singleStepForLaminate, wantsStepCuts } from "./loadSteps";
+import { saturateJ2 } from "./j2Saturation";
+import { STEP_CUTS_MODULE, stepCutsPy } from "./stepCutsDriver";
 import { PRELOAD_CHECK_PY, PRELOAD_RESULTS, applyBuckling, bucklingFiles, hasEigenPreload, isBuckling, preloadStageDocument, preloadStages, stabilityProblems } from "./stability";
 import { enabledState, switchedOffNote } from "./enabled";
 import { applyRestart, restartRefusals } from "./restart";
@@ -29,7 +31,7 @@ import {
   supportsStages,
   synthesizedModalStages,
 } from "./multistage";
-import { multistageMainKratosPy, multistageWrapperPy, stageClassOf, CONVERGENCE_ADAPTERS } from "./mainKratosTemplate";
+import { multistageMainKratosPy, withAnalysis, multistageWrapperPy, stageClassOf, CONVERGENCE_ADAPTERS } from "./mainKratosTemplate";
 import { MdpaModel, SubModelPart } from "../parser/types";
 import {
   Assignment,
@@ -325,6 +327,7 @@ export function buildMaterials(
     let lawName = law.name;
     try {
       writeSection(variables, m.values);
+      if (law.name.startsWith("SmallStrainJ2Plasticity")) saturateJ2(variables);
       if (law.name === "BeamConstitutiveLaw" && (law.id === "beam_2d" || law.id === "beam_3d")) {
         lawName = beamLaw(String(ctx.values.elementBase), ctx.domainSize, variables, m.values, ctx.values.solverType !== "static");
         if (ctx.values.portal && m.smpPath === "Braces") {
@@ -777,7 +780,18 @@ export async function generateCase(
   // The prelude checks the applications before the driver reads or writes anything.
   const mpiPrelude = state.parallel ? "import KratosMultiphysics.mpi  # distributed data communicator (MPI variant)\n" : "";
   const driverScript = vectorized ? vectorizedDriver : isMultistage ? multistageMainKratosPy(decl.primaryDocumentName ?? DEFAULT_PRIMARY_DOCUMENT) : await runtime.mainScript(ctx);
-  const mainScript = applicationCheckPy(applications) + mpiPrelude + portalDriver(driverScript, ctx);
+  const plainDriver = !vectorized && !isMultistage && !state.parallel && !buckling;
+  const cutSteps = plainDriver && cutsFailedSteps(projectParameters, values);
+  if (!cutSteps && wantsStepCuts(values)) {
+    warnings.push(
+      values.elementBase === "CrBeamElement"
+        ? "Failed load steps are not shortened: a corotational beam keeps the rotations of the failed step. Use more load steps instead."
+        : "Failed load steps are not shortened in contact, reduced-order, parallel or multi-stage cases. Use more load steps instead."
+    );
+  }
+  if (cutSteps) finalExtraFiles.push({ name: `${STEP_CUTS_MODULE}.py`, content: stepCutsPy() });
+  const steppedDriver = cutSteps ? withAnalysis(driverScript, STEP_CUTS_MODULE, "StepCutsAnalysis", "The same analysis; a load step that fails is solved again in shorter cuts.") : driverScript;
+  const mainScript = applicationCheckPy(applications) + mpiPrelude + portalDriver(steppedDriver, ctx);
 
   // Physics-based size advice (roadmap item 33): computed from the same
   // inputs case_validate reports; published into the handoff manifest by

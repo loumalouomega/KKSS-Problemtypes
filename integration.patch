@@ -8904,7 +8904,7 @@ index 51d76ed5..202fb208 100644
  
  /** The MCP tool table, rendered from `server.registerTool` calls in `src/mcp/register.ts`. */
 diff --git b/src/parser/referenceDocsEs.ts a/src/parser/referenceDocsEs.ts
-index f9e28fa8..54a269fb 100644
+index f9e28fa8..de4efef3 100644
 --- b/src/parser/referenceDocsEs.ts
 +++ a/src/parser/referenceDocsEs.ts
 @@ -7,10 +7,12 @@
@@ -8970,7 +8970,7 @@ index f9e28fa8..54a269fb 100644
    problem_pack: "Empaqueta el problema completo (malla + receta de edición + estado del caso + archivos generados) en un zip.",
    problem_unpack: "Extrae un archivo de problema empaquetado.",
    mesh_section_resultant: "Integra la tracción σ·n sobre un plano de corte a través de un resultado sólido (o suma directamente fuerzas de sección viga/lámina cuando se da `sectionForceField`) para calcular la fuerza total y el momento sobre `referencePoint`, por SubModelPart cruzado. Solo lectura; `outputPath` opcional escribe `.csv`.",
-@@ -346,16 +375,689 @@ const TOOL_DESC_ES: Record<string, string> = {
+@@ -346,16 +375,695 @@ const TOOL_DESC_ES: Record<string, string> = {
    mesh_select: "Evalúa un predicado de selección sobre una malla y devuelve los ids de entidad POR CLASE —la materia prima para `assignProperty` y `createSubModelPartFromSelection` de `mesh_transform`—.",
  };
  
@@ -9262,7 +9262,16 @@ index f9e28fa8..54a269fb 100644
 +  "Gravity modulus [m/s²]": "Módulo de gravedad [m/s²]",
 +  "Grid": "Retícula",
 +  "Hardening curve": "Curva de endurecimiento",
-+  "Hardening exponent": "Exponente de endurecimiento",
++  "Saturation exponent": "Exponente de saturación",
++  "Saturation stress [Pa] (0: none)": "Tensión de saturación [Pa] (0: ninguna)",
++  "Linear hardening modulus [Pa]": "Módulo de endurecimiento lineal [Pa]",
++  "Share of damage (0 to 1)": "Parte de daño (0 a 1)",
++  "Shorten failed load steps": "Acortar los pasos de carga fallidos",
++  "0: along a line. 1: exponential.": "0: lineal. 1: exponencial.",
++  "0: softens along a line. 1: softens exponentially. 2: hardens up to the peak stress, then softens.": "0: ablandamiento lineal. 1: ablandamiento exponencial. 2: endurece hasta la tensión máxima y luego ablanda.",
++  "0: softens along a line. 1: softens exponentially. 2: hardens up to the peak stress, then softens. 3: keeps the yield stress.": "0: ablandamiento lineal. 1: ablandamiento exponencial. 2: endurece hasta la tensión máxima y luego ablanda. 3: mantiene el límite elástico.",
++  "How much of the lost energy damages the material. 0: only plastic, unloads with the full stiffness. 1: only damage, unloads towards zero strain.": "Qué parte de la energía perdida daña el material. 0: solo plástico, descarga con toda la rigidez. 1: solo daño, descarga hacia deformación nula.",
++  "Solve a load step that does not converge again in shorter cuts, down to 1/64 of the step. If that fails too, the run stops and reports the share of the load it reached. Needs load steps of 2 or more.": "Resuelve de nuevo en tramos más cortos un paso de carga que no converge, hasta 1/64 del paso. Si también falla, el cálculo se detiene e indica qué parte de la carga alcanzó. Necesita 2 o más pasos de carga.",
 +  "Harmonic analysis": "Análisis armónico",
 +  "Heat capacity ratio": "Razón de calores específicos",
 +  "Heat exchange between a convecting fluid and a conducting solid across a shared interface (ConvectionDiffusion)": "Intercambio de calor entre un fluido convectivo y un sólido conductor a través de una interfaz compartida (ConvectionDiffusion)",
@@ -9305,7 +9314,6 @@ index f9e28fa8..54a269fb 100644
 +  "Interface sub-steps": "Subpasos de interfaz",
 +  "Internal dilatancy angle [°]": "Ángulo de dilatancia interna [°]",
 +  "Internal friction angle [°]": "Ángulo de fricción interna [°]",
-+  "Isotropic hardening modulus": "Módulo de endurecimiento isotrópico",
 +  "Keep one condition per part": "Conservar una condición por parte",
 +  "Kinematic hardening parameters": "Parámetros de endurecimiento cinemático",
 +  "Kinematic hardening type": "Tipo de endurecimiento cinemático",
@@ -9459,7 +9467,6 @@ index f9e28fa8..54a269fb 100644
 +  "Reduction on failure": "Reducción ante fallo",
 +  "Reference area [m²]": "Área de referencia [m²]",
 +  "Reference chord [m]": "Cuerda de referencia [m]",
-+  "Reference hardening modulus": "Módulo de endurecimiento de referencia",
 +  "Reference temperature [K]": "Temperatura de referencia [K]",
 +  "Reference velocity (estimate only)": "Velocidad de referencia (solo estimación)",
 +  "Regularization coefficient": "Coeficiente de regularización",
@@ -9494,7 +9501,6 @@ index f9e28fa8..54a269fb 100644
 +  "Rotational stiffness [N·m/rad]": "Rigidez rotacional [N·m/rad]",
 +  "SVD truncation tolerance": "Tolerancia de truncamiento SVD",
 +  "Sampling": "Muestreo",
-+  "Saturation hardening modulus": "Módulo de endurecimiento por saturación",
 +  "Scaling": "Escalado",
 +  "Scheme": "Esquema",
 +  "Scheme (implicit dynamic)": "Esquema (dinámico implícito)",
@@ -9661,7 +9667,7 @@ index f9e28fa8..54a269fb 100644
  };
  
  const HEADER_ES: Record<string, string> = {
-@@ -385,6 +1087,13 @@ export const ES_REFERENCE_LOCALE: ReferenceLocale = {
+@@ -385,6 +1093,13 @@ export const ES_REFERENCE_LOCALE: ReferenceLocale = {
  /** The Spanish reference pages: same islands, localized rendering. */
  export function esReferencePages(tools: readonly McpToolDoc[]): ReferencePage[] {
    const loc = ES_REFERENCE_LOCALE;
@@ -9675,7 +9681,7 @@ index f9e28fa8..54a269fb 100644
    return [
      {
        file: "doc/es/reference/commands.md",
-@@ -407,5 +1116,6 @@ export function esReferencePages(tools: readonly McpToolDoc[]): ReferencePage[]
+@@ -407,5 +1122,6 @@ export function esReferencePages(tools: readonly McpToolDoc[]): ReferencePage[]
        islandId: "mcp-tools",
        render: () => renderMcpToolsIsland(tools, loc),
      },

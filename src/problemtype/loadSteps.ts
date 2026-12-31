@@ -9,6 +9,12 @@ export function loadStepsRequested(values: Record<string, JsonValue>): number {
   return values.solverType === "static" && values.analysisType === "non_linear" && typeof n === "number" && Number.isInteger(n) && n > 1 ? n : 0;
 }
 
+export const wantsStepCuts = (values: Record<string, JsonValue>): boolean => values.loadStepCuts === true && loadStepsRequested(values) > 0;
+
+/** Whether a load step that fails is solved again in shorter cuts (stepCutsDriver.ts). Contact and reduced-order cases run analyses of their own. */
+export const cutsFailedSteps = (document: JsonObject, values: Record<string, JsonValue>): boolean =>
+  wantsStepCuts(values) && values.elementBase !== "CrBeamElement" && document.analysis_stage === "KratosMultiphysics.StructuralMechanicsApplication.structural_mechanics_analysis";
+
 /** The settings in one record: a saved case groups them by section. */
 export const flatLoadValues = (values: Record<string, JsonValue>): Record<string, JsonValue> =>
   Object.assign({}, values, ...Object.values(values).filter((v) => v !== null && typeof v === "object" && !Array.isArray(v)));

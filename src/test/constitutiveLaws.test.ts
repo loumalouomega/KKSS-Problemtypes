@@ -66,11 +66,17 @@ test("the curated laws are grouped and the factories carry their block keys", ()
   }
   // Factory rows name the factory and fix its block keys; the scanner cannot
   // see a factory name, so `application` supplies ConstitutiveLawsApplication.
-  for (const id of ["plasticity_iso_3d", "plasticity_kin_3d", "damage_iso_3d"]) {
-    const law = laws.find((l) => l.id === id)!;
-    assert.ok(law.name.endsWith("Factory"), `${id} should name its factory`);
+  {
+    const law = laws.find((l) => l.id === "plasticity_iso_3d")!;
+    assert.ok(law.name.endsWith("Factory"));
     assert.deepEqual(law.parameters, { law_type: "3D", yield_surface: "VonMises", plastic_potential: "VonMises" });
     assert.equal(law.application, "ConstitutiveLawsApplication");
+  }
+  // Kratos 10.4.3 crashes on the factories of these, so they are named directly.
+  for (const [id, name] of [["plasticity_kin_3d", "SmallStrainKinematicPlasticity3DVonMisesVonMises"], ["damage_iso_plane_stress", "SmallStrainIsotropicDamagePlaneStressVonMises"]]) {
+    const law = laws.find((l) => l.id === id)!;
+    assert.equal(law.name, name);
+    assert.equal(law.parameters, undefined);
   }
   const j2 = laws.find((l) => l.id === "plasticity_j2_3d")!;
   assert.equal(j2.name, "SmallStrainJ2Plasticity3DLaw");
@@ -110,4 +116,11 @@ test("a factory law outside its formulation or dimension is refused", async () =
     generateCase(structural, model, flat, "m"),
     /written for a 2D mesh, but this case is 3D/
   );
+});
+
+test("the J2 law gets a saturation stress, and refuses one that Kratos would ignore", async () => {
+  const variables = async (values: Record<string, number>) => JSON.parse((await generateCase(structural, parseMdpa(TET), stateFor("plasticity_j2_3d", values), "m")).materials).properties[0].Material.Variables;
+  assert.equal((await variables({ YIELD_STRESS: 2.5e8 })).EXPONENTIAL_SATURATION_YIELD_STRESS, 2.5e8);
+  assert.equal((await variables({ YIELD_STRESS: 250, EXPONENTIAL_SATURATION_YIELD_STRESS: 400 })).EXPONENTIAL_SATURATION_YIELD_STRESS, 400);
+  await assert.rejects(variables({ YIELD_STRESS: 2.5e8, EXPONENTIAL_SATURATION_YIELD_STRESS: 4e8 }), /keeps this material elastic/);
 });

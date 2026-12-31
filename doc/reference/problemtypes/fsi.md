@@ -875,7 +875,7 @@ Constitutive law: `SmallStrainIsotropicPlasticityFactory`, 2D only
 
 ### plasticity_kin_3d
 
-Constitutive law: `SmallStrainKinematicPlasticityFactory`, 3D only
+Constitutive law: `SmallStrainKinematicPlasticity3DVonMisesVonMises`, 3D only
 
 | Field | Label | Type | Default | Unit | Choices |
 | --- | --- | --- | --- | --- | --- |
@@ -892,7 +892,7 @@ Constitutive law: `SmallStrainKinematicPlasticityFactory`, 3D only
 
 ### plasticity_kin_plane_stress
 
-Constitutive law: `SmallStrainKinematicPlasticityFactory`, 2D only
+Constitutive law: `SmallStrainKinematicPlasticityPlaneStressVonMisesVonMises`, 2D only
 
 | Field | Label | Type | Default | Unit | Choices |
 | --- | --- | --- | --- | --- | --- |
@@ -984,10 +984,9 @@ Constitutive law: `SmallStrainJ2Plasticity3DLaw`, 3D only
 | `YOUNG_MODULUS` | Young modulus [Pa] | number | `210000000000` | Pa |  |
 | `POISSON_RATIO` | Poisson ratio | number | `0.29` |  |  |
 | `YIELD_STRESS` | Yield stress [Pa] | number | `5500000` | Pa |  |
-| `REFERENCE_HARDENING_MODULUS` | Reference hardening modulus | number | `1` |  |  |
-| `ISOTROPIC_HARDENING_MODULUS` | Isotropic hardening modulus | number | `0.12924` |  |  |
-| `INFINITY_HARDENING_MODULUS` | Saturation hardening modulus | number | `0` |  |  |
-| `HARDENING_EXPONENT` | Hardening exponent | number | `1` |  |  |
+| `ISOTROPIC_HARDENING_MODULUS` | Linear hardening modulus [Pa] | number | `0.12924` | Pa |  |
+| `EXPONENTIAL_SATURATION_YIELD_STRESS` | Saturation stress [Pa] (0: none) | number | `0` | Pa |  |
+| `HARDENING_EXPONENT` | Saturation exponent | number | `1` |  |  |
 
 ### plasticity_j2_plane_strain
 
@@ -999,14 +998,13 @@ Constitutive law: `SmallStrainJ2PlasticityPlaneStrain2DLaw`, 2D only
 | `YOUNG_MODULUS` | Young modulus [Pa] | number | `210000000000` | Pa |  |
 | `POISSON_RATIO` | Poisson ratio | number | `0.29` |  |  |
 | `YIELD_STRESS` | Yield stress [Pa] | number | `5500000` | Pa |  |
-| `REFERENCE_HARDENING_MODULUS` | Reference hardening modulus | number | `1` |  |  |
-| `ISOTROPIC_HARDENING_MODULUS` | Isotropic hardening modulus | number | `0.12924` |  |  |
-| `INFINITY_HARDENING_MODULUS` | Saturation hardening modulus | number | `0` |  |  |
-| `HARDENING_EXPONENT` | Hardening exponent | number | `1` |  |  |
+| `ISOTROPIC_HARDENING_MODULUS` | Linear hardening modulus [Pa] | number | `0.12924` | Pa |  |
+| `EXPONENTIAL_SATURATION_YIELD_STRESS` | Saturation stress [Pa] (0: none) | number | `0` | Pa |  |
+| `HARDENING_EXPONENT` | Saturation exponent | number | `1` |  |  |
 
 ### damage_iso_3d
 
-Constitutive law: `SmallStrainIsotropicDamageFactory`, 3D only
+Constitutive law: `SmallStrainIsotropicDamage3DVonMises`, 3D only
 
 | Field | Label | Type | Default | Unit | Choices |
 | --- | --- | --- | --- | --- | --- |
@@ -1019,7 +1017,7 @@ Constitutive law: `SmallStrainIsotropicDamageFactory`, 3D only
 
 ### damage_iso_plane_strain
 
-Constitutive law: `SmallStrainIsotropicDamageFactory`, 2D only
+Constitutive law: `SmallStrainIsotropicDamagePlaneStrainVonMises`, 2D only
 
 | Field | Label | Type | Default | Unit | Choices |
 | --- | --- | --- | --- | --- | --- |
@@ -1032,7 +1030,7 @@ Constitutive law: `SmallStrainIsotropicDamageFactory`, 2D only
 
 ### damage_iso_plane_stress
 
-Constitutive law: `SmallStrainIsotropicDamageFactory`, 2D only
+Constitutive law: `SmallStrainIsotropicDamagePlaneStressVonMises`, 2D only
 
 | Field | Label | Type | Default | Unit | Choices |
 | --- | --- | --- | --- | --- | --- |
@@ -1056,6 +1054,7 @@ Constitutive law: `AssociativePlasticDamageModel3DVonMises`, 3D only
 | `YIELD_STRESS` | Yield stress [Pa] | number | `1000000` | Pa |  |
 | `FRACTURE_ENERGY` | Fracture energy [J/m²] | number | `100` | J/m² |  |
 | `HARDENING_CURVE` | Hardening curve | int | `0` |  |  |
+| `PLASTIC_DAMAGE_PROPORTION` | Share of damage (0 to 1) | number | `0.5` |  |  |
 
 ### viscous_maxwell_3d
 

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyLoadSteps } from "../problemtype/loadSteps";
+import { applyLoadSteps, cutsFailedSteps } from "../problemtype/loadSteps";
 
 const document = () => ({
   problem_data: { start_time: 0, end_time: 1 },
@@ -30,4 +30,14 @@ test("nothing changes without load steps, or for a linear case", () => {
   const given = document();
   assert.equal(applyLoadSteps(given, { ...values, loadSteps: 1 }, []), given);
   assert.equal(applyLoadSteps(given, { ...values, analysisType: "linear" }, []), given);
+});
+
+test("failed steps are cut only in the plain structural analysis, and not for corotational beams", () => {
+  const structural = { analysis_stage: "KratosMultiphysics.StructuralMechanicsApplication.structural_mechanics_analysis" };
+  const asked = { ...values, loadStepCuts: true, elementBase: "TotalLagrangianElement" };
+  assert.equal(cutsFailedSteps(structural, asked), true);
+  assert.equal(cutsFailedSteps(structural, values), false);
+  assert.equal(cutsFailedSteps(structural, { ...asked, loadSteps: 1 }), false);
+  assert.equal(cutsFailedSteps(structural, { ...asked, elementBase: "CrBeamElement" }), false);
+  assert.equal(cutsFailedSteps({ analysis_stage: "KratosMultiphysics.ContactStructuralMechanicsApplication.contact_structural_mechanics_analysis" }, asked), false);
 });

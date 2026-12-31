@@ -13,7 +13,6 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 | 133 | 2 | Keep a face flat | S–M | Needs probe |
 | 143 | 2 | Check settings against Kratos's own defaults | M | Needs probe |
 | 145 | 2 | Particles hitting a flexible structure | L | Needs probe |
-| 155 | 2 | Apply a load in steps | S–M | Ready |
 | 156 | 2 | Keep or empty regions in topology optimisation | M | Needs probe |
 | 158 | 2 | Supports that only push | M | Needs probe |
 | 159 | 2 | Energy balance of a dynamic run | M | Needs probe |
@@ -25,6 +24,8 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 **Delivered (135).** [Resistive heating](./guide/simulation.md#resistive-heating): a thermal case can carry a direct current through its conductors, with a resistance that depends on temperature. FreeCAD's heated wire gives 351.09 K after 50 s, as calculated by hand.
 
 **Delivered (160).** [Thermal meshes](./guide/simulation.md#thermal-and-electric-meshes) are now corrected in thermo-mechanical, buoyancy and conjugate heat transfer cases too. Layers of 50 : 1 and hexahedra follow the exact profile. Reduced-order cases cut hexahedra and warn about touching materials.
+
+**Delivered (155).** [Load steps](./guide/simulation.md) that fail can be solved again in shorter cuts, and a run that still fails reports the share of the load it reached. Contact cases and corotational beams are not covered. The check also repaired material laws that could not run with Kratos 10.4.3: kinematic plasticity, damage, plastic damage and J2. Element and law pairs that crash or give a wrong force are no longer offered.
 
 ## Analysis and case generation
 
@@ -109,18 +110,6 @@ The configured Python reads published default parameters without building a mode
 - If it passes, offer the coupled case with a particle part, a structural part and the contact surface between them.
 
 **Done when:** the ball's rebound and the plate's peak deflection settle as the time step is reduced, and total momentum balances with the support reactions. A ball that passes through the plate is reported as a failure, not shown as a result.
-
-### 155. Apply a load in steps — S–M
-
-**State:** Ready · **Depends on:** — · **MCP:** a new setting of the structural case, inherited by the case tools.
-
-**Why:** **Load steps** now ramps every load in equal steps (a cantilever at PL²/EI = 2 ends at 0.4935 L and 0.1606 L with 5, 10 and 20 steps). A static case used to apply the whole load at once, which often fails when the part bends far. A user can already write a load as a function of time and set the end time and step by hand, but must know that trick and repeat it for every load.
-
-**What remains:**
-
-- Automatic steps: Kratos 10.4.3 ships `structural_mechanics_load_stepping_analysis.py` with a step controller that shortens a failed step and tries again from the last good state. Check that analysis on a real run before relying on it. Tried on 2026-12-26 with a bar that fails in two fixed steps: the geometric step controller shortened the failed step and ran to the end, but every result had zero displacement, so it is not usable as shipped. The likely cause, not confirmed, is that the loads are lost when it reloads the model part after a failure. The convergence monitor also records no steps under that analysis.
-
-**Done when:** a case whose full load fails in the chosen steps still finishes, or reports the share it reached.
 
 ### 156. Keep or empty regions in topology optimisation — M
 

@@ -32,6 +32,7 @@ Generado desde la `ProblemtypeDeclaration` incorporada; ejecute `npm run docs:re
 | `endTime` | Tiempo final | number | `1` | s |  |
 | `timeStepTable` | Tabla de pasos temporales | number | `0` | s |  |
 | `loadSteps` | Load steps | int | `0` |  |  |
+| `loadStepCuts` | Acortar los pasos de carga fallidos | bool | `false` |  |  |
 | `convergenceCriterion` | Criterio de convergencia | enum | `"residual_criterion"` |  | residual_criterion, displacement_criterion, and_criterion, or_criterion |
 | `residualRelTol` | Tol. rel. residual | number | `0.0001` |  |  |
 | `residualAbsTol` | Tol. abs. residual | number | `1e-9` |  |  |
@@ -626,7 +627,7 @@ Ley constitutiva: `SmallStrainIsotropicPlasticityFactory`, 2D solo
 
 ### plasticity_kin_3d
 
-Ley constitutiva: `SmallStrainKinematicPlasticityFactory`, 3D solo
+Ley constitutiva: `SmallStrainKinematicPlasticity3DVonMisesVonMises`, 3D solo
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
@@ -643,7 +644,7 @@ Ley constitutiva: `SmallStrainKinematicPlasticityFactory`, 3D solo
 
 ### plasticity_kin_plane_stress
 
-Ley constitutiva: `SmallStrainKinematicPlasticityFactory`, 2D solo
+Ley constitutiva: `SmallStrainKinematicPlasticityPlaneStressVonMisesVonMises`, 2D solo
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
@@ -735,10 +736,9 @@ Ley constitutiva: `SmallStrainJ2Plasticity3DLaw`, 3D solo
 | `YOUNG_MODULUS` | Módulo de Young [Pa] | number | `210000000000` | Pa |  |
 | `POISSON_RATIO` | Coeficiente de Poisson | number | `0.29` |  |  |
 | `YIELD_STRESS` | Tensión de fluencia [Pa] | number | `5500000` | Pa |  |
-| `REFERENCE_HARDENING_MODULUS` | Módulo de endurecimiento de referencia | number | `1` |  |  |
-| `ISOTROPIC_HARDENING_MODULUS` | Módulo de endurecimiento isotrópico | number | `0.12924` |  |  |
-| `INFINITY_HARDENING_MODULUS` | Módulo de endurecimiento por saturación | number | `0` |  |  |
-| `HARDENING_EXPONENT` | Exponente de endurecimiento | number | `1` |  |  |
+| `ISOTROPIC_HARDENING_MODULUS` | Módulo de endurecimiento lineal [Pa] | number | `0.12924` | Pa |  |
+| `EXPONENTIAL_SATURATION_YIELD_STRESS` | Tensión de saturación [Pa] (0: ninguna) | number | `0` | Pa |  |
+| `HARDENING_EXPONENT` | Exponente de saturación | number | `1` |  |  |
 
 ### plasticity_j2_plane_strain
 
@@ -750,14 +750,13 @@ Ley constitutiva: `SmallStrainJ2PlasticityPlaneStrain2DLaw`, 2D solo
 | `YOUNG_MODULUS` | Módulo de Young [Pa] | number | `210000000000` | Pa |  |
 | `POISSON_RATIO` | Coeficiente de Poisson | number | `0.29` |  |  |
 | `YIELD_STRESS` | Tensión de fluencia [Pa] | number | `5500000` | Pa |  |
-| `REFERENCE_HARDENING_MODULUS` | Módulo de endurecimiento de referencia | number | `1` |  |  |
-| `ISOTROPIC_HARDENING_MODULUS` | Módulo de endurecimiento isotrópico | number | `0.12924` |  |  |
-| `INFINITY_HARDENING_MODULUS` | Módulo de endurecimiento por saturación | number | `0` |  |  |
-| `HARDENING_EXPONENT` | Exponente de endurecimiento | number | `1` |  |  |
+| `ISOTROPIC_HARDENING_MODULUS` | Módulo de endurecimiento lineal [Pa] | number | `0.12924` | Pa |  |
+| `EXPONENTIAL_SATURATION_YIELD_STRESS` | Tensión de saturación [Pa] (0: ninguna) | number | `0` | Pa |  |
+| `HARDENING_EXPONENT` | Exponente de saturación | number | `1` |  |  |
 
 ### damage_iso_3d
 
-Ley constitutiva: `SmallStrainIsotropicDamageFactory`, 3D solo
+Ley constitutiva: `SmallStrainIsotropicDamage3DVonMises`, 3D solo
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
@@ -770,7 +769,7 @@ Ley constitutiva: `SmallStrainIsotropicDamageFactory`, 3D solo
 
 ### damage_iso_plane_strain
 
-Ley constitutiva: `SmallStrainIsotropicDamageFactory`, 2D solo
+Ley constitutiva: `SmallStrainIsotropicDamagePlaneStrainVonMises`, 2D solo
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
@@ -783,7 +782,7 @@ Ley constitutiva: `SmallStrainIsotropicDamageFactory`, 2D solo
 
 ### damage_iso_plane_stress
 
-Ley constitutiva: `SmallStrainIsotropicDamageFactory`, 2D solo
+Ley constitutiva: `SmallStrainIsotropicDamagePlaneStressVonMises`, 2D solo
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
@@ -807,6 +806,7 @@ Ley constitutiva: `AssociativePlasticDamageModel3DVonMises`, 3D solo
 | `YIELD_STRESS` | Tensión de fluencia [Pa] | number | `1000000` | Pa |  |
 | `FRACTURE_ENERGY` | Energía de fractura [J/m²] | number | `100` | J/m² |  |
 | `HARDENING_CURVE` | Curva de endurecimiento | int | `0` |  |  |
+| `PLASTIC_DAMAGE_PROPORTION` | Parte de daño (0 a 1) | number | `0.5` |  |  |
 
 ### viscous_maxwell_3d
 

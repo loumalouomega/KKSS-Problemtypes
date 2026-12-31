@@ -57,12 +57,12 @@ const STRUCT_SECTION = STRUCTURAL_PROBLEM_SECTION;
 const THERMAL_SECTION = convectionDiffusion.decl.sections[0];
 
 const structFields: FieldSpec[] = prefixFields(
-  STRUCT_SECTION.fields.filter((f) => !SHARED_TIME.includes(f.id) && f.id !== "loadSteps" && f.group !== "time"),
+  STRUCT_SECTION.fields.filter((f) => !SHARED_TIME.includes(f.id) && !f.id.startsWith("loadStep") && f.group !== "time"),
   S
 );
 /** Upstream test shape: stationary, non-linear thermal (the CD defaults are transient/linear). */
 const thermalFields: FieldSpec[] = prefixFields(
-  THERMAL_SECTION.fields.filter((f) => !SHARED_TIME.includes(f.id) && f.id !== "loadSteps" && f.group !== "time"),
+  THERMAL_SECTION.fields.filter((f) => !SHARED_TIME.includes(f.id) && !f.id.startsWith("loadStep") && f.group !== "time"),
   T
 ).map((f) =>
   f.id === `${T}solverType`
