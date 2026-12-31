@@ -50,7 +50,7 @@
 // Usage:
 //   node scripts/verify-structural/run.mjs [--python /usr/bin/python3]
 //       [--install ~/src/Kratos/bin/Release] [--timeout 180]
-//       [--out /tmp/verify-structural] [--item 56,89,92,95,96,98,99,103,107,110,120,154,155,158,159,shells,laws]
+//       [--out /tmp/verify-structural] [--item 56,89,92,95,96,98,99,103,107,110,120,154,155,158,159,axisymmetric,shells,laws]
 //       [--list]
 //
 // Environment: KRATOS_PYTHON and KRATOS_INSTALL override the flags.
@@ -84,6 +84,7 @@ const ITEMS = [
   { id: "155", describe: "load steps that fail are solved again in shorter cuts and reach the same shape" },
   { id: "158", describe: "supports that only push: a beam on three supports, blocks that lift at one end, gaps and refusals" },
   { id: "159", describe: "energy balance of dynamic runs, and beams and shells that keep their energy" },
+  { id: "axisymmetric", describe: "line, total, pressure and ring loads on an axisymmetric pipe act on the whole circumference" },
   { id: "shells", describe: "every shell element with every law it is offered for, on a bent strip" },
   { id: "laws", describe: "every solid element gives the right force with every material law it is offered for" },
 ];
@@ -2129,6 +2130,41 @@ async function verifyLaws(run) {
 }
 
 /** Every shell element with every law it is offered for: the tip of a strip must bend by FL³/3EI. */
+async function verifyAxisymmetric(run) {
+  const { checks, add } = passChecks();
+  const a = 1, b = 2, L = 1, n = 12, E = 2.1e11, nu = 0.3, area = Math.PI * (b * b - a * a), id = (i, j) => 1 + i + (n + 1) * j;
+  const range = [...Array(n + 1).keys()], cells = range.slice(0, n);
+  const lines = { Bottom: cells.map((i) => [id(i, 0), id(i + 1, 0)]), Top: cells.map((i) => [id(i + 1, n), id(i, n)]), Inner: cells.map((j) => [id(0, j + 1), id(0, j)]), Edge: [] };
+  const nodesOf = { Parts: range.flatMap((j) => range.map((i) => id(i, j))), Edge: [id(n, n)] };
+  let next = 1;
+  const conditions = [], parts = [];
+  for (const [name, list] of [["Parts", []], ...Object.entries(lines)]) {
+    const ids = list.map((c) => (conditions.push(`${next} 0 ${c.join(" ")}`), next++));
+    const nodes = nodesOf[name] ?? [...new Set(list.flat())].sort((p, q) => p - q);
+    parts.push(`Begin SubModelPart ${name}`, "Begin SubModelPartNodes", ...nodes, "End SubModelPartNodes", "Begin SubModelPartElements", ...(name === "Parts" ? range.slice(0, n).flatMap((j) => cells.map((i) => 1 + i + n * j)) : []), "End SubModelPartElements", "Begin SubModelPartConditions", ...ids, "End SubModelPartConditions", "End SubModelPart");
+  }
+  const mesh = ["Begin Properties 0", "End Properties", "Begin Nodes", ...range.flatMap((j) => range.map((i) => `${id(i, j)} ${a + ((b - a) * i) / n} ${(L * j) / n} 0`)), "End Nodes", "Begin Elements Element2D4N", ...cells.flatMap((j) => cells.map((i) => `${1 + i + n * j} 0 ${id(i, j)} ${id(i + 1, j)} ${id(i + 1, j + 1)} ${id(i, j + 1)}`)), "End Elements", "Begin Conditions LineCondition2D2N", ...conditions, "End Conditions", ...parts, ""].join("\n");
+  const solve = async (name, conditionId, smpPath, values) => {
+    const s = baseStructuralState();
+    Object.assign(s.values.problem, { solverType: "static", analysisType: "linear", elementBase: "AxisymSmallDisplacementElement" });
+    s.assignments = [["parts", "Parts", {}], ["displacement", "Bottom", { value: [null, 0, null], constrained: true }], [conditionId, smpPath, values]].map(([c, part, v]) => ({ conditionId: c, smpPath: part, values: v }));
+    s.materials = [{ smpPath: "Parts", lawId: "linear_elastic_axisym", values: { DENSITY: 7850, YOUNG_MODULUS: E, POISSON_RATIO: nu } }];
+    s.output = { ...s.output, controlType: "step", interval: 1, nodalVariables: ["DISPLACEMENT", "REACTION"] };
+    const { model } = await lastVtkModel((await run(`axisymmetric-${name}`, mesh, s)).dir);
+    return { u: (node, axis) => nodalValue(model, "DISPLACEMENT", node, axis), held: -range.reduce((sum, i) => sum + nodalValue(model, "REACTION", id(i, 0), 1), 0) };
+  };
+  const near = (value, expected, tolerance = 1e-3) => Math.abs(value / expected - 1) < tolerance;
+  const q = 1e6, pull = await solve("line", "lineLoad", "Top", { modulus: q, direction: [0, 1, 0] });
+  add("a line load pulls with q times the swept area, and stretches the pipe by qL/E", near(pull.held, q * area) && near(pull.u(id(0, n), 1), (q * L) / E), { force: pull.held, expected: q * area, stretch: pull.u(id(0, n), 1) });
+  const total = await solve("total", "lineLoad", "Top", { modulus: 5e6, direction: [0, 1, 0], loadMode: "total" });
+  add("a total force is the force on the whole circumference", near(total.held, 5e6), { force: total.held, expected: 5e6 });
+  const p = 1e6, lame = ((p * a) / E) * ((a * a + b * b) / (b * b - a * a) + nu), burst = await solve("pressure", "lineLoad", "Inner", { modulus: p, direction: [1, 0, 0] });
+  add("inner pressure widens the bore as Lamé's solution says", near(burst.u(id(0, n), 0), lame, 0.01), { widening: burst.u(id(0, n), 0), expected: lame });
+  const ring = await solve("ring", "pointLoad", "Edge", { modulus: 1000, direction: [0, 1, 0] });
+  add("a point load is a ring load per metre of circumference", near(ring.held, 1000 * 2 * Math.PI * b), { force: ring.held, expected: 1000 * 2 * Math.PI * b });
+  return checks;
+}
+
 async function verifyShells(run) {
   const { checks, add } = passChecks();
   const { structural } = out("problemtype/builtins/structural.js");
@@ -2212,7 +2248,7 @@ async function main() {
     process.exitCode = 2;
     return;
   }
-  const runners = { "56": verify56, "89": verify89, "92": verify92, "95": verify95, "96": verify96, "98": verify98, "99": verify99, "103": verify103, "107": verify107, "110": verify110, "120": verify120, "154": verify154, "155": verify155, "158": verify158, "159": verify159, shells: verifyShells, laws: verifyLaws };
+  const runners = { "56": verify56, "89": verify89, "92": verify92, "95": verify95, "96": verify96, "98": verify98, "99": verify99, "103": verify103, "107": verify107, "110": verify110, "120": verify120, "154": verify154, "155": verify155, "158": verify158, "159": verify159, axisymmetric: verifyAxisymmetric, shells: verifyShells, laws: verifyLaws };
   const run = makeRunner({ ...opts, python }, root);
   const ctx = {
     root,

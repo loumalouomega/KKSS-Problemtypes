@@ -899,6 +899,8 @@ export interface GenContext {
    * when an assignment asks for a total force (roadmap item 42).
    */
   partMeasures?: Record<string, import("../parser/partMeasures").Measure | null>;
+  /** `partMeasures` are of the body revolved about its axis: lengths became areas. */
+  revolvedMeasures?: boolean;
   /** Condition centres and areas of the faces that carry a remote load. */
   remoteFaces?: Record<string, import("./remoteLoad").FaceQuadrature>;
   /** Id of the problemtype the context was built for. */

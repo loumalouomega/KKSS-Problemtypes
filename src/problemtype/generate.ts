@@ -202,7 +202,12 @@ export function buildGenContext(
     ctx.collections = resolveCollections(decl, state, decl.modelPartName);
   }
   // Measures are computed only when a load asks for a total force.
-  if (state.assignments.some(isTotalLoad)) ctx.partMeasures = computePartMeasures(model).parts;
+  if (state.assignments.some(isTotalLoad)) {
+    // On an axisymmetric body a line sweeps an area, and the total force acts on all of it.
+    const revolveAbout = domainSize === 2 && [values.elementBase, values.s_elementBase].some((v) => String(v).startsWith("Axisym")) ? "y" as const : undefined;
+    ctx.partMeasures = computePartMeasures(model, revolveAbout ? { revolveAbout } : {}).parts;
+    if (revolveAbout) ctx.revolvedMeasures = true;
+  }
   const remote = state.assignments.filter((a) => isRemoteLoad(a.conditionId) || cylinderLoadKind(a.conditionId));
   if (remote.length) ctx.remoteFaces = Object.fromEntries(remote.map((a) => [a.smpPath, faceQuadrature(model, a.smpPath)]));
   if (decl.domains && decl.domains.length > 0) {
@@ -486,7 +491,7 @@ export async function buildProcesses(
     const cylinder = cylinderLoadKind(cond.id);
     if (cylinder) process = applyCylinderLoad(cylinder, process, a, ctx.remoteFaces?.[a.smpPath], warnings);
     if (isTotalLoad(a)) {
-      const applied = applyTotalLoad(process, a, ctx.partMeasures);
+      const applied = applyTotalLoad(process, a, ctx.partMeasures, ctx.revolvedMeasures);
       process = applied.process;
       loadMeasures?.push(applied.record);
     }

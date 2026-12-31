@@ -567,6 +567,12 @@ export function resolveMeshNaming(
     }
     if (base) out[kind] = { base, source: base };
   }
+  // A line load on an axisymmetric body acts on the whole circumference. Only
+  // the Axisym condition multiplies by 2πr; the plain one gives
+  // a force that is wrong by that factor, without any message.
+  if (domainSize === 2 && out.elements?.source?.startsWith("Axisym") && out.conditions?.base === "LineLoadCondition") {
+    out.conditions = { base: "AxisymLineLoadCondition", source: "AxisymLineLoadCondition" };
+  }
   return out;
 }
 

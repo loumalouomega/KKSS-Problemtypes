@@ -867,6 +867,7 @@ export const structural = defineProblemtype(
           formulationField: "elementBase",
           axisymmetricPoint: "AxisymPointLoadCondition2D1N",
         },
+        help: "On an axisymmetric body this is a ring load in N per metre of circumference; on the axis itself it has no effect.",
       }),
       vectorLoadOnConditions("POINT_MOMENT", {
         id: "pointMoment",
@@ -915,6 +916,7 @@ export const structural = defineProblemtype(
         unit: "N/m",
         target: "surface",
         icon: "ptLoad",
+        help: "On an axisymmetric body the line sweeps a surface: enter the load in N/m², or the total force on the whole circumference.",
         totalMode: true,
       }),
       vectorLoadOnConditions("SURFACE_LOAD", {

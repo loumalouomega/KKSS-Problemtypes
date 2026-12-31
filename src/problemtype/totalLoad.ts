@@ -44,7 +44,9 @@ export function isTotalLoad(a: Assignment): boolean {
 export function applyTotalLoad(
   process: JsonObject,
   a: Assignment,
-  measures: Record<string, Measure | null> | undefined
+  measures: Record<string, Measure | null> | undefined,
+  /** The measures are of the revolved body, where a line sweeps an area. */
+  revolved = false
 ): { process: JsonObject; record: LoadMeasure } {
   const where = `Total force on "${a.smpPath}"`;
   const measure = measures?.[a.smpPath];
@@ -54,7 +56,7 @@ export function applyTotalLoad(
   if (measure.dimension === 3) {
     throw new Error(`${where}: the part measures a volume; assign the load to a surface or line part.`);
   }
-  const expected = EXPECTED_DIMENSION[a.conditionId];
+  const expected = revolved ? 2 : EXPECTED_DIMENSION[a.conditionId];
   if (expected !== undefined && measure.dimension !== expected) {
     throw new Error(
       `${where}: a ${expected === 1 ? "line" : "surface"} load needs a part of ${expected === 1 ? "line" : "surface"} cells, but this part measures a ${measure.dimension === 1 ? "length" : "area"}.`
