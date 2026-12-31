@@ -50,7 +50,7 @@
 // Usage:
 //   node scripts/verify-structural/run.mjs [--python /usr/bin/python3]
 //       [--install ~/src/Kratos/bin/Release] [--timeout 180]
-//       [--out /tmp/verify-structural] [--item 56,89,92,95,96,98,99,103,107,110,120,154,155,158,laws]
+//       [--out /tmp/verify-structural] [--item 56,89,92,95,96,98,99,103,107,110,120,154,155,158,159,shells,laws]
 //       [--list]
 //
 // Environment: KRATOS_PYTHON and KRATOS_INSTALL override the flags.
@@ -83,6 +83,8 @@ const ITEMS = [
   { id: "154", describe: "frequencies of a bar under tension and compression against the closed form" },
   { id: "155", describe: "load steps that fail are solved again in shorter cuts and reach the same shape" },
   { id: "158", describe: "supports that only push: a beam on three supports, blocks that lift at one end, gaps and refusals" },
+  { id: "159", describe: "energy balance of dynamic runs, and beams and shells that keep their energy" },
+  { id: "shells", describe: "every shell element with every law it is offered for, on a bent strip" },
   { id: "laws", describe: "every solid element gives the right force with every material law it is offered for" },
 ];
 
@@ -1969,6 +1971,103 @@ async function verify158(run, ctx) {
   return checks;
 }
 
+async function verify159(run) {
+  const { checks, add } = passChecks();
+  const { parseEnergy, energyDrift, totalEnergy } = out("problemtype/energyBalance.js");
+  const L = 1, b = 0.1, h = 0.02, E = 2.1e11, rho = 7850, F = 20, g = 9.81;
+  const omega = 1.8751041 ** 2 * Math.sqrt((E * h * h) / (12 * rho)), period = (2 * Math.PI) / omega, T = period;
+  const beamNodes = Array.from({ length: 11 }, (_, i) => [i + 1, 0, 0, i / 10]);
+  const shellNodes = beamNodes.flatMap(([i, , , z]) => [[2 * i - 1, 0, 0, z], [2 * i, b, 0, z]]);
+  const strips = Array.from({ length: 10 }, (_, i) => [2 * i + 1, 2 * i + 3, 2 * i + 4, 2 * i + 2]);
+  const ends = { Fixed: (n) => n[3] === 0, Tip: (n) => n[3] === 1 }, solidEnds = { Fixed: (n) => n[1] === 0, Tip: (n) => n[1] === 1 };
+  const section = { SECTION_TYPE: "direct", CROSS_AREA: b * h, I22: (b * h ** 3) / 12, I33: (b * h ** 3) / 12, TORSIONAL_INERTIA: 1e-6 };
+  const beam = (elementBase) => ({
+    elementBase, mesh: blockMesh(beamNodes, Array.from({ length: 10 }, (_, i) => [i + 1, i + 2]), "Element3D2N", ends), tips: 1,
+    material: (() => { const m = materialFor(elementBase); return { ...m, values: { ...m.values, ...section, DENSITY: rho, YOUNG_MODULUS: E, POISSON_RATIO: 0 } }; })(),
+  });
+  const shell = (elementBase, cells, lawId = "linear_elastic_plane_stress") => ({
+    elementBase, mesh: blockMesh(shellNodes, cells, `Element3D${cells[0].length}N`, ends), tips: 2,
+    material: (() => { const m = materialFor(elementBase); return { ...m, lawId, values: { ...m.values, THICKNESS: h, DENSITY: rho, YOUNG_MODULUS: E, POISSON_RATIO: 0 } }; })(),
+  });
+  const triangles = strips.flatMap(([p, q, r, s]) => [[p, q, r], [p, r, s]]);
+  const solidText = solidBarMesh({ L, b, h, nx: 8 });
+  const solid = {
+    elementBase: "SmallDisplacementElement", tips: nodeIdsWhere(solidText, solidEnds.Tip).length,
+    mesh: withParts(solidText, solidEnds), material: { smpPath: "Parts", lawId: "linear_elastic_3d", values: { DENSITY: rho, YOUNG_MODULUS: E, POISSON_RATIO: 0 } },
+  };
+  // The load rises over two swings and is dropped, so the part is let go from a bent shape.
+  const upTo1 = (x) => `(${x}+1-abs(${x}-1))/2`;
+  const pullOver = (T, step = `(${2.505 * T}-t)*${1e6 / T}`) => `${F}*${upTo1(`t/${2 * T}`)}*(1+(${step})/abs(${step}))/2`;
+  const drive = async (label, part, { steps = 100, swings = 10, period: T = period, problem = {}, load = pullOver(T), more = [], wall = CLAMP } = {}) => {
+    const s = baseStructuralState();
+    Object.assign(s.values.problem, { solverType: "dynamic", analysisType: "linear", elementBase: part.elementBase, schemeType: "newmark", startTime: 0, timeStep: T / steps, endTime: (2.5 + swings) * T - 0.5 * (T / steps), energyBalance: true, ...problem });
+    const flat = part.tips === 1 || part.tips === 2;
+    s.assignments = [
+      ["parts", "Parts", {}],
+      ["displacement", "Fixed", { value: wall, constrained: true }],
+      ...(flat ? [["rotation", "Fixed", { value: CLAMP, constrained: true }]] : []),
+      ...(load ? [["pointLoad", "Tip", { modulus: typeof load === "string" ? `(${load})/${part.tips}` : load / part.tips, direction: flat ? [0, 1, 0] : [0, 0, 1] }]] : []),
+      ...more,
+    ].map(([conditionId, smpPath, values]) => ({ conditionId, smpPath, values }));
+    s.materials = [part.material];
+    s.output = { ...s.output, controlType: "step", interval: 100000, nodalVariables: ["DISPLACEMENT"] };
+    const r = await run(`159-${label}`, part.mesh, s);
+    const energy = parseEnergy(fs.readFileSync(path.join(r.dir, "kkss-energy-v1.csv"), "utf8"));
+    return { ...r, energy, drift: energyDrift(energy), last: energy.rows[energy.rows.length - 1] };
+  };
+  const bent = (F * F * L ** 3) / (6 * E * ((b * h ** 3) / 12));
+  const parts = {
+    "solid": solid, "linear beam": beam("CrLinearBeamElement"), "corotational beam": beam("CrBeamElement"),
+    "thin shell": shell("ShellThinElement", triangles), "corotational thin shell": shell("ShellThinElementCorotational", triangles),
+    "corotational thick shell": shell("ShellThickElementCorotational", strips, "shell"),
+  };
+  for (const [name, part] of Object.entries(parts)) {
+    const nonLinear = part.elementBase === "CrBeamElement" ? { analysisType: "non_linear", residualRelTol: 1e-8 } : {};
+    const r = await drive(name.replaceAll(" ", "-"), part, { problem: nonLinear });
+    // Fixed supports take in no energy, so the work of the load is what the bent shape holds.
+    const put = r.last.external;
+    add(`${name}: let go from a bent shape, it keeps its energy over ten swings`, Math.abs(r.drift) < 0.01 && Math.abs(put / bent - 1) < 0.05, { drift: r.drift, put, bent });
+  }
+  {
+    const coarse = await drive("coarse", solid, { steps: 5, problem: { schemeType: "bossak" } });
+    add("a time step 20 times larger shows a drift", Math.abs(coarse.drift) > 0.05, { drift: coarse.drift });
+    for (const [name, part, problem, complete] of [
+      ["mass", parts["linear beam"], { rayleighAlpha: 0.04 * omega }, true],
+      ["stiffness", solid, { rayleighBeta: 0.04 / omega }, true],
+      ["stiffness", parts["linear beam"], { rayleighBeta: 0.04 / omega }, false],
+    ]) {
+      const damped = await drive(`damped-${name}-${part.elementBase}`, part, { problem });
+      // The highest kinetic energy of the last swing, against that of the undamped beam at the same time.
+      const top = damped.energy.rows.filter((r) => r.time > 11.5 * T).reduce((a, r) => (r.kinetic > a.kinetic ? r : a));
+      const left = top.kinetic, expected = bent * Math.exp(-2 * 0.02 * omega * (top.time - 2.505 * T));
+      const balance = complete ? Math.abs(damped.drift) < 0.01 && damped.energy.missing.length === 0 : damped.drift === undefined && damped.energy.missing.length === 1;
+      add(`2% damping by ${name} (${part.elementBase}): the swing dies away as predicted and the ${complete ? "loss balances" : "missing loss is named"}`, balance && Math.abs(left / expected - 1) < 0.1, { drift: damped.drift, missing: damped.energy.missing, left, expected });
+    }
+    const weight = await drive("weight", parts["thin shell"], { load: null, swings: 4, more: [["selfWeight", "Parts", { modulus: g, direction: [0, -1, 0] }]] });
+    add("a shell dropped into its own weight balances the work of gravity", Math.abs(weight.drift) < 0.01 && weight.last.external !== 0, { drift: weight.drift });
+    const shaken = await drive("shaken", parts["linear beam"], { load: null, swings: 4, wall: [0, `0.001*sin(${0.7 * omega}*t)`, 0] });
+    add("a shaken support puts its work into the balance", Math.abs(shaken.drift) < 0.01 && shaken.energy.missing.length === 0 && Math.max(...shaken.energy.rows.map((r) => r.external)) > 0, { drift: shaken.drift, missing: shaken.energy.missing });
+    const bar = gridBar(16, false), stout = { ...solid, tips: nodeIdsWhere(bar, solidEnds.Tip).length, mesh: withParts(bar, solidEnds) };
+    const calm = await drive("explicit", stout, { period: T / 5, steps: 2000, swings: 1, problem: { timeIntegration: "explicit" } });
+    add("an explicit run with a small step keeps its energy", Math.abs(calm.drift) < 0.02, { drift: calm.drift });
+  }
+  {
+    const beamState = (elementBase, problem, more = []) => {
+      const s = baseStructuralState();
+      Object.assign(s.values.problem, { solverType: "dynamic", elementBase, ...problem });
+      s.assignments = [["parts", "Parts", {}], ["displacement", "Fixed", { value: CLAMP, constrained: true }], ["rotation", "Fixed", { value: CLAMP, constrained: true }], ...more].map(([conditionId, smpPath, values]) => ({ conditionId, smpPath, values }));
+      s.materials = [beam(elementBase).material];
+      return s;
+    };
+    const mesh = parts["linear beam"].mesh;
+    const massless = await failingRun(run, "159-massless", mesh, beamState("LinearTimoshenkoBeamElement", {}));
+    add("a beam that Kratos gives no mass is refused in a dynamic run", /no mass/.test(massless), { message: massless.slice(0, 200) });
+    const inertia = await failingRun(run, "159-inertia", mesh, beamState("CrLinearBeamElement", {}, [["pointMass", "Tip", { mass: 1, inertia: 0.1 }]]));
+    add("a rotational inertia that implicit runs would leave out is refused", /rotational inertia/.test(inertia), { message: inertia.slice(0, 200) });
+  }
+  return checks;
+}
+
 const meshNodes = (text) => text.split("Begin Nodes\n")[1].split("\nEnd Nodes")[0].split("\n").map((l) => l.trim().split(/\s+/).map(Number));
 const nodeIdsWhere = (text, pick) => meshNodes(text).filter(pick).map((n) => n[0]);
 const withParts = (text, groups) => text + Object.entries(groups).map(([name, pick]) => `Begin SubModelPart ${name}\nBegin SubModelPartNodes\n${nodeIdsWhere(text, pick).join("\n")}\nEnd SubModelPartNodes\nEnd SubModelPart\n`).join("");
@@ -2029,6 +2128,42 @@ async function verifyLaws(run) {
   return checks;
 }
 
+/** Every shell element with every law it is offered for: the tip of a strip must bend by FL³/3EI. */
+async function verifyShells(run) {
+  const { checks, add } = passChecks();
+  const { structural } = out("problemtype/builtins/structural.js");
+  const L = 1, b = 0.1, h = 0.02, E = 2.1e11, F = 20, n = 10;
+  const nodes = Array.from({ length: n + 1 }, (_, i) => [[2 * i + 1, 0, 0, i / n], [2 * i + 2, b, 0, i / n]]).flat();
+  const quads = Array.from({ length: n }, (_, i) => [2 * i + 1, 2 * i + 2, 2 * i + 4, 2 * i + 3]);
+  const groups = { Fixed: (x) => x[3] === 0, Tip: (x) => x[3] === 1 };
+  const meshes = { "3D3N": blockMesh(nodes, quads.flatMap(([p, q, r, s]) => [[p, q, r], [p, r, s]]), "Element3D3N", groups), "3D4N": blockMesh(nodes, quads, "Element3D4N", groups) };
+  const formulations = structural.decl.sections.flatMap((x) => x.fields).find((f) => f.id === "elementBase").options.map((o) => o.value).filter((f) => /Shell/.test(f) && !f.startsWith("SolidShell"));
+  const laws = structural.decl.materialLaws.filter((l) => l.id !== "laminate" && l.group !== "Thermal");
+  for (const elementBase of formulations) {
+    for (const [shape, mesh] of Object.entries(meshes)) {
+      const ratios = {}, refused = [], wrong = [];
+      for (const law of laws.filter((l) => l.when.oneOf.includes(elementBase))) {
+        const s = baseStructuralState();
+        Object.assign(s.values.problem, { solverType: "static", analysisType: "linear", elementBase });
+        s.assignments = [["parts", "Parts", {}], ["displacement", "Fixed", { value: CLAMP, constrained: true }], ["rotation", "Fixed", { value: CLAMP, constrained: true }], ["pointLoad", "Tip", { modulus: F / 2, direction: [0, 1, 0] }]].map(([conditionId, smpPath, values]) => ({ conditionId, smpPath, values }));
+        s.materials = [{ smpPath: "Parts", lawId: law.id, values: { ...STEEL, THICKNESS: h, YIELD_STRESS: 2.5e8, FRACTURE_ENERGY: 1e8 } }];
+        s.output = { ...s.output, controlType: "step", interval: 1, nodalVariables: ["DISPLACEMENT"] };
+        try {
+          const { model } = await lastVtkModel((await run(`shells-${elementBase}-${shape}-${law.id}`, mesh, s)).dir);
+          ratios[law.id] = nodalValue(model, "DISPLACEMENT", 2 * n + 1, 1) / ((4 * F * L ** 3) / (E * b * h ** 3));
+          if (!(Math.abs(ratios[law.id] - 1) < 0.02)) wrong.push(law.id);
+        } catch (e) {
+          if (/has no ".*" variant/.test(e.message)) continue;
+          if (/need a (shell|plane stress) law/.test(e.message)) refused.push(law.id);
+          else wrong.push(`${law.id}: ${e.message.slice(0, 160)}`);
+        }
+      }
+      if (Object.keys(ratios).length + wrong.length + refused.length > 0) add(`${elementBase} ${shape}: every law it takes bends a strip by FL³/3EI`, wrong.length === 0 && Object.keys(ratios).length > 0, { ratios, refused, wrong });
+    }
+  }
+  return checks;
+}
+
 async function main() {
   let opts;
   try {
@@ -2077,7 +2212,7 @@ async function main() {
     process.exitCode = 2;
     return;
   }
-  const runners = { "56": verify56, "89": verify89, "92": verify92, "95": verify95, "96": verify96, "98": verify98, "99": verify99, "103": verify103, "107": verify107, "110": verify110, "120": verify120, "154": verify154, "155": verify155, "158": verify158, laws: verifyLaws };
+  const runners = { "56": verify56, "89": verify89, "92": verify92, "95": verify95, "96": verify96, "98": verify98, "99": verify99, "103": verify103, "107": verify107, "110": verify110, "120": verify120, "154": verify154, "155": verify155, "158": verify158, "159": verify159, shells: verifyShells, laws: verifyLaws };
   const run = makeRunner({ ...opts, python }, root);
   const ctx = {
     root,

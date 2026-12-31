@@ -60,6 +60,16 @@ export function hasEigenPreload(problemtypeId: string, values: Record<string, Js
   return isStructural(problemtypeId) && values.solverType === "eigen_value" && flag(values[EIGEN_PRELOAD]);
 }
 
+const ENERGY_FIELD: FieldSpec = {
+  id: "energyBalance",
+  label: "Record the energy balance",
+  type: "bool",
+  default: false,
+  group: "dynamic",
+  visibleWhen: { field: "solverType", equals: "dynamic" },
+  help: "Write the moving, stored, put in and lost energy at every step. Their total must not change, so its drift shows whether the time step is small enough. Takes extra time.",
+};
+
 /**
  * The structural problem section with the stability analyses added. The coupled,
  * reduced-order and optimization types keep the section without them.
@@ -73,6 +83,7 @@ export function withStabilityAnalyses(section: SectionSpec): SectionSpec {
       return [{ ...f, options, help: "Buckling finds how many times the loads can grow before the part becomes unstable." }];
     }
     if (["startTime", "timeStep", "endTime"].includes(f.id)) return [{ ...f, visibleWhen: timed }];
+    if (f.id === "rayleighBeta") return [f, ENERGY_FIELD];
     if (f.id === "eigenCount") {
       return [
         {

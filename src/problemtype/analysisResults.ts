@@ -6,6 +6,7 @@ import * as path from "node:path";
 import { t } from "../parser/i18n/runtime";
 import { ELECTROSTATICS_RESULTS, parseElectrostatics, siValue, type ElectrostaticResults } from "./electrostatics";
 import { JOULE_RESULTS, jouleResistance, parseJoule, type JouleResults } from "./jouleHeating";
+import { ENERGY_DRIFT_LIMIT, ENERGY_RESULTS, energyDrift, parseEnergy, percent, type EnergyBalance } from "./energyBalance";
 import { RESTS_ON_RESULTS, parseRestsOn, type RestsOnResults } from "./restsOn";
 import {
   BUCKLING_RESULTS,
@@ -22,6 +23,7 @@ export interface AnalysisResults {
   electrostatics?: ElectrostaticResults;
   jouleHeating?: JouleResults;
   restsOn?: RestsOnResults;
+  energy?: EnergyBalance;
 }
 
 /**
@@ -48,18 +50,20 @@ export function readAnalysisResults(caseDir: string): AnalysisResults | undefine
   const electrostatics = parse(ELECTROSTATICS_RESULTS, parseElectrostatics);
   const jouleHeating = parse(JOULE_RESULTS, parseJoule);
   const restsOn = parse(RESTS_ON_RESULTS, parseRestsOn);
-  if (!buckling && !loadedFrequencies && !electrostatics && !jouleHeating && !restsOn) return undefined;
+  const energy = parse(ENERGY_RESULTS, parseEnergy);
+  if (!buckling && !loadedFrequencies && !electrostatics && !jouleHeating && !restsOn && !energy) return undefined;
   return {
     ...(buckling ? { buckling } : {}),
     ...(loadedFrequencies ? { loadedFrequencies } : {}),
     ...(electrostatics ? { electrostatics } : {}),
     ...(jouleHeating ? { jouleHeating } : {}),
     ...(restsOn ? { restsOn } : {}),
+    ...(energy ? { energy } : {}),
   };
 }
 
 /** The run's answer in one line per analysis, for the run list and the sidebar's status. */
-export function analysisResultRows({ buckling, loadedFrequencies, electrostatics, jouleHeating, restsOn }: AnalysisResults): { label: string; ok: boolean }[] {
+export function analysisResultRows({ buckling, loadedFrequencies, electrostatics, jouleHeating, restsOn, energy }: AnalysisResults): { label: string; ok: boolean }[] {
   const rows: { label: string; ok: boolean }[] = [];
   if (buckling?.status === "ok") {
     rows.push({ label: t("Buckles at {n} times the loads", { n: buckling.factors[0].toPrecision(4) }), ok: buckling.factors[0] >= 1 });
@@ -94,6 +98,15 @@ export function analysisResultRows({ buckling, loadedFrequencies, electrostatics
   else {
     for (const s of restsOn?.steps[restsOn.steps.length - 1]?.supports ?? []) {
       rows.push({ label: t("Rests on {part}: {touching} of {nodes} nodes touch, {force}", { part: s.part, touching: s.touching, nodes: s.nodes, force: siValue(s.force, "N") }), ok: true });
+    }
+  }
+  if (energy) {
+    const drift = energyDrift(energy);
+    if (drift !== undefined) {
+      const ok = Math.abs(drift) <= ENERGY_DRIFT_LIMIT;
+      rows.push({ label: ok ? t("Total energy changes by up to {p}", { p: percent(drift) }) : t("Total energy changes by up to {p}: try a smaller time step", { p: percent(drift) }), ok });
+    } else if (energy.missing.length > 0) {
+      rows.push({ label: t("No energy balance. Not computed: {what}", { what: energy.missing.join(", ") }), ok: false });
     }
   }
   return rows;

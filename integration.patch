@@ -82,7 +82,7 @@ index c75871f8..832f1643 100644
  | `plot_table_read` | Inspect a CSV/TSV table without a mesh: delimiter/header correction, explicit numeric columns and supplied units, missing/nonfinite values as gaps. SHA-256 source revision and diagnostics; JSON defaults to 100 rows, max 10000. |
  | `plot_dataset` | Evaluate a version-1 scientific plot recipe with table/inline/mesh/history/probe/region sources. Thirteen families include line/step/area, pure scatter, bubble, bars, pie/doughnut, histogram/box, masked heatmap/contour and polar (X = angle in presentation.angleUnit deg or rad, Y = radius). Pie/doughnut require an explicit category statistic and nonnegative weights with a finite positive total; host-computed shares are returned, without claiming disjoint physical regions. Bubble requires an explicit numeric size column; missing/negative/zero sizes are not drawn. Regional entity reductions, reaction sums/moments, boundary scalar means/integrals, pressure forces/moments and vector flux share the UI's read-only quadrature, with explicit associations, normals, moment origin, thickness/density and coverage. Ordered numerical transforms (including explicit gap-aware `resample` linear/nearest/step), reference alignment and explicit masked gridding. Probe timeStep is a captured frame index; followTimeline is UI intent and never discovers an active preview. Shared cancellable host worker; styling is ignored numerically. Bounded JSON or CSV plus .kratosplot.json with ALL derived/original values and provenance; physical units/time are not inferred. Optional cacheDir (or the KRATOS_PLOT_CACHE_DIR environment variable) enables a bounded on-disk cache of mesh/probe/region/history/table and verified run-bound extractions keyed by source, companion and timeline content revisions; a changed or missing file is a miss, a settled unchanged root skips readdir/rehashing through the stat shortcut, run-bound hits still verify receipt/source/companion revisions before and after use, and the cache never serves a stale or live-snapshot extraction. |
 -| `plot_preset` | Build a named plot recipe and optionally evaluate it. Presets: profileComparison (one line sampled on several results, runs or time steps: params.results [{path, timeStep?, label?, run?}], variable, points (XYZ polyline), optional samples, component/components (field width, needed for magnitude), reference {path, x, y, label?, units?} (a CSV/TSV whose x is arc length) and baseline (result index or "reference"); evaluation returns comparisons with L2 (RMS over the shared arc length), max/mean absolute difference and relative L2; gaps are excluded, never zero) fieldDistribution (histogram of one component or the magnitude of a Nodal/Elemental/Conditional field over the mesh entities or one SubModelPart at the current frame; params.components is the field width, entities the field does not cover are excluded and reported, never zero) sectionComparison (a field's boundaryMean/mean over time for two or more SubModelParts, history scope; differences are not derived; an optional pressureDensity in kg/m³ converts a field recording SI kinematic pressure to Pa, never inferred) volumeTotal (sum of a scalar Elemental field times element length/area/volume, per SubModelPart or whole mesh; elements without a value or measure are excluded and reported, never zero) tensorComponents (one curve per component index of a tensor/vector field over time for a SubModelPart; named by index only, no Voigt or invariant meaning inferred), tensorInvariants (trace, hydrostatic, vonMises, j2, deviatoricNorm, principalMax/Mid/Min, maxShear of a tensor field over time for a SubModelPart; params.layout is REQUIRED and never inferred: "full3x3" (row-major xx,xy,xz,yx,yy,yz,zx,zy,zz), "full2x2", or explicit indices {xx,yy,zz?,xy,yz?,xz?} for a Voigt-style order; missing zz/yz/xz are zero (plane problem); shear "engineering" halves off-diagonals; operation mean/min/max; a non-finite row is a gap), heatFluxBalance (flux of a supplied nodal heat-flux vector through boundary SubModelParts over time; positive is out of the domain, no conductivity or gradient inferred), tableRelationship (one supplied table column against another, e.g. load vs displacement; x/y are the importer's column ids c0, c1, … in file order as shown by plot_table_read; units only as supplied), worstUtilisation (bar chart of the worst/maximum UTILISATION per SubModelPart; params.regions is a non-empty list of SubModelPart names, optional variable/kind/timeStep; evaluation also reports worstPart). With evaluate (or a threshold) the recipe runs through the same worker as plot_dataset. threshold applies a user-supplied limit and direction to the evaluated curves: equality is not a violation and gaps are counted separately, never passed or failed. With differences ([{from, to}] series ids) an evaluated run also reports from − to at exactly matching x (unmatched x or a gap is a gap; differing units are refused). Without evaluate it returns only the validated recipe for plot_dataset. |
-+| `plot_preset` | Build a named plot recipe and optionally evaluate it. Presets: profileComparison (one line sampled on several results, runs or time steps: params.results [{path, timeStep?, label?, run?}], variable, points (XYZ polyline), optional samples, component/components (field width, needed for magnitude), reference {path, x, y, label?, units?} (a CSV/TSV whose x is arc length) and baseline (result index or "reference"); evaluation returns comparisons with L2 (RMS over the shared arc length), max/mean absolute difference and relative L2; gaps are excluded, never zero) fieldDistribution (histogram of one component or the magnitude of a Nodal/Elemental/Conditional field over the mesh entities or one SubModelPart at the current frame; params.components is the field width, entities the field does not cover are excluded and reported, never zero) sectionComparison (a field's boundaryMean/mean over time for two or more SubModelParts, history scope; differences are not derived; an optional pressureDensity in kg/m³ converts a field recording SI kinematic pressure to Pa, never inferred) volumeTotal (sum of a scalar Elemental field times element length/area/volume, per SubModelPart or whole mesh; elements without a value or measure are excluded and reported, never zero) tensorComponents (one curve per component index of a tensor/vector field over time for a SubModelPart; named by index only, no Voigt or invariant meaning inferred), tensorInvariants (trace, hydrostatic, vonMises, j2, deviatoricNorm, principalMax/Mid/Min, maxShear of a tensor field over time for a SubModelPart; params.layout is REQUIRED and never inferred: "full3x3" (row-major xx,xy,xz,yx,yy,yz,zx,zy,zz), "full2x2", or explicit indices {xx,yy,zz?,xy,yz?,xz?} for a Voigt-style order; missing zz/yz/xz are zero (plane problem); shear "engineering" halves off-diagonals; operation mean/min/max; a non-finite row is a gap), heatFluxBalance (flux of a supplied nodal heat-flux vector through boundary SubModelParts over time; positive is out of the domain, no conductivity or gradient inferred), tableRelationship (one supplied table column against another, e.g. load vs displacement; x/y are the importer's column ids c0, c1, … in file order as shown by plot_table_read; units only as supplied), worstUtilisation (bar chart of the worst/maximum UTILISATION per SubModelPart; params.regions is a non-empty list of SubModelPart names, optional variable/kind/timeStep; evaluation also reports worstPart) and monitorPair (one saved monitor against another, e.g. reaction vs tip displacement, paired by step or by equal physical time; x/y are the monitors' first value columns, a step present in only one is a gap, never zero; time pairing needs physical times on both and is refused for step labels). With evaluate (or a threshold) the recipe runs through the same worker as plot_dataset. threshold applies a user-supplied limit and direction to the evaluated curves: equality is not a violation and gaps are counted separately, never passed or failed. With differences ([{from, to}] series ids) an evaluated run also reports from − to at exactly matching x (unmatched x or a gap is a gap; differing units are refused). Without evaluate it returns only the validated recipe for plot_dataset. |
++| `plot_preset` | Build a named plot recipe and optionally evaluate it. Presets: profileComparison (one line sampled on several results, runs or time steps: params.results [{path, timeStep?, label?, run?}], variable, points (XYZ polyline), optional samples, component/components (field width, needed for magnitude), reference {path, x, y, label?, units?} (a CSV/TSV whose x is arc length) and baseline (result index or "reference"); evaluation returns comparisons with L2 (RMS over the shared arc length), max/mean absolute difference and relative L2; gaps are excluded, never zero) fieldDistribution (histogram of one component or the magnitude of a Nodal/Elemental/Conditional field over the mesh entities or one SubModelPart at the current frame; params.components is the field width, entities the field does not cover are excluded and reported, never zero) sectionComparison (a field's boundaryMean/mean over time for two or more SubModelParts, history scope; differences are not derived; an optional pressureDensity in kg/m³ converts a field recording SI kinematic pressure to Pa, never inferred) volumeTotal (sum of a scalar Elemental field times element length/area/volume, per SubModelPart or whole mesh; elements without a value or measure are excluded and reported, never zero) tensorComponents (one curve per component index of a tensor/vector field over time for a SubModelPart; named by index only, no Voigt or invariant meaning inferred), tensorInvariants (trace, hydrostatic, vonMises, j2, deviatoricNorm, principalMax/Mid/Min, maxShear of a tensor field over time for a SubModelPart; params.layout is REQUIRED and never inferred: "full3x3" (row-major xx,xy,xz,yx,yy,yz,zx,zy,zz), "full2x2", or explicit indices {xx,yy,zz?,xy,yz?,xz?} for a Voigt-style order; missing zz/yz/xz are zero (plane problem); shear "engineering" halves off-diagonals; operation mean/min/max; a non-finite row is a gap), heatFluxBalance (flux of a supplied nodal heat-flux vector through boundary SubModelParts over time; positive is out of the domain, no conductivity or gradient inferred), tableRelationship (one supplied table column against another, e.g. load vs displacement; x/y are the importer's column ids c0, c1, … in file order as shown by plot_table_read; units only as supplied), worstUtilisation (bar chart of the worst/maximum UTILISATION per SubModelPart; params.regions is a non-empty list of SubModelPart names, optional variable/kind/timeStep; evaluation also reports worstPart), energyBalance (the kinetic, stored, applied and damped energy of a dynamic structural run over time, with their total and its drift in the notes; params.path is the case folder; needs a run with energyBalance on) and monitorPair (one saved monitor against another, e.g. reaction vs tip displacement, paired by step or by equal physical time; x/y are the monitors' first value columns, a step present in only one is a gap, never zero; time pairing needs physical times on both and is refused for step labels). With evaluate (or a threshold) the recipe runs through the same worker as plot_dataset. threshold applies a user-supplied limit and direction to the evaluated curves: equality is not a violation and gaps are counted separately, never passed or failed. With differences ([{from, to}] series ids) an evaluated run also reports from − to at exactly matching x (unmatched x or a gap is a gap; differing units are refused). Without evaluate it returns only the validated recipe for plot_dataset. |
  | `plot_runs` | Discover existing saved/tracked runs from explicit execution-receipt/latest-run-sidecar/user-supplied `.kkss-legacy-evidence.json` paths or directories (directory and immediate child run directories only; bounded scan; legacy evidence files are handled only when explicitly named). Reuses the existing run store; never infers ownership from matching filenames or an active case. Live/uncertain runs and legacy shared-output sidecars remain unresolved. Listed terminal isolated results must pass plot_run_bind before claiming ownership; explicit legacy evidence lists its recorded results as verifiable subject to plot_run_bind matching their recorded revisions. |
  | `plot_run_bind` | Pin a recorded result of an observed terminal isolated run. recordPath may name an existing `.kkss-execution.json` receipt (or a user-supplied `.kkss-legacy-evidence.json` version-1 evidence document). Verifies owning job/request/study IDs, source mesh, selected filename rank/timeline/subparts and recursive result companions by SHA-256. OpenFOAM, Elmer and MFEM directory-backed results additionally require a frozen complete inventoryRevision covering files, directory paths and timeline; marker/file hashes alone are refused. Legacy evidence requires its declared evidence source, terminal state, mesh revision and result/result-companion revisions inside its directory and never upgrades evidence from current bytes. Refuses missing/changed revisions, linked case dependencies, outside results and unsupported inventories. Returns the run binding for a mesh/history/probe/region plot source; collection verifies it before and after reading. Does not create a run or rewrite provenance. |
  | `plot_run_resolve` | Explicit ownership resolution for one result path. status "verified" only with a recordPath naming an existing .kkss-execution.json receipt or a complete user-supplied .kkss-legacy-evidence.json whose recorded run/owner/request IDs, source mesh and result/companion revisions still verify (returns the same binding as plot_run_bind). status "unverified" for a run without a receipt/evidence, a latest-run .kratosrun.json sidecar or no record: returns only a present-state snapshot revision, explicitly NOT ownership, which cannot be used as a run binding. status "unresolved" when a receipt/evidence file exists but is stale, reused, incomplete, malformed, non-terminal or lacks revisions, or the source cannot be read. Read-only; never scans for receipts and never infers past ownership from current bytes, paths, frame indices or entity IDs. |
@@ -378,9 +378,18 @@ index b75659b4..8332cbaa 100644
  ## 5. Presets de cámara y navegación (`setCamera` / `cameraChanged` / `setNavPreset`)
  
 diff --git b/doc/es/guide/mcp.md a/doc/es/guide/mcp.md
-index f9ecb362..ac2bcdf2 100644
+index f9ecb362..273f7bf3 100644
 --- b/doc/es/guide/mcp.md
 +++ a/doc/es/guide/mcp.md
+@@ -43,7 +43,7 @@ Véase también la [referencia de herramientas MCP](/es/reference/tools) generad
+ | `plot_time_cursor` | Resuelve el tiempo físico en su corrida propietaria verificada: unidades/mapeo suministrados, exacto o el más cercano acotado por tolerancia. Los empates a igual distancia y los tiempos sin coincidencia devuelven `matched:false`; la propiedad cambiada falla. Devuelve un índice de fotograma, nunca correspondencia inferida de entidades entre mallas ni redirección de vista previa. |
+ | `plot_run_target` | Resuelve un `frameIndex` explícito en una línea temporal fijada de fuente/rango, opcionalmente comprobando un `entityKind` + `entityId` o un `submodelpart` en ese fotograma exacto. Devuelve las rutas y la etiqueta propietarias de vista previa/fotograma tras verificación antes/después. Compartido con la entrega del proveedor de la UI; nunca abre una vista previa, usa el caso activo, ni equipara ids coincidentes entre mallas. |
+ | `plot_dataset` | Evalúa una receta de gráfico científico versión 1 a través del worker del host compartido cancelable: extracción de tabla/en línea/malla/historial/sonda/región, incluidas reducciones/reacciones regionales e integrales de presión/flujo de frontera, estadísticas, transformaciones numéricas ordenadas, alineación de referencias y reticulado enmascarado explícito. Una sonda usa su `timeStep` capturado explícito; `followTimeline` es intención de UI, nunca una búsqueda de vista previa activa. Las muestras JSON están acotadas (predeterminadas 100, máximo 10 000 por serie); el CSV opcional y la procedencia `.kratosplot.json` conservan todos los valores derivados/originales y las convenciones/cobertura regionales. Véase [Gráficos científicos y posproceso FEM](/guide/scientific-plots) (en inglés). |
+-| `plot_preset` | Construye una receta de gráfico nombrada y opcionalmente la evalúa —el gemelo headless del selector **Preset** del panel rápido Plots—. `sectionComparison` (media de frontera o de entidades de un campo a lo largo del tiempo para dos o más SubModelParts), `volumeTotal` (un campo Elemental escalar por longitud/área/volumen de elemento, por región o malla completa), `tensorComponents` (una curva por índice de componente, nombrada solo por índice), `tensorInvariants` (von Mises, hidrostático, valores principales, … desde un `layout` que usted debe suministrar —`full3x3`, `full2x2` o índices explícitos `{xx,yy,zz?,xy,yz?,xz?}`— nunca inferido), `heatFluxBalance` (flujo de un vector nodal de flujo de calor suministrado a través de secciones de frontera, positivo hacia fuera del dominio) y `tableRelationship` (una columna de tabla suministrada contra otra) y `monitorPair` (un monitor guardado contra otro por paso o por tiempo físico igual; x/y son las primeras columnas de valores de los monitores). Un `pressureDensity` explícito (kg/m³) convierte un campo de presión cinemática a Pa para las operaciones de media, nunca inferido. Con `evaluate` (o un `threshold`) la receta corre a través del mismo worker que `plot_dataset`; `threshold` aplica un límite y dirección suministrados por el usuario (la igualdad pasa, los huecos se cuentan aparte); `differences` informa `from − to` en x exactamente coincidentes. Sin `evaluate` devuelve solo la receta validada para `plot_dataset`. Véase [Presets de gráficos](./plot-presets). |
++| `plot_preset` | Construye una receta de gráfico nombrada y opcionalmente la evalúa —el gemelo headless del selector **Preset** del panel rápido Plots—. `sectionComparison` (media de frontera o de entidades de un campo a lo largo del tiempo para dos o más SubModelParts), `volumeTotal` (un campo Elemental escalar por longitud/área/volumen de elemento, por región o malla completa), `tensorComponents` (una curva por índice de componente, nombrada solo por índice), `tensorInvariants` (von Mises, hidrostático, valores principales, … desde un `layout` que usted debe suministrar —`full3x3`, `full2x2` o índices explícitos `{xx,yy,zz?,xy,yz?,xz?}`— nunca inferido), `heatFluxBalance` (flujo de un vector nodal de flujo de calor suministrado a través de secciones de frontera, positivo hacia fuera del dominio) y `tableRelationship` (una columna de tabla suministrada contra otra), `energyBalance` (las energías de un cálculo estructural dinámico a lo largo del tiempo, desde la carpeta del caso) y `monitorPair` (un monitor guardado contra otro por paso o por tiempo físico igual; x/y son las primeras columnas de valores de los monitores). Un `pressureDensity` explícito (kg/m³) convierte un campo de presión cinemática a Pa para las operaciones de media, nunca inferido. Con `evaluate` (o un `threshold`) la receta corre a través del mismo worker que `plot_dataset`; `threshold` aplica un límite y dirección suministrados por el usuario (la igualdad pasa, los huecos se cuentan aparte); `differences` informa `from − to` en x exactamente coincidentes. Sin `evaluate` devuelve solo la receta validada para `plot_dataset`. Véase [Presets de gráficos](./plot-presets). |
+ | `mesh_flow_balance` | **Balance de flujo de frontera** con signo: el flujo `∫u·n dA` a través de cada SubModelPart nombrado de Conditions (positivo = hacia fuera del dominio, así que una entrada lee negativa), la media ponderada por área de una presión nodal en cada uno, flujo neto, `imbalance = net / max(inflow, outflow)` (nulo con un motivo cuando no hay flujo) y un `pressureDrop` opcional entre dos secciones en las unidades propias del campo. `orientation` `outward` (predeterminado) voltea cada faceta lejos del Element al que pertenece y excluye facetas que no puede orientar o que son internas; `winding` confía en el archivo. Una esquina sin valor es un hueco, informado como área descubierta, nunca 0; las facetas de orden superior se integran como su esqueleto lineal y lo dicen; las mallas 2D dan flujo por unidad de profundidad; el mass flux necesita una `density` explícita. `pressureDensity` informa además medias/caída en Pa solo para un campo de presión cinemática. `allSteps` repite sobre la serie completa; `outputPath` escribe un `.csv` |
+ | `mesh_split` | Divide una malla en **varios archivos** que conservan ids, clases, Properties, SubModelParts y campos de la fuente: `partition` escribe N mallas por parte con **capas fantasma** opcionales (cada celda poseída por exactamente una parte, fantasmas marcados, pesos por un campo elemental, nodos de interfaz e imbalance en el manifiesto —`method`: curva de espacio llenante por defecto, `kahip` para minimizar el corte de aristas, `auto` para KaHIP cuando está disponible), o división `component` / `type` / `field` en cuerpos conexos, tipos de elemento o valores de campo |
+ | `mesh_transform` | Aplica una secuencia de operaciones de malla (escalar/trasladar/rotar, fusionar nodos, eliminar huérfanos, lineal→cuadrático, eliminar/renombrar SubModelPart, reorganizar el árbol de SubModelParts (crear / mover / fusionar / agregar / eliminar entidades), escribir campos de tamaño de malla, fijar/escalar el `RADIUS` de elementos esfera, remallado MMG y división por level set, suavizar, reordenar, particionar, refinar, simplicificar, lineal→solo-lineal (cuadrático→lineal), recortar, calculadora de campos + promediado nodal/elemental, gradiente/divergencia/curl de campo, Hessiano de campo, estimación de error Zienkiewicz-Zhu, distancia con signo a una superficie importada, transferencia de campo preservando masa desde otra malla, fusionar otro archivo de malla) en línea o desde una receta guardada de la barra lateral Edit —devuelve un **informe de exportación** (qué hizo cada clase de dato: retained / transformed / omitted / unverified); `provenance` (`auto` / `sidecar` / `none`) y `verify` (releer y calificar el informe) |
 @@ -57,7 +57,25 @@ Véase también la [referencia de herramientas MCP](/es/reference/tools) generad
  | `mesh_resample` | Exporta una **línea temporal remuestreada** como `.pvd` (más un `.vtu` por paso nuevo) o un único `.vtu`, para que una corrida guardada en tiempos inconvenientes se vuelva los tiempos que pidió. Dé `times` explícitos o un `range` (`start`/`stop`/`step`); `sourceTimes` y `useStepLabels` conservan los valores temporales propios de la fuente, que es lo que mantiene los números de paso de Kratos en el eje en lugar de 0…N−1. `method` es `linear` (predeterminado), `previous` o `nearest`: la mezcla lineal necesita topología y metadatos coincidentes entre los pasos fuente y se rechaza para una malla que cambia de forma. **Los campos enteros nunca se mezclan**, y un campo desconocido debe nombrarse en `continuousFields` (o recurrir a `nearest`). `extrapolate: "error"` (predeterminado) rechaza un tiempo objetivo fuera del rango fuente; `clamp` reutiliza el extremo más cercano. Los archivos fuente nunca se modifican, y cada fotograma nuevo devuelve su propio informe de exportación (`sidecar` agrega un roll-up de colección) |
  | `mesh_find_entity` | Localiza un nodo/elemento/condición/geometría por id (coordenadas, conectividad, SubModelParts poseedores) |
@@ -642,9 +651,18 @@ index ec85caa0..23dcadc6 100644
  ## 5. Camera & navigation presets (`setCamera` / `cameraChanged` / `setNavPreset`)
  
 diff --git b/doc/guide/mcp.md a/doc/guide/mcp.md
-index cee1a293..9e252888 100644
+index cee1a293..dadd0ff6 100644
 --- b/doc/guide/mcp.md
 +++ a/doc/guide/mcp.md
+@@ -41,7 +41,7 @@ See also the generated [MCP tool reference](../reference/tools) for every regist
+ | `plot_time_cursor` | Resolve physical time in its verified owning run: supplied units/mapping, exact or tolerance-bound nearest. Equal-distance ties and unmatched times return `matched:false`; changed ownership fails. Returns a frame index, never inferred cross-mesh entity correspondence or preview redirection. |
+ | `plot_run_target` | Resolve an explicit `frameIndex` in a pinned source/rank timeline, optionally checking an `entityKind` + `entityId` or `submodelpart` in that exact frame. Returns the owning preview/frame paths and label after before/after verification. Shared with the UI's provider handoff; never opens a preview, uses the active case, or equates matching IDs across meshes. |
+ | `plot_dataset` | Evaluate a version-1 scientific plot recipe through the shared cancellable host worker: table/inline/mesh/history/probe/region extraction, including regional reductions/reactions and boundary pressure/flux integrals, statistics, ordered numerical transforms, reference alignment and explicit masked gridding. A probe uses its explicit captured `timeStep`; `followTimeline` is UI intent, never an active-preview lookup. JSON samples are bounded (default 100, max 10,000 per series); optional CSV and `.kratosplot.json` provenance retain all derived/original values and regional conventions/coverage. See [Scientific plots and FEM postprocessing](./scientific-plots). |
+-| `plot_preset` | Build a named plot recipe and optionally evaluate it — the headless twin of the Plots quick panel's **Preset** selector. `sectionComparison` (a field's boundary or entity mean over time for two or more SubModelParts), `volumeTotal` (a scalar Elemental field times element length/area/volume, per region or whole mesh), `tensorComponents` (one curve per component index, named by index only), `tensorInvariants` (von Mises, hydrostatic, principal values, … from a `layout` you must supply — `full3x3`, `full2x2` or explicit `{xx,yy,zz?,xy,yz?,xz?}` indices — never inferred), `heatFluxBalance` (flux of a supplied nodal heat-flux vector through boundary sections, positive out of the domain) and `tableRelationship` (one supplied table column against another) and `monitorPair` (one saved monitor against another by step or by equal physical time; x/y are the monitors' first value columns). An explicit `pressureDensity` (kg/m³) converts a kinematic-pressure field to Pa for the mean operations, never inferred. With `evaluate` (or a `threshold`) the recipe runs through the same worker as `plot_dataset`; `threshold` applies a user-supplied limit and direction (equality passes, gaps counted apart); `differences` reports `from − to` at exactly matching x. Without `evaluate` it returns only the validated recipe for `plot_dataset`. See [Plot Presets](./plot-presets). |
++| `plot_preset` | Build a named plot recipe and optionally evaluate it — the headless twin of the Plots quick panel's **Preset** selector. `sectionComparison` (a field's boundary or entity mean over time for two or more SubModelParts), `volumeTotal` (a scalar Elemental field times element length/area/volume, per region or whole mesh), `tensorComponents` (one curve per component index, named by index only), `tensorInvariants` (von Mises, hydrostatic, principal values, … from a `layout` you must supply — `full3x3`, `full2x2` or explicit `{xx,yy,zz?,xy,yz?,xz?}` indices — never inferred), `heatFluxBalance` (flux of a supplied nodal heat-flux vector through boundary sections, positive out of the domain) and `tableRelationship` (one supplied table column against another), `energyBalance` (the energies of a dynamic structural run over time, from its case folder) and `monitorPair` (one saved monitor against another by step or by equal physical time; x/y are the monitors' first value columns). An explicit `pressureDensity` (kg/m³) converts a kinematic-pressure field to Pa for the mean operations, never inferred. With `evaluate` (or a `threshold`) the recipe runs through the same worker as `plot_dataset`; `threshold` applies a user-supplied limit and direction (equality passes, gaps counted apart); `differences` reports `from − to` at exactly matching x. Without `evaluate` it returns only the validated recipe for `plot_dataset`. See [Plot Presets](./plot-presets). |
+ | `mesh_flow_balance` | Signed **boundary flow balance**: the flux `∫u·n dA` through each named SubModelPart of Conditions (positive = out of the domain, so an inlet reads negative), the area-weighted mean of a nodal pressure on each, net flux, `imbalance = net / max(inflow, outflow)` (null with a reason when there is no flow) and an optional `pressureDrop` between two sections in the field's own units. `orientation` `outward` (default) flips each facet away from the Element it belongs to and excludes facets it cannot orient or that are internal; `winding` trusts the file. A corner with no value is a gap, reported as uncovered area, never 0; higher-order facets integrate as their linear skeleton and say so; 2D meshes give flux per unit depth; mass flux needs an explicit `density`. `pressureDensity` additionally reports means/drop in Pa for a kinematic-pressure field only. `allSteps` repeats over the whole series; `outputPath` writes a `.csv` |
+ | `mesh_split` | Split one mesh into **several files** that keep the source's ids, kinds, Properties, SubModelParts and fields: `partition` writes N per-part meshes with optional **ghost layers** (every cell owned by exactly one part, ghosts flagged, weights by an elemental field, interface nodes and imbalance in the manifest — `method`: space-filling curve by default, `kahip` to minimize the edge cut, `auto` for KaHIP when available), or `component` / `type` / `field` split into connected bodies, element types or field values |
+ | `mesh_formula_preview` | Evaluate a field-calculator formula with its units checked, without changing the mesh |
 @@ -59,7 +59,25 @@ See also the generated [MCP tool reference](../reference/tools) for every regist
  | `companion_export_dataset` | Export explicit mesh/result paths, a glob pattern, or a run result path (with an optional verified `run` binding) as a streaming companion dataset (`parquet`, `zarr` or `hdf5`) through the optional meshioplusplus Python environment. `write_dataset` keeps one mesh in memory at a time; the reply reports columns, entry count and preview, storage, warnings, elapsed time, peak RSS, and `ownership` (`verified` only when a run binding was verified before and after, with tamper cleanup). Refuses existing outputs, output inside a source/verified run directory, and missing dependencies by package name (`pyarrow`, `zarr>=3`, `h5py`). |
  | `companion_mesh_convert` | Convert a mesh through the optional Python companion, including Python-only formats `.pmsh`, `.zarr` and `.usd/.usda/.usdc`. Refuses an existing output or output inside its input, reports missing dependencies by package name, mesh counts, warnings, storage, elapsed time and peak RSS; file transformation only, no solver-run ownership claim. |
@@ -854,7 +872,7 @@ index 39720555..7d0ed076 100644
  
  | Command | Summary | Parameters | Example |
 diff --git b/doc/reference/tools.md a/doc/reference/tools.md
-index a4e7aefd..eb6a356f 100644
+index a4e7aefd..be78d985 100644
 --- b/doc/reference/tools.md
 +++ a/doc/reference/tools.md
 @@ -5,10 +5,11 @@ Every tool registered by the standalone MCP server (`src/mcp/register.ts`). Run
@@ -866,7 +884,7 @@ index a4e7aefd..eb6a356f 100644
  | `plot_table_read` | Inspect a CSV/TSV table without a mesh: delimiter/header correction, explicit numeric columns and supplied units, missing/nonfinite values as gaps. SHA-256 source revision and diagnostics; JSON defaults to 100 rows, max 10000. |
  | `plot_dataset` | Evaluate a version-1 scientific plot recipe with table/inline/mesh/history/probe/region sources. Thirteen families include line/step/area, pure scatter, bubble, bars, pie/doughnut, histogram/box, masked heatmap/contour and polar (X = angle in presentation.angleUnit deg or rad, Y = radius). Pie/doughnut require an explicit category statistic and nonnegative weights with a finite positive total; host-computed shares are returned, without claiming disjoint physical regions. Bubble requires an explicit numeric size column; missing/negative/zero sizes are not drawn. Regional entity reductions, reaction sums/moments, boundary scalar means/integrals, pressure forces/moments and vector flux share the UI's read-only quadrature, with explicit associations, normals, moment origin, thickness/density and coverage. Ordered numerical transforms (including explicit gap-aware `resample` linear/nearest/step), reference alignment and explicit masked gridding. Probe timeStep is a captured frame index; followTimeline is UI intent and never discovers an active preview. Shared cancellable host worker; styling is ignored numerically. Bounded JSON or CSV plus .kratosplot.json with ALL derived/original values and provenance; physical units/time are not inferred. Optional cacheDir (or the KRATOS_PLOT_CACHE_DIR environment variable) enables a bounded on-disk cache of mesh/probe/region/history/table and verified run-bound extractions keyed by source, companion and timeline content revisions; a changed or missing file is a miss, a settled unchanged root skips readdir/rehashing through the stat shortcut, run-bound hits still verify receipt/source/companion revisions before and after use, and the cache never serves a stale or live-snapshot extraction. |
 -| `plot_preset` | Build a named plot recipe and optionally evaluate it. Presets: profileComparison (one line sampled on several results, runs or time steps: params.results [{path, timeStep?, label?, run?}], variable, points (XYZ polyline), optional samples, component/components (field width, needed for magnitude), reference {path, x, y, label?, units?} (a CSV/TSV whose x is arc length) and baseline (result index or "reference"); evaluation returns comparisons with L2 (RMS over the shared arc length), max/mean absolute difference and relative L2; gaps are excluded, never zero) fieldDistribution (histogram of one component or the magnitude of a Nodal/Elemental/Conditional field over the mesh entities or one SubModelPart at the current frame; params.components is the field width, entities the field does not cover are excluded and reported, never zero) sectionComparison (a field's boundaryMean/mean over time for two or more SubModelParts, history scope; differences are not derived; an optional pressureDensity in kg/m³ converts a field recording SI kinematic pressure to Pa, never inferred) volumeTotal (sum of a scalar Elemental field times element length/area/volume, per SubModelPart or whole mesh; elements without a value or measure are excluded and reported, never zero) tensorComponents (one curve per component index of a tensor/vector field over time for a SubModelPart; named by index only, no Voigt or invariant meaning inferred), tensorInvariants (trace, hydrostatic, vonMises, j2, deviatoricNorm, principalMax/Mid/Min, maxShear of a tensor field over time for a SubModelPart; params.layout is REQUIRED and never inferred: "full3x3" (row-major xx,xy,xz,yx,yy,yz,zx,zy,zz), "full2x2", or explicit indices {xx,yy,zz?,xy,yz?,xz?} for a Voigt-style order; missing zz/yz/xz are zero (plane problem); shear "engineering" halves off-diagonals; operation mean/min/max; a non-finite row is a gap), heatFluxBalance (flux of a supplied nodal heat-flux vector through boundary SubModelParts over time; positive is out of the domain, no conductivity or gradient inferred), tableRelationship (one supplied table column against another, e.g. load vs displacement; x/y are the importer's column ids c0, c1, … in file order as shown by plot_table_read; units only as supplied), worstUtilisation (bar chart of the worst/maximum UTILISATION per SubModelPart; params.regions is a non-empty list of SubModelPart names, optional variable/kind/timeStep; evaluation also reports worstPart). With evaluate (or a threshold) the recipe runs through the same worker as plot_dataset. threshold applies a user-supplied limit and direction to the evaluated curves: equality is not a violation and gaps are counted separately, never passed or failed. With differences ([{from, to}] series ids) an evaluated run also reports from − to at exactly matching x (unmatched x or a gap is a gap; differing units are refused). Without evaluate it returns only the validated recipe for plot_dataset. |
-+| `plot_preset` | Build a named plot recipe and optionally evaluate it. Presets: profileComparison (one line sampled on several results, runs or time steps: params.results [{path, timeStep?, label?, run?}], variable, points (XYZ polyline), optional samples, component/components (field width, needed for magnitude), reference {path, x, y, label?, units?} (a CSV/TSV whose x is arc length) and baseline (result index or "reference"); evaluation returns comparisons with L2 (RMS over the shared arc length), max/mean absolute difference and relative L2; gaps are excluded, never zero) fieldDistribution (histogram of one component or the magnitude of a Nodal/Elemental/Conditional field over the mesh entities or one SubModelPart at the current frame; params.components is the field width, entities the field does not cover are excluded and reported, never zero) sectionComparison (a field's boundaryMean/mean over time for two or more SubModelParts, history scope; differences are not derived; an optional pressureDensity in kg/m³ converts a field recording SI kinematic pressure to Pa, never inferred) volumeTotal (sum of a scalar Elemental field times element length/area/volume, per SubModelPart or whole mesh; elements without a value or measure are excluded and reported, never zero) tensorComponents (one curve per component index of a tensor/vector field over time for a SubModelPart; named by index only, no Voigt or invariant meaning inferred), tensorInvariants (trace, hydrostatic, vonMises, j2, deviatoricNorm, principalMax/Mid/Min, maxShear of a tensor field over time for a SubModelPart; params.layout is REQUIRED and never inferred: "full3x3" (row-major xx,xy,xz,yx,yy,yz,zx,zy,zz), "full2x2", or explicit indices {xx,yy,zz?,xy,yz?,xz?} for a Voigt-style order; missing zz/yz/xz are zero (plane problem); shear "engineering" halves off-diagonals; operation mean/min/max; a non-finite row is a gap), heatFluxBalance (flux of a supplied nodal heat-flux vector through boundary SubModelParts over time; positive is out of the domain, no conductivity or gradient inferred), tableRelationship (one supplied table column against another, e.g. load vs displacement; x/y are the importer's column ids c0, c1, … in file order as shown by plot_table_read; units only as supplied), worstUtilisation (bar chart of the worst/maximum UTILISATION per SubModelPart; params.regions is a non-empty list of SubModelPart names, optional variable/kind/timeStep; evaluation also reports worstPart) and monitorPair (one saved monitor against another, e.g. reaction vs tip displacement, paired by step or by equal physical time; x/y are the monitors' first value columns, a step present in only one is a gap, never zero; time pairing needs physical times on both and is refused for step labels). With evaluate (or a threshold) the recipe runs through the same worker as plot_dataset. threshold applies a user-supplied limit and direction to the evaluated curves: equality is not a violation and gaps are counted separately, never passed or failed. With differences ([{from, to}] series ids) an evaluated run also reports from − to at exactly matching x (unmatched x or a gap is a gap; differing units are refused). Without evaluate it returns only the validated recipe for plot_dataset. |
++| `plot_preset` | Build a named plot recipe and optionally evaluate it. Presets: profileComparison (one line sampled on several results, runs or time steps: params.results [{path, timeStep?, label?, run?}], variable, points (XYZ polyline), optional samples, component/components (field width, needed for magnitude), reference {path, x, y, label?, units?} (a CSV/TSV whose x is arc length) and baseline (result index or "reference"); evaluation returns comparisons with L2 (RMS over the shared arc length), max/mean absolute difference and relative L2; gaps are excluded, never zero) fieldDistribution (histogram of one component or the magnitude of a Nodal/Elemental/Conditional field over the mesh entities or one SubModelPart at the current frame; params.components is the field width, entities the field does not cover are excluded and reported, never zero) sectionComparison (a field's boundaryMean/mean over time for two or more SubModelParts, history scope; differences are not derived; an optional pressureDensity in kg/m³ converts a field recording SI kinematic pressure to Pa, never inferred) volumeTotal (sum of a scalar Elemental field times element length/area/volume, per SubModelPart or whole mesh; elements without a value or measure are excluded and reported, never zero) tensorComponents (one curve per component index of a tensor/vector field over time for a SubModelPart; named by index only, no Voigt or invariant meaning inferred), tensorInvariants (trace, hydrostatic, vonMises, j2, deviatoricNorm, principalMax/Mid/Min, maxShear of a tensor field over time for a SubModelPart; params.layout is REQUIRED and never inferred: "full3x3" (row-major xx,xy,xz,yx,yy,yz,zx,zy,zz), "full2x2", or explicit indices {xx,yy,zz?,xy,yz?,xz?} for a Voigt-style order; missing zz/yz/xz are zero (plane problem); shear "engineering" halves off-diagonals; operation mean/min/max; a non-finite row is a gap), heatFluxBalance (flux of a supplied nodal heat-flux vector through boundary SubModelParts over time; positive is out of the domain, no conductivity or gradient inferred), tableRelationship (one supplied table column against another, e.g. load vs displacement; x/y are the importer's column ids c0, c1, … in file order as shown by plot_table_read; units only as supplied), worstUtilisation (bar chart of the worst/maximum UTILISATION per SubModelPart; params.regions is a non-empty list of SubModelPart names, optional variable/kind/timeStep; evaluation also reports worstPart), energyBalance (the kinetic, stored, applied and damped energy of a dynamic structural run over time, with their total and its drift in the notes; params.path is the case folder; needs a run with energyBalance on) and monitorPair (one saved monitor against another, e.g. reaction vs tip displacement, paired by step or by equal physical time; x/y are the monitors' first value columns, a step present in only one is a gap, never zero; time pairing needs physical times on both and is refused for step labels). With evaluate (or a threshold) the recipe runs through the same worker as plot_dataset. threshold applies a user-supplied limit and direction to the evaluated curves: equality is not a violation and gaps are counted separately, never passed or failed. With differences ([{from, to}] series ids) an evaluated run also reports from − to at exactly matching x (unmatched x or a gap is a gap; differing units are refused). Without evaluate it returns only the validated recipe for plot_dataset. |
  | `plot_runs` | Discover existing saved/tracked runs from explicit execution-receipt/latest-run-sidecar/user-supplied `.kkss-legacy-evidence.json` paths or directories (directory and immediate child run directories only; bounded scan; legacy evidence files are handled only when explicitly named). Reuses the existing run store; never infers ownership from matching filenames or an active case. Live/uncertain runs and legacy shared-output sidecars remain unresolved. Listed terminal isolated results must pass plot_run_bind before claiming ownership; explicit legacy evidence lists its recorded results as verifiable subject to plot_run_bind matching their recorded revisions. |
  | `plot_run_bind` | Pin a recorded result of an observed terminal isolated run. recordPath may name an existing `.kkss-execution.json` receipt (or a user-supplied `.kkss-legacy-evidence.json` version-1 evidence document). Verifies owning job/request/study IDs, source mesh, selected filename rank/timeline/subparts and recursive result companions by SHA-256. OpenFOAM, Elmer and MFEM directory-backed results additionally require a frozen complete inventoryRevision covering files, directory paths and timeline; marker/file hashes alone are refused. Legacy evidence requires its declared evidence source, terminal state, mesh revision and result/result-companion revisions inside its directory and never upgrades evidence from current bytes. Refuses missing/changed revisions, linked case dependencies, outside results and unsupported inventories. Returns the run binding for a mesh/history/probe/region plot source; collection verifies it before and after reading. Does not create a run or rewrite provenance. |
  | `plot_run_resolve` | Explicit ownership resolution for one result path. status "verified" only with a recordPath naming an existing .kkss-execution.json receipt or a complete user-supplied .kkss-legacy-evidence.json whose recorded run/owner/request IDs, source mesh and result/companion revisions still verify (returns the same binding as plot_run_bind). status "unverified" for a run without a receipt/evidence, a latest-run .kratosrun.json sidecar or no record: returns only a present-state snapshot revision, explicitly NOT ownership, which cannot be used as a run binding. status "unresolved" when a receipt/evidence file exists but is stale, reused, incomplete, malformed, non-terminal or lacks revisions, or the source cannot be read. Read-only; never scans for receipts and never infers past ownership from current bytes, paths, frame indices or entity IDs. |
@@ -1215,7 +1233,7 @@ index 04cb14cf..82f02639 100644
      if (!file.endsWith(".ts")) continue;
      const text = fs.readFileSync(path.join(builtinsDir, file), "utf8");
 diff --git b/package.json a/package.json
-index 391d1540..1d3903e2 100644
+index 391d1540..b980c57a 100644
 --- b/package.json
 +++ a/package.json
 @@ -5,7 +5,7 @@
@@ -1285,7 +1303,7 @@ index 391d1540..1d3903e2 100644
        {
          "command": "kratos.mdpa.flowBalance",
          "title": "%command.kratos.mdpa.flowBalance.title%",
-@@ -798,6 +829,159 @@
+@@ -798,6 +829,164 @@
            "dark": "images/icon_transparency.png"
          }
        },
@@ -1388,6 +1406,11 @@ index 391d1540..1d3903e2 100644
 +        "category": "%category.KratosRuns%"
 +      },
 +      {
++        "command": "kratos.runs.plotEnergy",
++        "title": "%command.kratos.runs.plotEnergy.title%",
++        "category": "%category.KratosRuns%"
++      },
++      {
 +        "command": "kratos.runs.plotOptimization",
 +        "title": "%command.kratos.runs.plotOptimization.title%",
 +        "category": "%category.KratosRuns%"
@@ -1445,7 +1468,7 @@ index 391d1540..1d3903e2 100644
        {
          "command": "kratos.preview.openEmpty",
          "title": "%command.kratos.preview.openEmpty.title%",
-@@ -891,11 +1075,21 @@
+@@ -891,11 +1080,21 @@
            "default": true,
            "markdownDescription": "%config.kratos.showWhatsNew.markdownDescription%"
          },
@@ -1467,7 +1490,7 @@ index 391d1540..1d3903e2 100644
          "kratos.extraEnv": {
            "type": "object",
            "default": {},
-@@ -904,6 +1098,26 @@
+@@ -904,6 +1103,26 @@
            },
            "markdownDescription": "%config.kratos.extraEnv.markdownDescription%"
          },
@@ -1494,7 +1517,7 @@ index 391d1540..1d3903e2 100644
          "kratos.recipes.extraPaths": {
            "type": "array",
            "items": {
-@@ -914,6 +1128,24 @@
+@@ -914,6 +1133,24 @@
            ],
            "markdownDescription": "%config.kratos.recipes.extraPaths.markdownDescription%"
          },
@@ -1519,7 +1542,7 @@ index 391d1540..1d3903e2 100644
          "kratos.preview.autoSave": {
            "type": "boolean",
            "default": false,
-@@ -984,6 +1216,60 @@
+@@ -984,6 +1221,60 @@
            "default": "essential",
            "scope": "window",
            "markdownDescription": "%config.kratos.preview.ribbonCommands.markdownDescription%"
@@ -1580,7 +1603,7 @@ index 391d1540..1d3903e2 100644
          }
        }
      },
-@@ -1000,8 +1286,19 @@
+@@ -1000,8 +1291,19 @@
            "group": "navigation"
          }
        ],
@@ -1601,7 +1624,7 @@ index 391d1540..1d3903e2 100644
          {
            "command": "kratos.mdpa.openPreview",
            "when": "resourceExtname == .mdpa",
-@@ -1014,6 +1311,21 @@
+@@ -1014,6 +1316,21 @@
          }
        ],
        "view/title": [
@@ -1623,7 +1646,7 @@ index 391d1540..1d3903e2 100644
          {
            "command": "kratos.recent.clear",
            "when": "view == kratos.recentMeshes",
-@@ -1021,6 +1333,89 @@
+@@ -1021,6 +1338,93 @@
          }
        ],
        "view/item/context": [
@@ -1660,6 +1683,10 @@ index 391d1540..1d3903e2 100644
 +        },
 +        {
 +          "command": "kratos.runs.plotConvergence",
++          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\./"
++        },
++        {
++          "command": "kratos.runs.plotEnergy",
 +          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\./"
 +        },
 +        {
@@ -1713,7 +1740,7 @@ index 391d1540..1d3903e2 100644
          {
            "command": "kratos.recent.remove",
            "when": "view == kratos.recentMeshes && viewItem == kratosRecentMesh",
-@@ -1028,6 +1423,42 @@
+@@ -1028,6 +1432,42 @@
          }
        ],
        "commandPalette": [
@@ -1756,7 +1783,7 @@ index 391d1540..1d3903e2 100644
          {
            "command": "kratos.recent.open",
            "when": "false"
-@@ -1035,6 +1466,54 @@
+@@ -1035,6 +1475,58 @@
          {
            "command": "kratos.recent.remove",
            "when": "false"
@@ -1775,6 +1802,10 @@ index 391d1540..1d3903e2 100644
 +        },
 +        {
 +          "command": "kratos.runs.plotConvergence",
++          "when": "false"
++        },
++        {
++          "command": "kratos.runs.plotEnergy",
 +          "when": "false"
 +        },
 +        {
@@ -1811,7 +1842,7 @@ index 391d1540..1d3903e2 100644
          }
        ]
      },
-@@ -1066,7 +1545,7 @@
+@@ -1066,7 +1558,7 @@
      "vtkwasm:fetch": "node scripts/vtk-wasm/fetch.mjs --candidate latest-9.7.20261220",
      "vtkwasm:prepare": "node scripts/vtk-wasm/prepare-assets.mjs",
      "build:tests": "tsc -p ./tsconfig.test.json",
@@ -1820,7 +1851,7 @@ index 391d1540..1d3903e2 100644
      "docs:reference": "npm run build:tests && node scripts/gen-docs-reference.mjs",
      "docs:workflow-gif": "node scripts/screenshots/workflow-gif.mjs",
      "mcp": "node dist/mcpServer.js",
-@@ -1168,6 +1647,9 @@
+@@ -1168,6 +1660,9 @@
      "reinstall": "bash scripts/reinstall-local.sh"
    },
    "devDependencies": {
@@ -1830,7 +1861,7 @@ index 391d1540..1d3903e2 100644
      "@types/node": "^26.6.12",
      "@types/vscode": "^1.150.0",
      "@vscode/vsce": "^4.1.1",
-@@ -1176,15 +1658,20 @@
+@@ -1176,15 +1671,20 @@
    },
    "dependencies": {
      "@kitware/vtk.js": "^38.3.1",
@@ -1851,7 +1882,7 @@ index 391d1540..1d3903e2 100644
      "seek-bzip": "^2.0.0",
      "zod": "^4.6.7"
    },
-@@ -1211,6 +1698,9 @@
+@@ -1211,6 +1711,9 @@
      "@kitware/vtk.js": {
        "shelljs": "^0.10.0"
      },
@@ -1862,7 +1893,7 @@ index 391d1540..1d3903e2 100644
        "minimatch": "^11.0.1"
      }
 diff --git b/package.nls.de.json a/package.nls.de.json
-index b41a7110..5e4504ae 100644
+index b41a7110..0bb724d5 100644
 --- b/package.nls.de.json
 +++ a/package.nls.de.json
 @@ -1,4 +1,5 @@
@@ -1888,7 +1919,7 @@ index b41a7110..5e4504ae 100644
    "command.kratos.mdpa.linkPreviews.title": "Vorschauen verknüpfen…",
    "command.kratos.mdpa.compareInSplit.title": "Im geteilten Fenster vergleichen…",
    "command.kratos.mdpa.dataTable.title": "Datentabelle…",
-@@ -55,17 +59,56 @@
+@@ -55,17 +59,57 @@
    "command.kratos.mdpa.record.title": "Video / Einzelbilder aufnehmen…",
    "command.kratos.mdpa.whatsNew.title": "Neuigkeiten anzeigen",
    "command.kratos.vtk.openPreview.title": "VTK-Vorschau öffnen",
@@ -1910,6 +1941,7 @@ index b41a7110..5e4504ae 100644
 +  "command.kratos.runs.exportResults.title": "Ergebnisse in andere Formate konvertieren…",
 +  "command.kratos.runs.exportConvergence.title": "Konvergenzverlauf exportieren…",
 +  "command.kratos.runs.plotConvergence.title": "Konvergenzverlauf darstellen",
++  "command.kratos.runs.plotEnergy.title": "Energiebilanz darstellen",
 +  "command.kratos.runs.exportMonitors.title": "Monitore exportieren…",
 +  "command.kratos.runs.plotMonitors.title": "Monitore darstellen",
 +  "command.kratos.runs.plotMonitorPair.title": "Monitor gegen Monitor auftragen…",
@@ -1945,7 +1977,7 @@ index b41a7110..5e4504ae 100644
    "config.kratos.preview.autoSave.markdownDescription": "Erlaubt `#files.autoSave#` von VS Code, Netzvorschauen auf die Platte zurückzuschreiben. Standardmäßig aus: Das Speichern einer Vorschau serialisiert das ganze Netz über die Quelldatei neu und kann Kommentare und Formatierung verlieren, und die einmalige Überschreibwarnung erscheint nach dem Akzeptieren nicht wieder — bei aktiviertem Autospeichern würde jede Bearbeitung die geöffnete Datei still überschreiben. Ist dies aus, wird ein automatisches Speichern verweigert und der Tab bleibt schlicht als ungespeichert markiert; `Ctrl+S` und **File ▸ Save** funktionieren weiterhin.",
    "config.kratos.export.provenance.markdownDescription": "Wo ein Export seine Herkunft verzeichnet. Das Export-Bericht-Panel zeigt beibehaltene/verwandelte/weggelassene/unverifizierte Daten unabhängig von dieser Einstellung. Natives MDPA, VTK-XML (inkl. VTM-Kinder), OBJ und PLY betten sichere Kommentare ein; Legacy-VTK nutzt einen 255-Byte-Titel und warnt bei Kürzung. STL und temporale XDMF haben keinen Einbettungsplatz: Nutzen Sie `sidecar` für ihren vollständigen Datensatz. Serien teilen eine Collection-Sidecar; Problem speichern bettet einen separaten Datensatz ein, ohne Quellnetz-Bytes neu zu schreiben.",
    "config.kratos.export.provenance.enumDescriptions.0": "Herkunft in unterstützte native Kommentare/Header oder meshio++-Slots einbetten; Problemarchive betten einen separaten Herkunftsdatensatz ein.",
-@@ -81,5 +124,15 @@
+@@ -81,5 +125,15 @@
    "config.kratos.preview.renderer.markdownDescription": "Render-Backend für Netzvorschauen. **VTK-wasm** ist der Standard: VTKs eigener C++-Renderer, kompiliert zu WebAssembly und mit der Erweiterung ausgeliefert (kein Download zur Laufzeit). **vtk.js** bleibt als Legacy-Fallback erhalten. Die Einstellung gilt für danach geöffnete Vorschauen; kann VTK-wasm nicht starten, fällt die Vorschau automatisch auf vtk.js zurück und sagt warum.",
    "config.kratos.preview.renderer.enumDescriptions.0": "VTK-wasm (Standard) — VTKs eigener C++-Renderer, kompiliert zu WebAssembly. Braucht WebAssembly JSPI (VS Code 1.138+ Desktop und aktuelles Chromium haben es); fällt automatisch auf vtk.js zurück, wenn er nicht starten kann.",
    "config.kratos.preview.renderer.enumDescriptions.1": "vtk.js (Legacy) — der bisherige reine JavaScript-Renderer, als Fallback erhalten.",
@@ -1962,7 +1994,7 @@ index b41a7110..5e4504ae 100644
    "command.kratos.mdpa.editConstraints.title": "Mehrpunktbedingungen"
  }
 diff --git b/package.nls.es.json a/package.nls.es.json
-index 82e9f10f..8e636112 100644
+index 82e9f10f..ad8f8211 100644
 --- b/package.nls.es.json
 +++ a/package.nls.es.json
 @@ -1,4 +1,5 @@
@@ -1988,7 +2020,7 @@ index 82e9f10f..8e636112 100644
    "command.kratos.mdpa.linkPreviews.title": "Vincular vistas previas…",
    "command.kratos.mdpa.compareInSplit.title": "Comparar en vista dividida…",
    "command.kratos.mdpa.dataTable.title": "Tabla de datos…",
-@@ -55,17 +59,56 @@
+@@ -55,17 +59,57 @@
    "command.kratos.mdpa.record.title": "Grabar vídeo / fotogramas…",
    "command.kratos.mdpa.whatsNew.title": "Mostrar novedades",
    "command.kratos.vtk.openPreview.title": "Abrir vista previa VTK",
@@ -2010,6 +2042,7 @@ index 82e9f10f..8e636112 100644
 +  "command.kratos.runs.exportResults.title": "Convertir resultados a otros formatos…",
 +  "command.kratos.runs.exportConvergence.title": "Exportar historial de convergencia…",
 +  "command.kratos.runs.plotConvergence.title": "Graficar historial de convergencia",
++  "command.kratos.runs.plotEnergy.title": "Graficar balance de energía",
 +  "command.kratos.runs.exportMonitors.title": "Exportar monitores…",
 +  "command.kratos.runs.plotMonitors.title": "Graficar monitores",
 +  "command.kratos.runs.plotMonitorPair.title": "Graficar monitores entre sí…",
@@ -2045,7 +2078,7 @@ index 82e9f10f..8e636112 100644
    "config.kratos.preview.autoSave.markdownDescription": "Permite que `#files.autoSave#` de VS Code escriba las vistas previas de malla de vuelta al disco. Desactivado por defecto: guardar una vista previa reserializa la malla completa sobre el archivo fuente y puede perder comentarios y formato, y la advertencia única de sobrescritura no vuelve a mostrarse una vez aceptada, así que con el autoguardado activado cada edición reescribiría silenciosamente el archivo abierto. Cuando está desactivado, un guardado automático se rechaza y la pestaña simplemente permanece marcada como no guardada; `Ctrl+S` y **File ▸ Save** siguen funcionando.",
    "config.kratos.export.provenance.markdownDescription": "Dónde registra una exportación su procedencia. El panel Export Report muestra los datos conservados/transformados/omitidos/no verificados independientemente de este ajuste. MDPA nativo, VTK XML (incluidos los hijos VTM), OBJ y PLY incrustan comentarios seguros; el VTK heredado usa un título de 255 bytes y avisa al truncar. STL y XDMF temporal no tienen dónde incrustar: use `sidecar` para su registro completo. Las series comparten un sidecar de colección; Guardar problema incrusta un registro separado sin reescribir los bytes de la malla fuente.",
    "config.kratos.export.provenance.enumDescriptions.0": "Incrustar procedencia en comentarios/encabezados nativos compatibles o en los huecos de meshio++; los archivos de problema incrustan un registro de procedencia separado.",
-@@ -81,5 +124,15 @@
+@@ -81,5 +125,15 @@
    "config.kratos.preview.renderer.markdownDescription": "Backend de renderizado para las vistas previas de malla. **VTK-wasm** es el predeterminado: el renderizador C++ propio de VTK compilado a WebAssembly, incluido con la extensión (sin descarga en tiempo de ejecución). **vtk.js** se mantiene como respaldo heredado. El ajuste se aplica a las vistas abiertas después de cambiarlo; si VTK-wasm no puede iniciar, la vista previa vuelve automáticamente a vtk.js y dice por qué.",
    "config.kratos.preview.renderer.enumDescriptions.0": "VTK-wasm (predeterminado): el renderizador C++ propio de VTK compilado a WebAssembly. Necesita WebAssembly JSPI (lo tienen VS Code 1.138+ de escritorio y Chromium reciente); vuelve automáticamente a vtk.js cuando no puede iniciar.",
    "config.kratos.preview.renderer.enumDescriptions.1": "vtk.js (heredado): el renderizador heredado en JavaScript puro, mantenido como respaldo.",
@@ -2062,7 +2095,7 @@ index 82e9f10f..8e636112 100644
    "command.kratos.mdpa.editConstraints.title": "Restricciones multipunto"
  }
 diff --git b/package.nls.fr.json a/package.nls.fr.json
-index 98c6e1f0..15c9309d 100644
+index 98c6e1f0..46a598d2 100644
 --- b/package.nls.fr.json
 +++ a/package.nls.fr.json
 @@ -1,4 +1,5 @@
@@ -2088,7 +2121,7 @@ index 98c6e1f0..15c9309d 100644
    "command.kratos.mdpa.linkPreviews.title": "Lier les aperçus…",
    "command.kratos.mdpa.compareInSplit.title": "Comparer en vue partagée…",
    "command.kratos.mdpa.dataTable.title": "Table de données…",
-@@ -55,17 +59,56 @@
+@@ -55,17 +59,57 @@
    "command.kratos.mdpa.record.title": "Enregistrer une vidéo / des images…",
    "command.kratos.mdpa.whatsNew.title": "Afficher les nouveautés",
    "command.kratos.vtk.openPreview.title": "Ouvrir l'aperçu VTK",
@@ -2110,6 +2143,7 @@ index 98c6e1f0..15c9309d 100644
 +  "command.kratos.runs.exportResults.title": "Convertir les résultats vers d'autres formats…",
 +  "command.kratos.runs.exportConvergence.title": "Exporter l'historique de convergence…",
 +  "command.kratos.runs.plotConvergence.title": "Tracer l'historique de convergence",
++  "command.kratos.runs.plotEnergy.title": "Tracer le bilan d'énergie",
 +  "command.kratos.runs.exportMonitors.title": "Exporter les moniteurs…",
 +  "command.kratos.runs.plotMonitors.title": "Tracer les moniteurs",
 +  "command.kratos.runs.plotMonitorPair.title": "Tracer un moniteur en fonction d'un autre…",
@@ -2145,7 +2179,7 @@ index 98c6e1f0..15c9309d 100644
    "config.kratos.preview.autoSave.markdownDescription": "Autorise `#files.autoSave#` de VS Code à réécrire les aperçus de maillage sur le disque. Désactivé par défaut : enregistrer un aperçu resérialise tout le maillage sur le fichier source et peut perdre commentaires et mise en forme, et l'avertissement unique d'écrasement ne réapparaît pas une fois accepté — avec l'enregistrement automatique activé, chaque modification réécrirait silencieusement le fichier ouvert. Lorsqu'il est désactivé, un enregistrement automatique est refusé et l'onglet reste simplement marqué non enregistré ; `Ctrl+S` et **File ▸ Save** fonctionnent toujours.",
    "config.kratos.export.provenance.markdownDescription": "Où un export enregistre sa provenance. Le panneau Export Report affiche les données conservées/transformées/omises/non vérifiées quel que soit ce réglage. MDPA natif, VTK XML (y compris les enfants VTM), OBJ et PLY incorporent des commentaires sûrs ; le VTK hérité utilise un titre de 255 octets et avertit en cas de troncature. STL et XDMF temporel n'ont aucun emplacement d'incorporation : utilisez `sidecar` pour leur enregistrement complet. Les séries partagent un sidecar de collection ; Enregistrer le problème incorpore un enregistrement séparé sans réécrire les octets du maillage source.",
    "config.kratos.export.provenance.enumDescriptions.0": "Incorporer la provenance dans les commentaires/en-têtes natifs pris en charge ou les emplacements meshio++ ; les archives de problème incorporent un enregistrement de provenance séparé.",
-@@ -81,5 +124,15 @@
+@@ -81,5 +125,15 @@
    "config.kratos.preview.renderer.markdownDescription": "Backend de rendu pour les aperçus de maillage. **VTK-wasm** est la valeur par défaut : le moteur de rendu C++ propre de VTK compilé en WebAssembly, livré avec l'extension (aucun téléchargement à l'exécution). **vtk.js** est conservé comme solution de repli héritée. Le réglage s'applique aux aperçus ouverts après sa modification ; si VTK-wasm ne peut pas démarrer, l'aperçu retombe automatiquement sur vtk.js et explique pourquoi.",
    "config.kratos.preview.renderer.enumDescriptions.0": "VTK-wasm (par défaut) — le moteur de rendu C++ propre de VTK compilé en WebAssembly. Nécessite WebAssembly JSPI (VS Code 1.138+ bureau et Chromium récent l'ont) ; retombe automatiquement sur vtk.js lorsqu'il ne peut pas démarrer.",
    "config.kratos.preview.renderer.enumDescriptions.1": "vtk.js (hérité) — l'ancien moteur de rendu en JavaScript pur, conservé comme solution de repli.",
@@ -2162,7 +2196,7 @@ index 98c6e1f0..15c9309d 100644
    "command.kratos.mdpa.editConstraints.title": "Contraintes multipoints"
  }
 diff --git b/package.nls.json a/package.nls.json
-index f621422a..77a6b7fc 100644
+index f621422a..161d02c4 100644
 --- b/package.nls.json
 +++ a/package.nls.json
 @@ -1,6 +1,7 @@
@@ -2190,7 +2224,7 @@ index f621422a..77a6b7fc 100644
    "command.kratos.mdpa.linkPreviews.title": "Link Previews…",
    "command.kratos.mdpa.compareInSplit.title": "Compare in Split…",
    "command.kratos.mdpa.dataTable.title": "Data Table…",
-@@ -62,6 +66,37 @@
+@@ -62,6 +66,38 @@
    "command.kratos.mdpa.whatsNew.title": "Show What's New",
    "command.kratos.vtk.openPreview.title": "Open VTK Preview",
    "category.KratosVtk": "Kratos VTK",
@@ -2214,6 +2248,7 @@ index f621422a..77a6b7fc 100644
 +  "command.kratos.runs.exportResults.title": "Convert Results to Other Formats…",
 +  "command.kratos.runs.exportConvergence.title": "Export Convergence History…",
 +  "command.kratos.runs.plotConvergence.title": "Plot Convergence History",
++  "command.kratos.runs.plotEnergy.title": "Plot Energy Balance",
 +  "command.kratos.runs.exportMonitors.title": "Export Monitors…",
 +  "command.kratos.runs.plotMonitors.title": "Plot Monitors",
 +  "command.kratos.runs.plotMonitorPair.title": "Plot Monitors Against Each Other…",
@@ -2228,7 +2263,7 @@ index f621422a..77a6b7fc 100644
    "command.kratos.preview.openEmpty.title": "Open Empty Preview",
    "command.kratos.recent.open.title": "Open Recent Mesh",
    "command.kratos.recent.remove.title": "Remove from Recent Meshes",
-@@ -71,12 +106,22 @@
+@@ -71,12 +107,22 @@
    "viewsContainer.kratosMdpa.title": "Kratos",
    "view.kratos.start.name": "Kratos MDPA Preview",
    "view.kratos.recentMeshes.name": "Recent Meshes",
@@ -2251,7 +2286,7 @@ index f621422a..77a6b7fc 100644
    "config.kratos.preview.autoSave.markdownDescription": "Let VS Code's `#files.autoSave#` write mesh previews back to disk. Off by default: saving a preview re-serialises the whole mesh over the source file and can drop comments and formatting, and the one-time overwrite warning is not shown again once accepted — so with auto-save enabled every edit would silently rewrite the file you opened. When this is off, an automatic save is refused and the tab simply stays marked as unsaved; `Ctrl+S` and **File ▸ Save** still work.",
    "config.kratos.export.provenance.markdownDescription": "Where an export records its provenance. The Export Report panel shows retained/transformed/omitted/unverified data regardless of this setting. Native MDPA, VTK XML (including VTM children), OBJ and PLY embed safe comments; legacy VTK uses a 255-byte title and warns on truncation. STL and temporal XDMF have no embedding slot: use `sidecar` for their complete record. Series share one collection sidecar; Save problem embeds a separate record without rewriting source mesh bytes.",
    "config.kratos.export.provenance.enumDescriptions.0": "Embed provenance in supported native comments/headers or meshio++ slots; problem archives embed a separate provenance record.",
-@@ -92,6 +137,16 @@
+@@ -92,6 +138,16 @@
    "config.kratos.preview.renderer.markdownDescription": "Rendering backend for mesh previews. **VTK-wasm** is the default: VTK's own C++ renderer compiled to WebAssembly, shipped with the extension (no download at runtime). **vtk.js** is retained as a legacy fallback. The setting applies to previews opened after it changes; if VTK-wasm cannot start, the preview falls back to vtk.js automatically and says why.",
    "config.kratos.preview.renderer.enumDescriptions.0": "VTK-wasm (default) — VTK's own C++ renderer compiled to WebAssembly. Needs WebAssembly JSPI (VS Code 1.138+ desktop and recent Chromium have it); falls back to vtk.js automatically when it cannot start.",
    "config.kratos.preview.renderer.enumDescriptions.1": "vtk.js (legacy) — the legacy pure-JavaScript renderer, retained as a fallback.",
@@ -2269,7 +2304,7 @@ index f621422a..77a6b7fc 100644
    "command.kratos.mdpa.editConstraints.title": "Multi-point constraints"
  }
 diff --git b/package.nls.pt-br.json a/package.nls.pt-br.json
-index 2f8192ca..76237b7e 100644
+index 2f8192ca..f305db8e 100644
 --- b/package.nls.pt-br.json
 +++ a/package.nls.pt-br.json
 @@ -1,4 +1,5 @@
@@ -2295,7 +2330,7 @@ index 2f8192ca..76237b7e 100644
    "command.kratos.mdpa.linkPreviews.title": "Vincular pré-visualizações…",
    "command.kratos.mdpa.compareInSplit.title": "Comparar em vista dividida…",
    "command.kratos.mdpa.dataTable.title": "Tabela de dados…",
-@@ -55,17 +59,56 @@
+@@ -55,17 +59,57 @@
    "command.kratos.mdpa.record.title": "Gravar vídeo / quadros…",
    "command.kratos.mdpa.whatsNew.title": "Mostrar novidades",
    "command.kratos.vtk.openPreview.title": "Abrir pré-visualização VTK",
@@ -2317,6 +2352,7 @@ index 2f8192ca..76237b7e 100644
 +  "command.kratos.runs.exportResults.title": "Converter resultados para outros formatos…",
 +  "command.kratos.runs.exportConvergence.title": "Exportar histórico de convergência…",
 +  "command.kratos.runs.plotConvergence.title": "Plotar histórico de convergência",
++  "command.kratos.runs.plotEnergy.title": "Plotar balanço de energia",
 +  "command.kratos.runs.exportMonitors.title": "Exportar monitores…",
 +  "command.kratos.runs.plotMonitors.title": "Plotar monitores",
 +  "command.kratos.runs.plotMonitorPair.title": "Plotar monitor versus monitor…",
@@ -2352,7 +2388,7 @@ index 2f8192ca..76237b7e 100644
    "config.kratos.preview.autoSave.markdownDescription": "Permite que `#files.autoSave#` do VS Code grave as visualizações de malha de volta ao disco. Desativado por padrão: salvar uma visualização resserializa a malha inteira sobre o arquivo de origem e pode perder comentários e formatação, e o aviso único de sobrescrita não volta a aparecer depois de aceito — assim, com o salvamento automático ativado, cada edição reescreveria silenciosamente o arquivo aberto. Quando desativado, um salvamento automático é recusado e a guia simplesmente permanece marcada como não salva; `Ctrl+S` e **File ▸ Save** continuam funcionando.",
    "config.kratos.export.provenance.markdownDescription": "Onde uma exportação registra sua proveniência. O painel Export Report mostra dados retidos/transformados/omitidos/não verificados independentemente desta configuração. MDPA nativo, VTK XML (incluindo filhos VTM), OBJ e PLY incorporam comentários seguros; o VTK legado usa um título de 255 bytes e avisa ao truncar. STL e XDMF temporal não têm onde incorporar: use `sidecar` para o registro completo deles. Séries compartilham um sidecar de coleção; Salvar problema incorpora um registro separado sem reescrever os bytes da malha de origem.",
    "config.kratos.export.provenance.enumDescriptions.0": "Incorporar proveniência em comentários/cabeçalhos nativos suportados ou em slots do meshio++; arquivos de problema incorporam um registro de proveniência separado.",
-@@ -81,5 +124,15 @@
+@@ -81,5 +125,15 @@
    "config.kratos.preview.renderer.markdownDescription": "Backend de renderização para visualizações de malha. **VTK-wasm** é o padrão: o renderizador C++ próprio do VTK compilado para WebAssembly, incluído na extensão (sem download em tempo de execução). **vtk.js** é mantido como fallback legado. A configuração vale para visualizações abertas depois da alteração; se o VTK-wasm não puder iniciar, a visualização volta automaticamente ao vtk.js e diz por quê.",
    "config.kratos.preview.renderer.enumDescriptions.0": "VTK-wasm (padrão) — o renderizador C++ próprio do VTK compilado para WebAssembly. Precisa de WebAssembly JSPI (VS Code 1.138+ desktop e Chromium recente o têm); volta automaticamente ao vtk.js quando não pode iniciar.",
    "config.kratos.preview.renderer.enumDescriptions.1": "vtk.js (legado) — o renderizador legado em JavaScript puro, mantido como fallback.",
@@ -3173,7 +3209,7 @@ index 8a67cf79..d51f9bac 100644
        ] as const
      ).map(([action, what]) =>
 diff --git b/src/mcp/register.ts a/src/mcp/register.ts
-index 9b9785fb..909b2ca9 100644
+index 9b9785fb..2d259c4c 100644
 --- b/src/mcp/register.ts
 +++ a/src/mcp/register.ts
 @@ -1,3 +1,6 @@
@@ -3270,8 +3306,8 @@ index 9b9785fb..909b2ca9 100644
    server.registerTool("plot_preset", {
 -    description: "Build a named plot recipe and optionally evaluate it. Presets: profileComparison (one line sampled on several results, runs or time steps: params.results [{path, timeStep?, label?, run?}], variable, points (XYZ polyline), optional samples, component/components (field width, needed for magnitude), reference {path, x, y, label?, units?} (a CSV/TSV whose x is arc length) and baseline (result index or \"reference\"); evaluation returns comparisons with L2 (RMS over the shared arc length), max/mean absolute difference and relative L2; gaps are excluded, never zero) fieldDistribution (histogram of one component or the magnitude of a Nodal/Elemental/Conditional field over the mesh entities or one SubModelPart at the current frame; params.components is the field width, entities the field does not cover are excluded and reported, never zero) sectionComparison (a field's boundaryMean/mean over time for two or more SubModelParts, history scope; differences are not derived; an optional pressureDensity in kg/m³ converts a field recording SI kinematic pressure to Pa, never inferred) volumeTotal (sum of a scalar Elemental field times element length/area/volume, per SubModelPart or whole mesh; elements without a value or measure are excluded and reported, never zero) tensorComponents (one curve per component index of a tensor/vector field over time for a SubModelPart; named by index only, no Voigt or invariant meaning inferred), tensorInvariants (trace, hydrostatic, vonMises, j2, deviatoricNorm, principalMax/Mid/Min, maxShear of a tensor field over time for a SubModelPart; params.layout is REQUIRED and never inferred: \"full3x3\" (row-major xx,xy,xz,yx,yy,yz,zx,zy,zz), \"full2x2\", or explicit indices {xx,yy,zz?,xy,yz?,xz?} for a Voigt-style order; missing zz/yz/xz are zero (plane problem); shear \"engineering\" halves off-diagonals; operation mean/min/max; a non-finite row is a gap), heatFluxBalance (flux of a supplied nodal heat-flux vector through boundary SubModelParts over time; positive is out of the domain, no conductivity or gradient inferred), tableRelationship (one supplied table column against another, e.g. load vs displacement; x/y are the importer's column ids c0, c1, … in file order as shown by plot_table_read; units only as supplied), worstUtilisation (bar chart of the worst/maximum UTILISATION per SubModelPart; params.regions is a non-empty list of SubModelPart names, optional variable/kind/timeStep; evaluation also reports worstPart). With evaluate (or a threshold) the recipe runs through the same worker as plot_dataset. threshold applies a user-supplied limit and direction to the evaluated curves: equality is not a violation and gaps are counted separately, never passed or failed. With differences ([{from, to}] series ids) an evaluated run also reports from − to at exactly matching x (unmatched x or a gap is a gap; differing units are refused). Without evaluate it returns only the validated recipe for plot_dataset.",
 -    inputSchema: { preset: z.enum(["profileComparison", "fieldDistribution", "sectionComparison", "volumeTotal", "tensorComponents", "tensorInvariants", "heatFluxBalance", "tableRelationship", "worstUtilisation"]), params: z.unknown(), evaluate: z.boolean().optional(), differences: z.array(z.object({ from: z.string(), to: z.string() })).optional(), threshold: z.object({ limit: z.number(), direction: z.enum(["above", "below"]), series: z.string().optional() }).optional(), outputPath: z.string().optional(), limit: z.number().int().positive().optional(), cacheDir: z.string().optional() },
-+    description: "Build a named plot recipe and optionally evaluate it. Presets: profileComparison (one line sampled on several results, runs or time steps: params.results [{path, timeStep?, label?, run?}], variable, points (XYZ polyline), optional samples, component/components (field width, needed for magnitude), reference {path, x, y, label?, units?} (a CSV/TSV whose x is arc length) and baseline (result index or \"reference\"); evaluation returns comparisons with L2 (RMS over the shared arc length), max/mean absolute difference and relative L2; gaps are excluded, never zero) fieldDistribution (histogram of one component or the magnitude of a Nodal/Elemental/Conditional field over the mesh entities or one SubModelPart at the current frame; params.components is the field width, entities the field does not cover are excluded and reported, never zero) sectionComparison (a field's boundaryMean/mean over time for two or more SubModelParts, history scope; differences are not derived; an optional pressureDensity in kg/m³ converts a field recording SI kinematic pressure to Pa, never inferred) volumeTotal (sum of a scalar Elemental field times element length/area/volume, per SubModelPart or whole mesh; elements without a value or measure are excluded and reported, never zero) tensorComponents (one curve per component index of a tensor/vector field over time for a SubModelPart; named by index only, no Voigt or invariant meaning inferred), tensorInvariants (trace, hydrostatic, vonMises, j2, deviatoricNorm, principalMax/Mid/Min, maxShear of a tensor field over time for a SubModelPart; params.layout is REQUIRED and never inferred: \"full3x3\" (row-major xx,xy,xz,yx,yy,yz,zx,zy,zz), \"full2x2\", or explicit indices {xx,yy,zz?,xy,yz?,xz?} for a Voigt-style order; missing zz/yz/xz are zero (plane problem); shear \"engineering\" halves off-diagonals; operation mean/min/max; a non-finite row is a gap), heatFluxBalance (flux of a supplied nodal heat-flux vector through boundary SubModelParts over time; positive is out of the domain, no conductivity or gradient inferred), tableRelationship (one supplied table column against another, e.g. load vs displacement; x/y are the importer's column ids c0, c1, … in file order as shown by plot_table_read; units only as supplied), worstUtilisation (bar chart of the worst/maximum UTILISATION per SubModelPart; params.regions is a non-empty list of SubModelPart names, optional variable/kind/timeStep; evaluation also reports worstPart) and monitorPair (one saved monitor against another, e.g. reaction vs tip displacement, paired by step or by equal physical time; x/y are the monitors' first value columns, a step present in only one is a gap, never zero; time pairing needs physical times on both and is refused for step labels). With evaluate (or a threshold) the recipe runs through the same worker as plot_dataset. threshold applies a user-supplied limit and direction to the evaluated curves: equality is not a violation and gaps are counted separately, never passed or failed. With differences ([{from, to}] series ids) an evaluated run also reports from − to at exactly matching x (unmatched x or a gap is a gap; differing units are refused). Without evaluate it returns only the validated recipe for plot_dataset.",
-+    inputSchema: { preset: z.enum(["profileComparison", "fieldDistribution", "sectionComparison", "volumeTotal", "tensorComponents", "tensorInvariants", "heatFluxBalance", "tableRelationship", "worstUtilisation", "monitorPair"]), params: z.unknown(), evaluate: z.boolean().optional(), differences: z.array(z.object({ from: z.string(), to: z.string() })).optional(), threshold: z.object({ limit: z.number(), direction: z.enum(["above", "below"]), series: z.string().optional() }).optional(), outputPath: z.string().optional(), limit: z.number().int().positive().optional(), cacheDir: z.string().optional() },
++    description: "Build a named plot recipe and optionally evaluate it. Presets: profileComparison (one line sampled on several results, runs or time steps: params.results [{path, timeStep?, label?, run?}], variable, points (XYZ polyline), optional samples, component/components (field width, needed for magnitude), reference {path, x, y, label?, units?} (a CSV/TSV whose x is arc length) and baseline (result index or \"reference\"); evaluation returns comparisons with L2 (RMS over the shared arc length), max/mean absolute difference and relative L2; gaps are excluded, never zero) fieldDistribution (histogram of one component or the magnitude of a Nodal/Elemental/Conditional field over the mesh entities or one SubModelPart at the current frame; params.components is the field width, entities the field does not cover are excluded and reported, never zero) sectionComparison (a field's boundaryMean/mean over time for two or more SubModelParts, history scope; differences are not derived; an optional pressureDensity in kg/m³ converts a field recording SI kinematic pressure to Pa, never inferred) volumeTotal (sum of a scalar Elemental field times element length/area/volume, per SubModelPart or whole mesh; elements without a value or measure are excluded and reported, never zero) tensorComponents (one curve per component index of a tensor/vector field over time for a SubModelPart; named by index only, no Voigt or invariant meaning inferred), tensorInvariants (trace, hydrostatic, vonMises, j2, deviatoricNorm, principalMax/Mid/Min, maxShear of a tensor field over time for a SubModelPart; params.layout is REQUIRED and never inferred: \"full3x3\" (row-major xx,xy,xz,yx,yy,yz,zx,zy,zz), \"full2x2\", or explicit indices {xx,yy,zz?,xy,yz?,xz?} for a Voigt-style order; missing zz/yz/xz are zero (plane problem); shear \"engineering\" halves off-diagonals; operation mean/min/max; a non-finite row is a gap), heatFluxBalance (flux of a supplied nodal heat-flux vector through boundary SubModelParts over time; positive is out of the domain, no conductivity or gradient inferred), tableRelationship (one supplied table column against another, e.g. load vs displacement; x/y are the importer's column ids c0, c1, … in file order as shown by plot_table_read; units only as supplied), worstUtilisation (bar chart of the worst/maximum UTILISATION per SubModelPart; params.regions is a non-empty list of SubModelPart names, optional variable/kind/timeStep; evaluation also reports worstPart), energyBalance (the kinetic, stored, applied and damped energy of a dynamic structural run over time, with their total and its drift in the notes; params.path is the case folder; needs a run with energyBalance on) and monitorPair (one saved monitor against another, e.g. reaction vs tip displacement, paired by step or by equal physical time; x/y are the monitors' first value columns, a step present in only one is a gap, never zero; time pairing needs physical times on both and is refused for step labels). With evaluate (or a threshold) the recipe runs through the same worker as plot_dataset. threshold applies a user-supplied limit and direction to the evaluated curves: equality is not a violation and gaps are counted separately, never passed or failed. With differences ([{from, to}] series ids) an evaluated run also reports from − to at exactly matching x (unmatched x or a gap is a gap; differing units are refused). Without evaluate it returns only the validated recipe for plot_dataset.",
++    inputSchema: { preset: z.enum(["profileComparison", "fieldDistribution", "sectionComparison", "volumeTotal", "tensorComponents", "tensorInvariants", "heatFluxBalance", "tableRelationship", "worstUtilisation", "monitorPair", "energyBalance"]), params: z.unknown(), evaluate: z.boolean().optional(), differences: z.array(z.object({ from: z.string(), to: z.string() })).optional(), threshold: z.object({ limit: z.number(), direction: z.enum(["above", "below"]), series: z.string().optional() }).optional(), outputPath: z.string().optional(), limit: z.number().int().positive().optional(), cacheDir: z.string().optional() },
    }, async (args, extra) => {
      try { return { content: [{ type: "text", text: JSON.stringify(await plotPreset(args, plottingExecution(extra))) }] }; }
      catch (e) { return { content: [{ type: "text", text: e instanceof Error ? e.message : String(e) }], isError: true }; }
@@ -3809,15 +3845,16 @@ index 9b9785fb..909b2ca9 100644
          meshPath: meshPath,
          outputPath: z.string().optional()
 diff --git b/src/mcp/tools.ts a/src/mcp/tools.ts
-index 96218551..22715ef1 100644
+index 96218551..33e60264 100644
 --- b/src/mcp/tools.ts
 +++ a/src/mcp/tools.ts
-@@ -5,8 +5,26 @@ import { describeExponents } from "../parser/fieldDimensions";
+@@ -5,8 +5,27 @@ import { describeExponents } from "../parser/fieldDimensions";
  import { checkFormulaUnits, unitSentence } from "../parser/fieldCalcUnits";
  import { openFoamCaseDir } from "../parser/openfoamCase";
  import { listOpenFoamClouds } from "../parser/openfoamCloud";
 +import { preparedRestart, preparedValues } from "../problemtype/preparation";
 +import { loadShareReached } from "../problemtype/loadSteps";
++import { energyPlot } from "../problemtype/energyBalance";
 +import { readAnalysisResults } from "../problemtype/analysisResults";
 +import { checkRestart, resolveStateRestart, restartIdentity } from "../problemtype/restartFile";
  import { computePartMeasures } from "../parser/partMeasuresHost";
@@ -3839,7 +3876,7 @@ index 96218551..22715ef1 100644
  import { runPlotWorker } from "../plotWorkerClient";
  import { PLOT_CAPABILITIES, emptyPlotRecipe, validatePlotRecipe } from "../parser/plot/recipe";
  import { buildPlotPreset, checkThreshold, sectionDifference, type SectionDifference, type ThresholdCheck } from "../parser/plot/presets";
-@@ -14,6 +32,8 @@ import { writePlotCsv } from "../parser/plot/files";
+@@ -14,6 +33,8 @@ import { writePlotCsv } from "../parser/plot/files";
  import type { ImportOptions, PlotDataset, PlotExecution, PlotRecipe, PlotTable, PlotRunBinding } from "../parser/plot/types";
  import type { PlotTimeCursorRequest, PlotRunResolution } from "../parser/plot/runs";
  import type { PlotRunTargetRequest, PlotRunTarget } from "../parser/plot/navigation";
@@ -3848,7 +3885,7 @@ index 96218551..22715ef1 100644
  import {
    BATCH_MANIFEST_NAME,
    BatchManifest,
-@@ -36,7 +56,7 @@ import { geodesicPath, criticalPoints, fvmQuality, fvmStats } from "../parser/su
+@@ -36,7 +57,7 @@ import { geodesicPath, criticalPoints, fvmQuality, fvmStats } from "../parser/su
  import { qualityGate, hausdorff, periodicNodes, findIntersectionsReport, checkTetrahedraReport, massPropertiesReport, contactPairsReport, PeriodicOptions } from "../parser/analysisOps";
  import { assertFreshElmerDestination } from "../parser/caeFiles";
  /**
@@ -3857,7 +3894,7 @@ index 96218551..22715ef1 100644
   * modules. Every handler takes plain-JSON args, does its own fs I/O, and
   * returns a plain-JSON summary (never a raw MdpaModel — its typed arrays would
   * be mangled by JSON.stringify).
-@@ -50,8 +70,7 @@ import { assertFreshElmerDestination } from "../parser/caeFiles";
+@@ -50,8 +71,7 @@ import { assertFreshElmerDestination } from "../parser/caeFiles";
  import * as fs from "node:fs";
  import * as path from "node:path";
  import { pathToFileURL } from "node:url";
@@ -3867,7 +3904,7 @@ index 96218551..22715ef1 100644
  import { MdpaModel, EntityBlock, SubModelPart, EntityKind, FieldData } from "../parser/types";
  import { parseMdpa } from "../parser/mdpaParser";
  import { isMdpaWasmAvailable, mdpaWasmRetiredReason } from "../parser/mdpaWasm";
-@@ -96,8 +115,9 @@ import { poolSeriesSteps } from "../seriesStepPool";
+@@ -96,8 +116,9 @@ import { poolSeriesSteps } from "../seriesStepPool";
  import { RevolvedCircle, probeAlongPath, probeAroundAxis, probeIntegrationPointsAlongPath, probeToCsv } from "../parser/pathProbe";
  import { checkProbeHeatmapBudget, parsePhysicalTimeLabel } from "../parser/probeTimeMap";
  import { computeFlowMeshScorecard, type FlowScorecardLimits } from "../parser/flowMeshScorecard";
@@ -3879,7 +3916,7 @@ index 96218551..22715ef1 100644
  import { comparePredictedField } from "../parser/predictedFieldHost";
  import {
    computeSectionResultant,
-@@ -215,6 +235,13 @@ import { beamStats, defaultBeamRadius } from "../parser/beamElementsHost";
+@@ -215,6 +236,13 @@ import { beamStats, defaultBeamRadius } from "../parser/beamElementsHost";
  import { sectionRecords } from "../parser/render/sections";
  import { beamLocalAxes, shellCells } from "../parser/render/sectionsHost";
  import { findIsolatedNodeIds } from "../parser/isolatedNodes";
@@ -3893,7 +3930,7 @@ index 96218551..22715ef1 100644
  import {
    RuleChange,
    SavedRulePart,
-@@ -226,7 +253,71 @@ import {
+@@ -226,7 +254,71 @@ import {
    summarizeRuleIds,
  } from "../parser/ruleParts";
  import { applyRulesAndPersist, loadRuleParts, saveRuleParts } from "../rulePartsIO";
@@ -3965,7 +4002,7 @@ index 96218551..22715ef1 100644
  import {
    PROBLEM_MANIFEST_NAME,
    buildProblemZip,
-@@ -234,6 +325,11 @@ import {
+@@ -234,6 +326,11 @@ import {
    isSafeEntryName,
  } from "../parser/problemZip";
  import { collectProblemFiles } from "../problemFiles";
@@ -3977,7 +4014,7 @@ index 96218551..22715ef1 100644
  import { maxOf, minOf } from "../parser/arrayExtent";
  
  // --- progress -------------------------------------------------------------
-@@ -441,10 +537,6 @@ function blockSummary(b: EntityBlock): object {
+@@ -441,10 +538,6 @@ function blockSummary(b: EntityBlock): object {
    return { kind: b.kind, name: b.name, count: b.count, stride: b.stride, vtkCellType: b.vtkCellType };
  }
  
@@ -3988,7 +4025,7 @@ index 96218551..22715ef1 100644
  function smpTree(p: SubModelPart, measures?: PartMeasures): object {
    const m = measures?.parts[p.path];
    return {
-@@ -729,7 +821,7 @@ export async function meshInfo(args: {
+@@ -729,7 +822,7 @@ export async function meshInfo(args: {
    const beams = beamStats(model);
    const sections = sectionRecords(model);
    const shellData = shellCells(model);
@@ -3997,7 +4034,7 @@ index 96218551..22715ef1 100644
    const measures = computePartMeasures(model, infoRevolve ? { revolveAbout: infoRevolve } : {});
    // Nodes referenced by no cell connectivity (connectivity-only: a node listed
    // in a SubModelPart but in no block still counts — see isolatedNodes.ts).
-@@ -766,6 +858,7 @@ export async function meshInfo(args: {
+@@ -766,6 +859,7 @@ export async function meshInfo(args: {
            },
          }
        : {}),
@@ -4005,7 +4042,7 @@ index 96218551..22715ef1 100644
      // Real/imaginary pairs by the listed name rules only (roadmap item 48); omitted when none.
      ...(() => {
        const pairs = pairComplexFields(model.fields.map((f) => f.variable));
-@@ -1023,6 +1116,22 @@ export async function meshQuality(args: {
+@@ -1023,6 +1117,22 @@ export async function meshQuality(args: {
    };
  }
  
@@ -4028,7 +4065,7 @@ index 96218551..22715ef1 100644
  
  /** Evaluates a field-calculator formula with its units checked, writing nothing. */
  export async function meshFormulaPreview(args: {
-@@ -1065,14 +1174,16 @@ export async function meshFieldIntegrate(args: {
+@@ -1065,14 +1175,16 @@ export async function meshFieldIntegrate(args: {
    revolveAbout?: string;
  }, execution: PlotExecution = {}): Promise<object> {
    const { model } = await loadMesh(args.path, undefined, undefined, undefined, undefined, undefined, execution.signal);
@@ -4047,7 +4084,7 @@ index 96218551..22715ef1 100644
      integrals,
      // Regions are not a partition — a cell in two of them contributes fully to
      // both — so the region totals need not sum to the domain total. Said here
-@@ -1128,7 +1239,7 @@ export async function meshFlowBalance(args: {
+@@ -1128,7 +1240,7 @@ export async function meshFlowBalance(args: {
    allSteps?: boolean;
    outputPath?: string;
  }, execution: PlotExecution = {}): Promise<object> {
@@ -4056,7 +4093,7 @@ index 96218551..22715ef1 100644
    const spec: FlowBalanceSpec = {
      sections: args.sections,
      velocity: args.velocity,
-@@ -1153,7 +1264,7 @@ export async function meshFlowBalance(args: {
+@@ -1153,7 +1265,7 @@ export async function meshFlowBalance(args: {
      const { model } = await loadMesh(args.path, undefined, args.timeStep, undefined, undefined, undefined, execution.signal);
      const result = flowBalance(model, spec);
      writeCsv(flowBalanceToCsv(result));
@@ -4065,7 +4102,7 @@ index 96218551..22715ef1 100644
    }
    const abs = path.resolve(args.path);
    if (!fs.existsSync(abs)) throw new Error(`File not found: ${abs}`);
-@@ -1166,6 +1277,7 @@ export async function meshFlowBalance(args: {
+@@ -1166,6 +1278,7 @@ export async function meshFlowBalance(args: {
    return {
      path: abs,
      source,
@@ -4073,7 +4110,7 @@ index 96218551..22715ef1 100644
      totalSteps: steps.length,
      steps: series.rows.map((r) => ({ label: r.label, ...(r.result ? { summary: describeFlowBalance(r.result), sections: r.result.sections, netFlux: r.result.netFlux, imbalance: r.result.imbalance, pressureDrop: r.result.pressureDrop, warnings: r.result.warnings } : { error: r.error }) })),
      outputPath: written,
-@@ -3711,7 +3823,7 @@ export async function viewRender(args: {
+@@ -3711,7 +3824,7 @@ export async function viewRender(args: {
        dirty: false,
        unsavedEdits: 0,
      },
@@ -4082,7 +4119,7 @@ index 96218551..22715ef1 100644
      { type: "model", model, fileName },
      ...(view.view ? [{ type: "viewLayers", layers: [], view: view.view }] : [{ type: "viewLayers", layers: [] }]),
    ];
-@@ -4362,6 +4474,15 @@ export async function meshCapabilities(args: { companionPython?: string } = {}):
+@@ -4362,6 +4475,15 @@ export async function meshCapabilities(args: { companionPython?: string } = {}):
        complexNameRules: COMPLEX_NAME_RULES.map(([real, imag]) => ({ real, imag })),
        complexViews: COMPLEX_VIEWS,
      },
@@ -4098,7 +4135,7 @@ index 96218551..22715ef1 100644
    };
  }
  
-@@ -4426,8 +4547,28 @@ export async function plotDataset(args: { recipe: unknown; outputPath?: string;
+@@ -4426,8 +4548,37 @@ export async function plotDataset(args: { recipe: unknown; outputPath?: string;
  export async function plotPreset(args: { preset: string; params: unknown; evaluate?: boolean; threshold?: { limit: number; direction: "above" | "below"; series?: string }; differences?: { from: string; to: string }[]; outputPath?: string; limit?: number; cacheDir?: string }, execution: PlotExecution = {}): Promise<object> {
    let recipe: PlotRecipe;
    let pairNotes: string[] = [];
@@ -4124,12 +4161,21 @@ index 96218551..22715ef1 100644
 +    const paired = monitorPairPlot(ra, rb, { basis, title });
 +    recipe = paired.recipe;
 +    pairNotes = [...evaluation.notes, ...paired.notes];
++  } else if (args.preset === "energyBalance") {
++    const p = (args.params ?? {}) as { path?: unknown; title?: unknown };
++    if (typeof p.path !== "string" || !p.path) throw new Error("energyBalance needs params.path (the case folder, its mesh or a file beside it).");
++    const abs = path.resolve(p.path), folder = fs.existsSync(abs) && fs.statSync(abs).isDirectory() ? abs : path.dirname(abs);
++    const energy = readAnalysisResults(folder)?.energy;
++    if (!energy) throw new Error("No energies were recorded there. Set energyBalance in a dynamic structural case and run it.");
++    const plot = energyPlot(energy, p.title === undefined ? "Energy balance" : String(p.title));
++    recipe = plot.recipe;
++    pairNotes = plot.notes;
 +  } else if (args.preset === "frequencyResponse") {
 +    // Async like monitorPair: the sweep frames are evaluated first, then the
      // peaks ride an inline log-log recipe (roadmap item 110).
      const p = (args.params ?? {}) as { path?: unknown; variable?: unknown; stressVariable?: unknown; regions?: unknown; layout?: unknown; shear?: unknown; eigenFrequencies?: unknown };
      if (typeof p.path !== "string" || !p.path) throw new Error("frequencyResponse needs params.path (mesh or result file).");
-@@ -4484,133 +4625,2283 @@ export async function plotPreset(args: { preset: string; params: unknown; evalua
+@@ -4484,133 +4635,2283 @@ export async function plotPreset(args: { preset: string; params: unknown; evalua
    return { preset: args.preset, recipe, ...(pairNotes.length > 0 ? { notes: pairNotes } : {}), ...(worstPart ? { worstPart } : {}), ...(dataset.comparisons ? { comparisons: dataset.comparisons } : {}), diagnostics: dataset.diagnostics, partial: dataset.partial, ...(threshold ? { threshold } : {}), ...(differences ? { differences: differences.map(d => ({ ...d, totalPoints: d.points.length, points: d.points.slice(0, limit) })) } : {}), outputPath: args.outputPath, jsonLimit: limit, series: dataset.series.map(s => ({ id: s.id, name: s.name, statistics: s.statistics, diagnostics: s.diagnostics, totalPoints: s.points.length, points: s.points.slice(0, limit) })) };
  }
  

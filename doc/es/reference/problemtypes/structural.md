@@ -43,6 +43,7 @@ Generado desde la `ProblemtypeDeclaration` incorporada; ejecute `npm run docs:re
 | `useOldStiffness` | Usar la rigidez vieja en la primera iteración | bool | `false` |  |  |
 | `rayleighAlpha` | Rayleigh α (masa) | number | `0` |  |  |
 | `rayleighBeta` | Rayleigh β (rigidez) | number | `0` |  |  |
+| `energyBalance` | Record the energy balance | bool | `false` |  |  |
 | `eigenPreload` | Include the effect of the loads | bool | `false` |  |  |
 | `eigenCount` | Número de autovalores | int | `5` |  |  |
 | `eigenMaxIteration` | Iter. máx. | int | `1000` |  |  |

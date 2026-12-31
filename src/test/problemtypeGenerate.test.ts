@@ -853,6 +853,8 @@ test("each shell element is offered only the laws that solve with it", () => {
   const offered = (elementBase: string) =>
     structural.decl.materialLaws.filter((l) => l.when && isFieldVisible({ visibleWhen: l.when }, { elementBase })).map((l) => l.id);
   const thin = ["linear_elastic_plane_stress", "thermal_plane_stress", "kirchhoff_plane_stress", "plasticity_iso_plane_stress", "plasticity_finite_iso_plane_stress", "plasticity_finite_kin_plane_stress"];
-  for (const e of ["ShellThinElement", "ShellThinElementCorotational", "ShellThickElementCorotational"]) assert.deepEqual(offered(e).sort(), [...thin].sort(), e);
+  for (const e of ["ShellThinElement", "ShellThinElementCorotational"]) assert.deepEqual(offered(e).sort(), [...thin].sort(), e);
+  // Plane stress laws on triangles, section laws on quadrilaterals; thickShellProblems checks the mesh.
+  assert.deepEqual(offered("ShellThickElementCorotational").sort(), [...thin, "laminate", "shell"].sort());
   for (const e of ["MITCThickShellElement", "MITCThickShellCorotationalElement", "CSDSG3ThickShellLinearElement", "CSDSG3ThickShellCorotationalElement"]) assert.deepEqual(offered(e).sort(), ["laminate", "shell"], e);
 });

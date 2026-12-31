@@ -25,6 +25,7 @@ import * as vscode from "vscode";
 
 import { convergenceIconId, convergenceRowText, convergenceToCsv } from "./problemtype/convergence";
 import { lastStageOutputFolder, solverOutputRows, solverRowText, stageOutputRows } from "./problemtype/outputDiscovery";
+import { energyPlot } from "./problemtype/energyBalance";
 import { convergencePlotRecipe } from "./problemtype/convergencePlot";
 import { readConvergence } from "./problemtype/convergenceFile";
 import { monitorPlotRecipe, monitorRowText, monitorsToCsv } from "./problemtype/monitors";
@@ -325,6 +326,18 @@ export function registerRunTreeView(runs: RunManager, context: vscode.ExtensionC
       const plot = convergencePlotRecipe(read.parsed.steps, title);
       openPlotBuilder(context, undefined, plot.recipe, title);
       for (const note of [...plot.notes, ...read.parsed.warnings]) void vscode.window.showWarningMessage(note);
+    }),
+    vscode.commands.registerCommand("kratos.runs.plotEnergy", (node?: Node) => {
+      if (node?.kind !== "run") return;
+      const energy = readAnalysisResults(node.record.caseDir)?.energy;
+      if (!energy) {
+        void vscode.window.showInformationMessage(t("This run recorded no energies. Turn on Record the energy balance in a dynamic structural case."));
+        return;
+      }
+      const title = `Energy — ${node.record.stem}`;
+      const plot = energyPlot(energy, title);
+      openPlotBuilder(context, undefined, plot.recipe, title);
+      for (const note of plot.notes) void vscode.window.showInformationMessage(note);
     }),
     vscode.commands.registerCommand("kratos.runs.plotOptimization", (node?: Node) => {
       if (node?.kind !== "run") return;

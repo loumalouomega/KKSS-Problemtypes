@@ -14,7 +14,6 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 | 143 | 2 | Check settings against Kratos's own defaults | M | Needs probe |
 | 145 | 2 | Particles hitting a flexible structure | L | Needs probe |
 | 156 | 2 | Keep or empty regions in topology optimisation | M | Needs probe |
-| 159 | 2 | Energy balance of a dynamic run | M | Needs probe |
 
 **Delivered (129).** [Beam sections from dimensions](./guide/simulation.md#beam-section-preview) now follow the member axes in the integrated 3D view. The CAD frame regression covers a rolled rectangular tube split into two elements. Custom inertia-only sections still need an outline for an exact preview.
 
@@ -23,6 +22,8 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 **Delivered (135).** [Resistive heating](./guide/simulation.md#resistive-heating): a thermal case can carry a direct current through its conductors, with a resistance that depends on temperature. FreeCAD's heated wire gives 351.09 K after 50 s, as calculated by hand.
 
 **Delivered (160).** [Thermal meshes](./guide/simulation.md#thermal-and-electric-meshes) are now corrected in thermo-mechanical, buoyancy and conjugate heat transfer cases too. Layers of 50 : 1 and hexahedra follow the exact profile. Reduced-order cases cut hexahedra and warn about touching materials.
+
+**Delivered (159).** A dynamic structural run can record its [energy balance](./guide/simulation.md#energy-balance-of-a-dynamic-run) and reports a drift of the total. The probe showed that implicit beam and shell runs in Kratos 10.4 gained energy; generated cases now [use lumped mass](./guide/simulation.md#beams-and-shells-in-dynamic-runs).
 
 **Delivered (158).** [Rests on](./guide/simulation.md#supports-that-only-push) is a support that pushes but does not pull, with an optional gap. A run lists the nodes that still touch and the force on each floor.
 
@@ -126,20 +127,6 @@ The configured Python reads published default parameters without building a mode
 - Count both regions in the volume target, and show the volume that is really free to change.
 
 **Done when:** a cantilever with a solid ring around a hole and an empty box ends with every ring element above 0.99 and every box element at the minimum density, and reaches its volume target. A support or load on an empty region is refused, and so is a target that the solid regions alone already exceed.
-
-### 159. Energy balance of a dynamic run — M
-
-**State:** Needs probe · **Depends on:** — · **MCP:** new series in the monitor tools.
-
-**Why:** In a dynamic run, the energy put in must equal the energy stored, moving and lost. If the total grows by itself, the time step is too large, even when the picture looks reasonable. PrePoMax plots these curves for CalculiX.
-
-**What remains:**
-
-- **Probe:** Kratos registers kinetic, internal, external and strain energy as names. Find which structural elements really compute them, and in which output.
-- For what is missing, work it out from the saved fields: kinetic energy from mass and velocity, and the work of the loads from force and movement. Say that saving few steps makes these values rough.
-- Plot the parts and the total over time, with the drift as a share of the largest energy.
-
-**Done when:** a beam released from a bent shape, without damping, keeps its total energy within 1% over ten swings. The same case with a time step 20 times larger shows a drift that the plot reports. Quantities that cannot be computed are listed as missing and are not drawn as zero, and no balance is claimed without them.
 
 ## Section geometry
 

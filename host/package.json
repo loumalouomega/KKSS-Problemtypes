@@ -928,6 +928,11 @@
         "category": "%category.KratosRuns%"
       },
       {
+        "command": "kratos.runs.plotEnergy",
+        "title": "%command.kratos.runs.plotEnergy.title%",
+        "category": "%category.KratosRuns%"
+      },
+      {
         "command": "kratos.runs.plotOptimization",
         "title": "%command.kratos.runs.plotOptimization.title%",
         "category": "%category.KratosRuns%"
@@ -1369,6 +1374,10 @@
           "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\./"
         },
         {
+          "command": "kratos.runs.plotEnergy",
+          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\./"
+        },
+        {
           "command": "kratos.runs.plotOptimization",
           "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\./"
         },
@@ -1481,6 +1490,10 @@
         },
         {
           "command": "kratos.runs.plotConvergence",
+          "when": "false"
+        },
+        {
+          "command": "kratos.runs.plotEnergy",
           "when": "false"
         },
         {

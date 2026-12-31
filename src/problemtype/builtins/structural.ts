@@ -132,7 +132,7 @@ const NOT_J2 = ["TotalLagrangianElement", "UpdatedLagrangianElement", "TotalLagr
  * stress laws; the second takes a shell (8-strain) cross-section law.
  */
 export const PLANE_STRESS_SHELLS = ["ShellThinElement", "ShellThinElementCorotational", "ShellThickElementCorotational"];
-const SECTION_SHELLS = ["MITCThickShellElement", "MITCThickShellCorotationalElement", "CSDSG3ThickShellLinearElement", "CSDSG3ThickShellCorotationalElement"];
+const SECTION_SHELLS = ["ShellThickElementCorotational", "MITCThickShellElement", "MITCThickShellCorotationalElement", "CSDSG3ThickShellLinearElement", "CSDSG3ThickShellCorotationalElement"];
 
 /** An exact-name `{dim: {nodes: name}}` table for a family whose names are `<value>{dim}D{nodes}N`. */
 const shapesOf = (value: string, dim2: number[], dim3: number[]): MeshNamingEntry => {

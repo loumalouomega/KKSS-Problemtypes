@@ -13,7 +13,10 @@ import { PLANE_STRESS_SHELLS } from "./builtins/structural";
 import { beamLaw } from "./sections/assignment";
 import { writeSection } from "./beamSection";
 import { applyLoadSteps, cutsFailedSteps, singleStepForLaminate, wantsStepCuts } from "./loadSteps";
+import { LUMPED_MASS_MODULE, dynamicProblems, lumpRotationalMass, lumpedMassProcessPy } from "./dynamicRotations";
+import { ENERGY_MODULE, energyPy, wantsEnergy } from "./energyBalance";
 import { RESTS_ON_MODULE, heldWithoutFloors, planRestsOn, restsOnPy, restsOnSettings } from "./restsOn";
+import { thickShellProblems } from "./thickShells";
 import { saturateJ2 } from "./j2Saturation";
 import { STEP_CUTS_MODULE, stepCutsPy } from "./stepCutsDriver";
 import { PRELOAD_CHECK_PY, PRELOAD_RESULTS, applyBuckling, bucklingFiles, hasEigenPreload, isBuckling, preloadStageDocument, preloadStages, stabilityProblems } from "./stability";
@@ -636,6 +639,8 @@ export async function generateCase(
     ...(collectionIssues.length === 0 ? await runtime.validate(ctx) : []),
     ...(buckling || preload ? stabilityProblems(ctx, state) : []),
     ...restsOn.problems,
+    ...dynamicProblems(values, state.assignments),
+    ...thickShellProblems(model, values, state.materials),
   ];
   if (missing.length > 0) {
     throw new Error(`The case is incomplete, so no case files were written:\n- ${missing.join("\n- ")}`);
@@ -711,6 +716,7 @@ export async function generateCase(
 
   // One materials document per domain (a coupled case) or the single one.
   const extraFiles: { name: string; content: string }[] = [];
+  let lumped = lumpRotationalMass(projectParameters);
   if (!isMultistage && isolateFaceFlux(projectParameters, warnings)) extraFiles.push({ name: `${FACE_FLUX_MODULE}.py`, content: faceFluxProcessPy() });
   let materials: JsonObject;
   let materialsFileName = decl.materialsFileName;
@@ -764,7 +770,13 @@ export async function generateCase(
   }
   const finalParameters = withAdditional.primary as JsonObject;
   if (ctx.values.portal) (finalParameters.solver_settings as JsonObject).move_mesh_flag = false;
-  const finalExtraFiles = withAdditional.extraFiles;
+  const finalExtraFiles = withAdditional.extraFiles.map((f) => {
+    const document = f.name.startsWith("ProjectParameters") ? parseJsonOrNull(f.content) : null;
+    if (!lumpRotationalMass(document)) return f;
+    lumped = true;
+    return { ...f, content: JSON.stringify(document, null, 4) + "\n" };
+  });
+  if (lumped) finalExtraFiles.push({ name: `${LUMPED_MASS_MODULE}.py`, content: lumpedMassProcessPy() });
   const collectionValues = Object.values(state.collections ?? {}).flatMap((entries) => entries.map((e) => e.values));
   const applications = requiredApplications(
     decl,
@@ -799,6 +811,13 @@ export async function generateCase(
     const base = cutSteps ? { module: STEP_CUTS_MODULE, name: "StepCutsAnalysis" } : { module: "KratosMultiphysics.StructuralMechanicsApplication.structural_mechanics_analysis", name: "StructuralMechanicsAnalysis" };
     finalExtraFiles.push({ name: `${RESTS_ON_MODULE}.py`, content: restsOnPy(restsOnSettings(restsOn.floors, heldWithoutFloors(model, state, ctx.domainSize === 2 ? 2 : 3)), base) });
     restingDriver = withAnalysis(driverScript, RESTS_ON_MODULE, "RestsOnAnalysis", "The same analysis, with supports that push but do not pull.");
+  }
+  const energies = decl.id === "structural" && wantsEnergy(values);
+  const energiesFit = plainDriver && (state.contact?.pairs.length ?? 0) === 0;
+  if (energies && !energiesFit) warnings.push("The energy balance is not recorded in contact, parallel or multi-stage cases.");
+  if (energies && energiesFit) {
+    finalExtraFiles.push({ name: `${ENERGY_MODULE}.py`, content: energyPy() });
+    restingDriver = withAnalysis(driverScript, ENERGY_MODULE, "EnergyAnalysis", "The same analysis; it records the energies of every step.");
   }
   const mainScript = applicationCheckPy(applications) + mpiPrelude + portalDriver(restingDriver, ctx);
 

@@ -41,6 +41,7 @@ Generated from the built-in `ProblemtypeDeclaration`; run `npm run docs:referenc
 | `useOldStiffness` | Use old stiffness in first iteration | bool | `false` |  |  |
 | `rayleighAlpha` | Rayleigh α (mass) | number | `0` |  |  |
 | `rayleighBeta` | Rayleigh β (stiffness) | number | `0` |  |  |
+| `energyBalance` | Record the energy balance | bool | `false` |  |  |
 | `eigenPreload` | Include the effect of the loads | bool | `false` |  |  |
 | `eigenCount` | Number of eigenvalues | int | `5` |  |  |
 | `eigenMaxIteration` | Max iterations | int | `1000` |  |  |
