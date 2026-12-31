@@ -536,6 +536,8 @@ export function setProblemtypeStatus(status: {
   running?: boolean;
   step?: string;
   exitCode?: number | null;
+  /** What the run found, one line per analysis. */
+  results?: string[];
 }): void {
   const box = el("pt-status");
   if (!box) return;
@@ -562,6 +564,7 @@ export function setProblemtypeStatus(status: {
   } else {
     box.textContent = "";
   }
+  for (const line of status.results ?? []) box.append(document.createElement("br"), line);
   setRunButtonMode(status.running === true);
 }
 

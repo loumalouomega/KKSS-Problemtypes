@@ -58,7 +58,7 @@ import { packSeries } from "./sequenceExport";
 import { t } from "./parser/i18n/runtime";
 import { preparedNames, preparedValues } from "./problemtype/preparation";
 import { loadShareReached } from "./problemtype/loadSteps";
-import { readStability } from "./problemtype/stabilityFile";
+import { readStability, stabilityRunRows } from "./problemtype/stabilityFile";
 
 type Node =
   | { kind: "run"; record: RunRecord }
@@ -171,17 +171,8 @@ class RunTreeProvider implements vscode.TreeDataProvider<Node> {
       }
     }
     const stability = isLive(r) ? undefined : readStability(r.caseDir);
-    if (stability?.buckling) {
-      const { status, factors, reason } = stability.buckling;
-      const label =
-        status === "ok"
-          ? t("Buckles at {n} times the loads", { n: factors[0].toPrecision(4) })
-          : t("No buckling load: {reason}", { reason: reason ?? t("the run did not finish") });
-      out.push({ kind: "detail", label, icon: status === "ok" && factors[0] >= 1 ? "check" : "warning" });
-    }
-    if (stability?.loadedFrequencies) {
-      const { unloaded, loaded } = stability.loadedFrequencies;
-      out.push({ kind: "detail", label: t("First frequency: {a} Hz without load, {b} Hz under load", { a: unloaded[0].toPrecision(4), b: loaded[0].toPrecision(4) }), icon: "check" });
+    for (const row of stability ? stabilityRunRows(stability) : []) {
+      out.push({ kind: "detail", label: row.label, icon: row.ok ? "check" : "warning" });
     }
     if (r.progress?.optimization) {
       out.push({

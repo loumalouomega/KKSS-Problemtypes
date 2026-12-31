@@ -51,6 +51,7 @@ import { RunManager } from "./runManager";
 import { caseKeyFor, isLive, runRowDescription, runRowLabel, stopDialogCopy } from "./problemtype/runCore";
 import { STOP_SENTINEL_MS } from "./problemtype/runProcess";
 import { computeKratosEnv, defaultPythonPath, resolveKratosInstall } from "./problemtype/kratosEnv";
+import { readStability, stabilityRunRows } from "./problemtype/stabilityFile";
 import { t } from "./parser/i18n/runtime";
 
 export type PtAction = "generate" | "run" | "stop" | "openResults" | "exportResults";
@@ -115,6 +116,7 @@ export class PtController {
     const record = this.runs.latestFor(this.caseKey);
     if (!record) return;
     const running = isLive(record);
+    const stability = running ? undefined : readStability(record.caseDir);
     this.post({
       type: "ptStatus",
       kind: record.status,
@@ -124,6 +126,7 @@ export class PtController {
       step: record.progress?.stepLabel,
       files: record.progress?.fileCount,
       exitCode: record.exitCode,
+      results: stability ? stabilityRunRows(stability).map((row) => row.label) : [],
     });
   }
 

@@ -12,7 +12,7 @@ import { generateCase } from "../problemtype/generate";
 import type { ExecutionReceipt } from "../problemtype/runReceipt";
 import { collectExecutionArtifacts } from "../problemtype/runReceiptWriter";
 import { BUCKLING_SCOPE, parseBucklingResults, parseLoadedFrequencies } from "../problemtype/stability";
-import { readStability } from "../problemtype/stabilityFile";
+import { readStability, stabilityRunRows } from "../problemtype/stabilityFile";
 import type { Assignment, CaseState, JsonObject, JsonValue } from "../problemtype/types";
 
 const model = parseMdpa(`Begin Properties 0
@@ -188,4 +188,13 @@ test("a run's receipt owns its load factors, and not those of an earlier case", 
   assert.deepEqual(await owned(), [results]);
   fs.utimesSync(results, 50, 50);
   assert.deepEqual(await owned(), []);
+});
+
+test("a finished run states its answer, or why it has none", () => {
+  const labels = (r: Parameters<typeof stabilityRunRows>[0]): [string, boolean][] => stabilityRunRows(r).map((x) => [x.label, x.ok]);
+  assert.deepEqual(labels({ buckling: { status: "ok", factors: [34.5492], scope: BUCKLING_SCOPE } }), [["Buckles at 34.55 times the loads", true]]);
+  assert.deepEqual(labels({ buckling: { status: "ok", factors: [0.5], scope: BUCKLING_SCOPE } }), [["Buckles at 0.5000 times the loads", false]]);
+  assert.deepEqual(labels({ buckling: { status: "no_result", factors: [], reason: "tension", scope: BUCKLING_SCOPE } }), [["No buckling load: tension", false]]);
+  assert.deepEqual(labels({ loadedFrequencies: { unit: "Hz", unloaded: [45.837], loaded: [55.288] } }), [["First frequency: 45.84 Hz without load, 55.29 Hz under load", true]]);
+  assert.deepEqual(labels({}), []);
 });
