@@ -42,6 +42,16 @@ A control is a design quantity the optimizer changes over a design region. Add a
 
 Filter radii are in mesh length units. A shell thickness control needs exactly two physical thicknesses; filter-based mesh motion needs the implicit filter; a SIMP control needs at least two materials with as many Young moduli as densities, increasing with density. Two controls that change the same quantity on the same SubModelPart are refused. The shape control's **Mesh motion** can instead select *Mesh-moving analysis (structural similarity)* (former roadmap item 77): interior nodes then move by a MeshMovingApplication solve (`mesh_motion_solver_settings` with the primal model part and a time step you set), and generation requires MeshMovingApplication only while that option is selected. Without it, larger shape changes tangle the interior mesh; the acceptance run at the same 0.25 step finds 6 inverted elements with design-surface-only motion and none with the structural-similarity solve (worst relative shape quality 0.8887).
 
+### Keep parts of a topology design solid or empty
+
+A bracket needs material around its bolt holes and room for the tool. In a **Topology (SIMP)** control, list SubModelParts of the design region under **Keep solid** and **Keep empty**. Their elements stay at the heaviest or the lightest material during the whole run, and the design around them can still use the full range. **Generate** names the share of the design region that can change. A mass limit counts the regions too.
+
+Generate refuses a load or support inside an empty region, a part that must be both, and a fixed mass limit that the solid regions alone already exceed.
+
+To remove material from a full part, choose **Relaxed gradient projection**, minimise the strain energy and limit `mass` to a fixed value, such as half the part's mass. Start with an initial step of 0.05 and at least 40 iterations. Plain gradient projection comes down to such a limit much more slowly.
+
+Checked with Kratos 10.4.3 by `scripts/verify-optimization-rom/run.mjs --item 156`: a cantilever with a ring around a hole and an empty box ends with the ring full, the box empty and its mass within 2 % of the limit. Without the regions the ring is thinned to 3 %.
+
 ### Constraints
 
 A constraint names a response, a relation (`<=`, `<`, `=`, `>=`, `>`) and a reference: the response's **initial value**, or a **fixed value** in the scaled units the optimizer works in. The extra settings depend on the algorithm: gradient projection takes a scaling and a violation scaling, and the relaxed gradient projection algorithms take a buffer factor, a maximum constraint weight and a tolerance.
@@ -55,7 +65,7 @@ The objective's response may not also be a constraint.
 | Objective | the response (a dropdown of the responses above), minimize or maximize, scaling |
 | Algorithm | steepest descent, Nesterov accelerated gradient, Adam, gradient projection, relaxed gradient projection or momentum relaxed gradient projection; max iterations; the algorithm's own settings (momentum, Adam β₁/β₂/ε, correction size, history size…) appear only for the algorithm that reads them |
 | Line search | constant, Barzilai–Borwein or quasi-Newton Barzilai–Borwein step; initial and max step; gradient scaling |
-| Convergence | stop on max iterations only, or also on the search-direction norm, average improvement, a target value, a magnitude reduction or no improvement (patience) |
+| Convergence | stop on max iterations only, or also on the search-direction norm, average improvement, a target value, a magnitude reduction or no improvement (patience). With a projection algorithm the run stops on such a criterion only while every limit holds |
 | Output | summary file name, whether to write the design fields as VTU, and their format |
 
 Steepest descent, Nesterov and Adam take no constraints; pick a projection algorithm to use them. The initial step is in the units of the control, so a Young modulus control needs a step comparable to the modulus.

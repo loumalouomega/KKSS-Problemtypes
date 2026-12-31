@@ -15,6 +15,7 @@ import { writeSection } from "./beamSection";
 import { applyLoadSteps, cutsFailedSteps, singleStepForLaminate, wantsStepCuts } from "./loadSteps";
 import { LUMPED_MASS_MODULE, dynamicProblems, lumpRotationalMass, lumpedMassProcessPy } from "./dynamicRotations";
 import { ENERGY_MODULE, energyPy, wantsEnergy } from "./energyBalance";
+import { DESIGN_REGIONS_MODULE, designRegionsPy, planDesignRegions } from "./designRegions";
 import { RESTS_ON_MODULE, heldWithoutFloors, planRestsOn, restsOnPy, restsOnSettings } from "./restsOn";
 import { thickShellProblems } from "./thickShells";
 import { saturateJ2 } from "./j2Saturation";
@@ -625,6 +626,8 @@ export async function generateCase(
   }
   const isMultistage = (effectiveState.stages?.length ?? 0) >= 2 && supportsStages(decl.id);
   const restsOn = planRestsOn(model, ctx, state);
+  const regions = planDesignRegions(model, ctx);
+  warnings.push(...regions.notes);
   const processes = await buildProcesses(runtime, ctx, state, warnings, loadMeasures);
   // Collection problems come first and gate the hook: a validate hook may then
   // assume every ref resolves and every entry has a known type.
@@ -639,6 +642,7 @@ export async function generateCase(
     ...(collectionIssues.length === 0 ? await runtime.validate(ctx) : []),
     ...(buckling || preload ? stabilityProblems(ctx, state) : []),
     ...restsOn.problems,
+    ...regions.problems,
     ...dynamicProblems(values, state.assignments),
     ...thickShellProblems(model, values, state.materials),
   ];
@@ -742,6 +746,7 @@ export async function generateCase(
     materialsText = materialJson(materials, runtime);
   }
   extraFiles.push(...(await runtime.extraFiles(ctx, materials)));
+  if (regions.used) extraFiles.push({ name: `${DESIGN_REGIONS_MODULE}.py`, content: designRegionsPy() });
   if (decl.id.replace(/_py$/, "") === "structural" && ctx.constraintRepair) {
     extraFiles.push({ name: `${CONSTRAINT_REPAIR_MODULE}.py`, content: constraintRepairProcessPy() });
   }

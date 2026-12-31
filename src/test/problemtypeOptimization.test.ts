@@ -387,3 +387,78 @@ except m.StopRequestedError:
   fs.writeFileSync(stopFile, "run-1\n");
   assert.equal(run({ KRATOS_PREVIEW_STOP_FILE: stopFile, KRATOS_PREVIEW_RUN_ID: "run-1" }), "stopped");
 });
+
+// Six plane squares in a row; "Rim" is the third, "Room" the fifth.
+const STRIP = (() => {
+  const n = 6, range = (k: number) => Array.from({ length: k }, (_, i) => i);
+  const part = (name: string, nodes: number[], elements: number[]) =>
+    `Begin SubModelPart ${name}\nBegin SubModelPartNodes\n${nodes.join("\n")}\nEnd SubModelPartNodes\nBegin SubModelPartElements\n${elements.join("\n")}\nEnd SubModelPartElements\nEnd SubModelPart\n`;
+  return parseMdpa(
+    `Begin Properties 0\nEnd Properties\nBegin Nodes\n${range(n + 1).map((i) => `${i + 1} ${i} 0 0\n${i + 11} ${i} 1 0`).join("\n")}\nEnd Nodes\n` +
+      `Begin Elements Element2D4N\n${range(n).map((i) => `${i + 1} 0 ${i + 1} ${i + 2} ${i + 12} ${i + 11}`).join("\n")}\nEnd Elements\n` +
+      part("Solid", [...range(n + 1).map((i) => i + 1), ...range(n + 1).map((i) => i + 11)], range(n).map((i) => i + 1)) +
+      part("Support", [1, 11], []) + part("Load", [7, 17], []) + part("Rim", [3, 4, 13, 14], [3]) + part("Room", [5, 6, 15, 16], [5]) + part("End", [6, 7, 16, 17], [6])
+  );
+})();
+
+test("a topology control keeps regions solid or empty (item 156)", async () => {
+  const strip = (values: Record<string, unknown>, limit?: Record<string, unknown>): CaseState => {
+    let state = baseCase();
+    state.assignments = [
+      { conditionId: "parts", smpPath: "Solid", values: {} },
+      { conditionId: "displacement", smpPath: "Support", values: {} },
+      { conditionId: "pointLoad", smpPath: "Load", values: { modulus: 1, direction: [0, -1, 0] } },
+    ];
+    state.materials = [{ smpPath: "Solid", lawId: "linear_elastic_plane_stress", values: { THICKNESS: 0.5 } }];
+    state = setValues(withControl(state, "simp", "topology", ["Solid"], { densities: [0, 1000], ...values }), { algorithmType: "algorithm_relaxed_gradient_projection" });
+    return limit ? withConstraint(state, "mass", limit) : state;
+  };
+  const run = (state: CaseState) => generateCase(optimization, STRIP, state, "case");
+  const out = await run(strip({ solidParts: ["Rim"], emptyParts: ["Room"] }, { refMode: "value", refValue: 1500 }));
+  const control = (JSON.parse(out.projectParameters) as { controls: JsonObject[] }).controls[0];
+  assert.equal(control.type, "kkss_design_regions");
+  assert.equal(control.module, "", "the module lies beside the case, not in Kratos");
+  assert.deepEqual((control.settings as JsonObject).solid_model_part_names, ["Structure.Rim"]);
+  assert.deepEqual((control.settings as JsonObject).empty_model_part_names, ["Structure.Room"]);
+  assert.ok(out.extraFiles.some((f) => f.name === "kkss_design_regions.py"));
+  assert.ok(out.warnings.some((w) => w.includes("16.7% stays solid and 16.7% stays empty, so 66.7% of the design region can change")), out.warnings.join("\n"));
+
+  const plain = await run(strip({}));
+  assert.equal((JSON.parse(plain.projectParameters) as { controls: JsonObject[] }).controls[0].type, "material.simp_control");
+  assert.equal(plain.extraFiles.some((f) => f.name === "kkss_design_regions.py"), false);
+
+  const refused = (state: CaseState, pattern: RegExp) => assert.rejects(() => run(state), pattern);
+  // One square of 1 m2, 0.5 m thick, at 1000 kg/m3.
+  await refused(strip({ solidParts: ["Rim"] }, { refMode: "value", refValue: 499 }), /mass limit "limit_mass" is 499, but the solid regions alone already weigh 500/);
+  await refused(strip({ emptyParts: ["End"] }), /on "Load" acts inside a region that must stay empty/);
+  await refused(strip({ solidParts: ["Rim"], emptyParts: ["Rim"] }), /1 elements must stay both solid and empty/);
+  await refused(strip({ emptyParts: ["Load"] }), /"Load" has no elements to stay empty/);
+  await refused(strip({ solidParts: ["Solid"] }), /nothing can change/);
+  const inner = strip({ solidParts: ["Rim"] });
+  inner.collections!.controls[0].parts = ["Room"];
+  await refused(inner, /1 of the 1 elements of "Rim" are outside the design region/);
+});
+
+test("projection algorithms do not stop because the limits already hold", async () => {
+  const conv = async (values: Record<string, unknown>) => {
+    const state = setValues(withConstraint(withControl(baseCase(), "material", "m", ["Solid"]), "mass"), { algorithmType: "algorithm_gradient_projection", ...values });
+    return (((await generate(state)).opt.algorithm_settings as JsonObject).settings as JsonObject).conv_settings;
+  };
+  // Without "none" Kratos ends the run at iteration 0 when an initial-value limit holds.
+  assert.deepEqual(await conv({}), { max_iter: 10, objective_conv_settings: {}, constraint_conv_settings: "none" });
+  // A criterion ends the run once it is met and every limit holds.
+  assert.deepEqual(await conv({ convCriterion: "avg_abs_improvement_conv_criterion", convTolerance: 1e-3 }), {
+    max_iter: 10,
+    objective_conv_settings: { type: "avg_abs_improvement_conv_criterion", settings: { component_name: "algorithm", value_name: "std_obj_value", tracked_iter: 5, tolerance: 1e-3 } },
+    constraint_conv_settings: {},
+  });
+});
+
+test("gradient projection gets the relations it knows", async () => {
+  const relation = async (algorithmType: string) => {
+    const state = setValues(withConstraint(withControl(baseCase(), "material", "m", ["Solid"]), "mass", { relation: "<" }), { algorithmType });
+    return (((await generate(state)).opt.algorithm_settings as JsonObject).constraints as JsonObject[])[0].type;
+  };
+  assert.equal(await relation("algorithm_gradient_projection"), "<=");
+  assert.equal(await relation("algorithm_relaxed_gradient_projection"), "<");
+});

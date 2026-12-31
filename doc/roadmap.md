@@ -1,6 +1,6 @@
 # Problemtypes roadmap
 
-These open items moved from the [Mesh roadmap](https://github.com/loumalouomega/VSCode-MDPA-Preview/blob/kkss.dev/doc/roadmap.md). IDs and acceptance tests are preserved. Continue the load stepping investigation (155). The [KKSS roadmap](https://github.com/loumalouomega/KKSS/blob/master/doc/roadmap.md) tracks the dependent studies and benchmarks.
+These open items moved from the [Mesh roadmap](https://github.com/loumalouomega/VSCode-MDPA-Preview/blob/kkss.dev/doc/roadmap.md). IDs and acceptance tests are preserved. The [KKSS roadmap](https://github.com/loumalouomega/KKSS/blob/master/doc/roadmap.md) tracks the dependent studies and benchmarks.
 
 Changes to the case format must preserve existing v1 cases. Check both CAD Parts and mesh SubModelParts. Geometry and result rendering stay with the viewers. Update the generated catalog, tests, English and Spanish guides and affected headless tools together.
 
@@ -13,7 +13,6 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 | 133 | 2 | Keep a face flat | S–M | Needs probe |
 | 143 | 2 | Check settings against Kratos's own defaults | M | Needs probe |
 | 145 | 2 | Particles hitting a flexible structure | L | Needs probe |
-| 156 | 2 | Keep or empty regions in topology optimisation | M | Needs probe |
 
 **Delivered (129).** [Beam sections from dimensions](./guide/simulation.md#beam-section-preview) now follow the member axes in the integrated 3D view. The CAD frame regression covers a rolled rectangular tube split into two elements. Custom inertia-only sections still need an outline for an exact preview.
 
@@ -22,6 +21,8 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 **Delivered (135).** [Resistive heating](./guide/simulation.md#resistive-heating): a thermal case can carry a direct current through its conductors, with a resistance that depends on temperature. FreeCAD's heated wire gives 351.09 K after 50 s, as calculated by hand.
 
 **Delivered (160).** [Thermal meshes](./guide/simulation.md#thermal-and-electric-meshes) are now corrected in thermo-mechanical, buoyancy and conjugate heat transfer cases too. Layers of 50 : 1 and hexahedra follow the exact profile. Reduced-order cases cut hexahedra and warn about touching materials.
+
+**Delivered (156).** [Keep solid and Keep empty](./guide/optimization.md#keep-parts-of-a-topology-design-solid-or-empty) hold regions of a topology design at the heaviest or lightest material. The generated control sets them after each update and gives them no derivative. The filter's own damping would also slow the design beside a region, and an element left out of the design is no longer weighed by it. The check also repaired constrained runs, which stopped at the first iteration when their limits already held.
 
 **Delivered (159).** A dynamic structural run can record its [energy balance](./guide/simulation.md#energy-balance-of-a-dynamic-run) and reports a drift of the total. The probe showed that implicit beam and shell runs in Kratos 10.4 gained energy; generated cases now [use lumped mass](./guide/simulation.md#beams-and-shells-in-dynamic-runs).
 
@@ -112,21 +113,6 @@ The configured Python reads published default parameters without building a mode
 - If it passes, offer the coupled case with a particle part, a structural part and the contact surface between them.
 
 **Done when:** the ball's rebound and the plate's peak deflection settle as the time step is reduced, and total momentum balances with the support reactions. A ball that passes through the plate is reported as a failure, not shown as a result.
-
-### 156. Keep or empty regions in topology optimisation — M
-
-**State:** Needs probe · **Depends on:** — · **MCP:** new settings of the optimisation case.
-
-**Why:** An optimised bracket must keep the material around its bolt holes and leave room for the tool. The topology control only has a design region today, and the fields for damped parts are removed for it. SimWB offers both, as regions that stay solid or stay empty.
-
-**What remains:**
-
-- **Probe:** for regions that stay solid, compare two routes: leave the region out of the design, or use the filter's own damping, which Kratos accepts for element densities. Check that the region is still full after 30 iterations and that the filter does not thin it from the side.
-- **Probe:** for regions that stay empty, start them at the lowest density and hold them there.
-- If they pass, let the user pick SubModelParts for each, and take CAD-Preview's planned Part roles as a suggestion.
-- Count both regions in the volume target, and show the volume that is really free to change.
-
-**Done when:** a cantilever with a solid ring around a hole and an empty box ends with every ring element above 0.99 and every box element at the minimum density, and reaches its volume target. A support or load on an empty region is refused, and so is a target that the solid regions alone already exceed.
 
 ## Section geometry
 
