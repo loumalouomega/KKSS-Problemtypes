@@ -9,7 +9,6 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 | 120 | 2 | Linear buckling analysis | M | Delivered, one comparison open |
 | 122 | 2 | Supports in rotated or cylindrical axes | M | Needs probe |
 | 133 | 2 | Keep a face flat | S–M | Needs probe |
-| 143 | 2 | Check settings against Kratos's own defaults | M | Needs probe |
 | 145 | 2 | Particles hitting a flexible structure | L | Needs probe |
 
 **Delivered (129).** [Beam sections from dimensions](./guide/simulation.md#beam-section-preview) now follow the member axes in the integrated 3D view. The CAD frame regression covers a rolled rectangular tube split into two elements. Custom inertia-only sections still need an outline for an exact preview.
@@ -19,6 +18,8 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 **Delivered (135).** [Resistive heating](./guide/simulation.md#resistive-heating): a thermal case can carry a direct current through its conductors, with a resistance that depends on temperature. FreeCAD's heated wire gives 351.09 K after 50 s, as calculated by hand.
 
 **Delivered (160).** [Thermal meshes](./guide/simulation.md#thermal-and-electric-meshes) are now corrected in thermo-mechanical, buoyancy and conjugate heat transfer cases too. Layers of 50 : 1 and hexahedra follow the exact profile. Reduced-order cases cut hexahedra and warn about touching materials.
+
+**Delivered (143).** [Installed solver settings](./guide/simulation.md#check-installed-solver-settings) are checked for contact and coupled solvers, CoSimulation coordinators and most processes. On Kratos 10.4.3 the audit of KKSS-Examples checks 74 solver and 330 process sections in 85 documents, where it checked 50 and 78 before. It finds every misspelt key planted in them and gives no false alarm, there or in 103 generated documents. The case panel shows the warnings when additional solver settings are given. Solvers of potential flow, RANS, GeoMechanics, DEM and MPM cases are still reported as not checked: those applications were not installed for this work.
 
 **Delivered (121).** Bearing, gear and belt loads fit their cylinder and give exactly the intended force and torque. **Show conditions on model** draws the fitted axis and the force before the case is generated.
 
@@ -66,17 +67,6 @@ Checked on Kratos 10.4.3 by item 120 of `scripts/verify-structural/run.mjs`: Eul
 **Delivered for 3D linear statics.** [Keep flat](./guide/simulation.md#keep-a-face-flat) automatically chooses three reference nodes and constrains only the normal displacement of each other face node. The direction uses the initial geometry and assumes small rotations. The case tools expose the same condition as `keepFlat`.
 
 **Verification.** KKSS runs an inclined 3D bar with a concentrated bending couple in `tools/tutorials/rollerSupport.mjs`. With Kratos 10.4.3 the maximum out-of-plane residual stays below 5 × 10⁻¹⁷ m. Refining the mesh reduces the error against ML/EI from 1.54% to 0.39%. Removing the constraints allows 53 μm of warping. Planner tests cover non-planar and degenerate regions, conflicts and in-plane freedom.
-
-### 143. Check settings against Kratos's own defaults — M
-
-**State:** Partial · **MCP:** `case_validate` with `checkInstall: true`.
-
-The configured Python reads published default parameters without building a model. The probe checks the primary document and all declared solver companions after additional settings are applied. CoSimulation checks include the nested ALE fluid solver. One Python process shares the defaults across the documents of a case. Unknown keys include a close match when available. Type mismatches are warnings. The structured report separates different values from unchecked paths.
-
-- **Measured coverage.** With Kratos 10.4.3, the [settings audit](https://github.com/loumalouomega/KKSS-Problemtypes#check-example-settings) inspected 80 documents at KKSS-Examples commit `2915776`. It checked 50 solver and 78 process sections, left 342 sections unchecked and produced no warnings. In a separate live validation of the coupled channel, injected errors were attributed to the fluid and structural files independently.
-- **Still open.** Extend coverage to more process classes, specialized solvers, the coupling coordinator and other nested settings. Test every built-in problem type. Evaluate caching across probes keyed by interpreter, installation and Kratos version.
-
-**Done when:** a misspelt setting in each built-in case type is reported before the run with its full path, and none of the shipped example cases produces a false error. When Kratos is not installed, or a class publishes no defaults, the report says **not checked**.
 
 ### 145. Particles hitting a flexible structure — L
 

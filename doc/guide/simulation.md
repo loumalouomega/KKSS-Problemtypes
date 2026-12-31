@@ -40,7 +40,9 @@ Use `case_validate` with `checkInstall: true` and the Python executable for the 
 
 Look for `solver-default` warnings in `findings`. They do not block generation. Under `install.defaults`, `checked` lists the sections compared and `different` lists paths with non-default values. A difference can be intentional. Treat `unchecked` paths as **not checked**, including when Python or Kratos is unavailable.
 
-The check covers immediate keys and JSON types in selected serial solver settings and VTK output and fluid slip process parameters. For CoSimulation it also checks the fluid solver inside the ALE wrapper. For example, a warning at `ProjectParametersCFD.json.solver_settings.fluid_solver_settings.echo_level` refers to the fluid participant. The coupling coordinator, other nested options, array contents and specialized contact and MPI solver settings remain unchecked. An empty warning list alone does not establish that the case will run.
+The case panel makes the same check when **Additional solver settings** holds something, and lists its warnings under **Preflight** before you run the case.
+
+The check covers the direct keys of serial solvers, contact and coupled ones included, of every solver inside a coupled one, of a CoSimulation coordinator with its predictors, accelerators, convergence criteria, transfer operators and solver wrappers, and of processes. For example, a warning at `ProjectParametersCFD.json.solver_settings.fluid_solver_settings.echo_level` refers to the fluid participant. JSON types are compared where a class publishes its defaults. Most processes keep theirs in their constructor; those are read from the installed source, which is never run, and only their keys are checked. Compiled processes, MPI solvers, deeper options and the contents of lists remain unchecked. An empty warning list alone does not establish that the case will run.
 
 ## Build a case
 

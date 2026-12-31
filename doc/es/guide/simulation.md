@@ -42,7 +42,9 @@ Usa `case_validate` con `checkInstall: true` y el ejecutable de Python de la ins
 
 Los avisos `solver-default` de `findings` no bloquean la generación. En `install.defaults`, `checked` enumera las secciones comprobadas y `different` las rutas con valores distintos de los predeterminados. Las rutas de `unchecked` quedan **sin comprobar**, también cuando Python o Kratos no están disponibles.
 
-Se comprueban las claves directas y los tipos JSON de algunos solvers en serie, de la salida VTK y del proceso de deslizamiento de fluidos. En CoSimulation también se comprueba el solver de fluido dentro de ALE. Por ejemplo, la ruta `ProjectParametersCFD.json.solver_settings.fluid_solver_settings.echo_level` identifica al participante de fluido. Quedan fuera el coordinador del acoplamiento, otras opciones anidadas, el contenido de listas y los solvers especializados de contacto y MPI. La ausencia de avisos no garantiza que el caso se pueda ejecutar.
+El panel del caso hace la misma comprobación cuando **Additional solver settings** contiene algo, y muestra sus avisos en **Preflight** antes de ejecutar el caso.
+
+Se comprueban las claves directas de los solvers en serie, también los de contacto y los acoplados, de cada solver dentro de uno acoplado, del coordinador de CoSimulation con sus predictores, aceleradores, criterios de convergencia, operadores de transferencia y participantes, y de los procesos. Por ejemplo, la ruta `ProjectParametersCFD.json.solver_settings.fluid_solver_settings.echo_level` identifica al participante de fluido. Los tipos JSON se comparan cuando la clase publica sus valores predeterminados. La mayoría de los procesos los guarda en su constructor: se leen del código instalado, que nunca se ejecuta, y solo se comprueban sus claves. Quedan fuera los procesos compilados, los solvers MPI, las opciones más profundas y el contenido de las listas. La ausencia de avisos no garantiza que el caso se pueda ejecutar.
 
 ## Construir un caso
 

@@ -128,3 +128,83 @@ class NavierStokesMonolithicSolver:
     "ProjectParametersCFD.json.solver_settings.fluid_solver_settings.echo_levl is absent from the installed defaults. Did you mean echo_level?",
   ]);
 });
+
+test("processes and couplings are checked against defaults read from their source", { skip: !python }, async t => {
+  const root = mkdtempSync(join(tmpdir(), "kkss-source-defaults-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const km = join(root, "KratosMultiphysics");
+  const cosim = join(km, "CoSimulationApplication");
+  mkdirSync(join(cosim, "coupled_solvers"), { recursive: true });
+  mkdirSync(join(cosim, "base_classes"), { recursive: true });
+  // None of these modules may be run: each stops the check when it is.
+  const never = "raise SystemExit('a process was imported')\n";
+  writeFileSync(join(km, "__init__.py"), `
+class Kernel:
+    @staticmethod
+    def Version(): return "fixture"
+class Parameters:
+    def __init__(self, text): self.text = text
+    def WriteJsonString(self): return self.text
+`);
+  writeFileSync(join(km, "assign_process.py"), `${never}
+import KratosMultiphysics as KM
+def Factory(settings, model): return AssignProcess(model, settings["Parameters"])
+class AssignProcess(KM.Process):
+    def __init__(self, model, settings):
+        default_settings = KM.Parameters("""{"model_part_name": "", "value": 0.0}""")
+        if settings.Has("old_name"): settings.RemoveValue("old_name")
+        settings.ValidateAndAssignDefaults(default_settings)
+`);
+  writeFileSync(join(km, "loose_process.py"), `${never}
+import KratosMultiphysics as KM
+def Factory(settings, model): return LooseProcess(settings["Parameters"])
+class LooseProcess(KM.Process):
+    def __init__(self, settings):
+        settings.AddMissingParameters(KM.Parameters("""{"value": 0.0}"""))
+`);
+  writeFileSync(join(km, "computed_process.py"), `${never}
+import KratosMultiphysics as KM
+def Factory(settings, model): return ComputedProcess(settings["Parameters"])
+class ComputedProcess(KM.Process):
+    def __init__(self, settings):
+        settings.ValidateAndAssignDefaults(KM.CompiledProcess.GetDefaultParameters())
+`);
+  writeFileSync(join(cosim, "base_classes", "base_solver.py"), `${never}
+import KratosMultiphysics as KM
+class BaseSolver:
+    def __init__(self, settings):
+        self.settings = settings
+        self.settings.ValidateAndAssignDefaults(self._GetDefaultParameters())
+    @classmethod
+    def _GetDefaultParameters(cls): return KM.Parameters("""{"type": "", "echo_level": 0}""")
+`);
+  writeFileSync(join(cosim, "coupled_solvers", "strong.py"), `${never}
+import KratosMultiphysics as KM
+from KratosMultiphysics.CoSimulationApplication.base_classes.base_solver import BaseSolver
+def Create(settings, models, name): return StrongSolver(settings, models, name)
+class StrongSolver(BaseSolver):
+    @classmethod
+    def _GetDefaultParameters(cls):
+        this_defaults = KM.Parameters("""{"num_coupling_iterations": 10, "solvers": {}}""")
+        this_defaults.AddMissingParameters(super()._GetDefaultParameters())
+        return this_defaults
+`);
+  const process = (python_module: string, Parameters: object) => ({ kratos_module: "KratosMultiphysics", python_module, Parameters });
+  const report = await checkSolverDefaults(python!, { PYTHONPATH: root }, JSON.stringify({
+    solver_settings: { type: "coupled_solvers.strong", num_coupling_iteration: 5, echo_level: 1, solvers: { fluid: { type: "absent" } } },
+    processes: { list: [
+      process("assign_process", { model_part_name: "Main", vlaue: 1, old_name: 2 }),
+      process("loose_process", { anything: 1 }),
+      process("computed_process", { anything: 1 }),
+      process("../outside", { anything: 1 }),
+    ] },
+  }));
+  assert.equal(report.version, "fixture");
+  assert.deepEqual(report.checked, ["solver_settings", "processes.list[0].Parameters"]);
+  assert.deepEqual(report.unchecked, ["solver_settings.solvers.fluid", ...[1, 2, 3].map((i) => `processes.list[${i}].Parameters`)]);
+  assert.deepEqual(report.warnings, [
+    "ProjectParameters.json.solver_settings.num_coupling_iteration is not a setting of the installed strong. Did you mean num_coupling_iterations?",
+    "ProjectParameters.json.processes.list[0].Parameters.vlaue is not a setting of the installed assign_process. Did you mean value?",
+  ]);
+  assert.deepEqual(report.different, ["ProjectParameters.json.processes.list[0].Parameters.model_part_name"]);
+});

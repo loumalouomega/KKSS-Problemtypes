@@ -27,17 +27,36 @@ for (const entry of entries) {
 }
 if (!files.length) throw Error("No solver documents found");
 
-const counts = { files: files.length, solvers: 0, processes: 0, unchecked: 0, warnings: 0 };
+/** The document with a key no class knows in every section the report says it checked. */
+function misspelt(text, name, checked) {
+  const document = JSON.parse(text);
+  const paths = checked.map((p) => (p.startsWith(`${name}.`) ? p.slice(name.length + 1) : p));
+  for (const path of paths) {
+    const steps = path.match(/[^.[\]]+/g);
+    steps.reduce((at, step) => at[step], document).kkss_misspelt_key = 1;
+  }
+  return { content: JSON.stringify(document), fields: paths.map((p) => `${name}.${p}.kkss_misspelt_key`) };
+}
+
+const python = process.platform === "win32" ? "python" : "python3";
+const counts = { files: files.length, solvers: 0, processes: 0, unchecked: 0, warnings: 0, missed: 0 };
 for (const file of files.sort((a, b) => a.localeCompare(b, "en"))) {
-  const report = await checkSolverDefaults(process.platform === "win32" ? "python" : "python3", {},
-    [{ name: basename(file), content: await readFile(file, "utf8") }]);
+  const name = basename(file), content = await readFile(file, "utf8");
+  const report = await checkSolverDefaults(python, {}, [{ name, content }]);
   for (const path of report.checked) {
-    if (path.endsWith("solver_settings")) counts.solvers++;
+    if (/solver_settings|\.solvers\./.test(path)) counts.solvers++;
     else counts.processes++;
   }
   counts.unchecked += report.unchecked.length;
   counts.warnings += report.warnings.length;
+  if (report.checked.length > 0) {
+    const planted = misspelt(content, name, report.checked);
+    const found = (await checkSolverDefaults(python, {}, [{ name, content: planted.content }])).warnings;
+    const missed = planted.fields.filter((field) => !found.some((w) => w.startsWith(`${field} `)));
+    counts.missed += missed.length;
+    if (missed.length > 0) console.error(JSON.stringify({ file, missed }));
+  }
   console.log(JSON.stringify({ file, ...report }));
 }
 console.error(JSON.stringify(counts));
-if (!counts.solvers || counts.warnings) process.exitCode = 1;
+if (!counts.solvers || counts.warnings || counts.missed) process.exitCode = 1;
