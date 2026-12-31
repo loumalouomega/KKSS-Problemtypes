@@ -226,7 +226,7 @@ export function applyCylinderLoad(kind: CylinderLoadKind, process: JsonObject, a
     resultant = `, force (${drive.force.map(short).join(", ")}) N and torque ${short(drive.torque)} N·m`;
   }
   if (typeof formulas === "string") throw new Error(`${where}: ${formulas}.`);
-  warnings.push(`${where}: fitted cylinder radius ${short(cylinder.radius)}, axis (${cylinder.axis.map(short).join(", ")}) through (${cylinder.centre.map(short).join(", ")})${resultant}.`);
+  warnings.push(`${where}: fitted cylinder radius ${short(cylinder.radius)}, axis (${cylinder.axis.map((v) => short(Math.abs(v) < 1e-9 ? 0 : v)).join(", ")}) through (${cylinder.centre.map((v) => short(Math.abs(v) < 1e-9 * cylinder.radius ? 0 : v)).join(", ")})${resultant}.`);
   return { ...process, Parameters: { ...(process.Parameters as JsonObject), value: formulas } };
 }
 
