@@ -346,7 +346,7 @@ test("cosim: a 2D structure slice emits PointLoadCondition2D1N", () => {
   assert.ok(sibling);
   assert.deepEqual([...sibling.nodeIds].sort((a, b) => a - b), [4, 5]);
   // The line interface keeps its renamed surface condition.
-  assert.ok(structure.model.blocks.some((b) => b.name === "LineLoadCondition2D2N"));
+  assert.ok(structure.model.blocks.some((b) => b.name === "SmallDisplacementLineLoadCondition2D2N"));
 });
 
 test("cosim: the preparation record names the coupling document and the driver", async () => {

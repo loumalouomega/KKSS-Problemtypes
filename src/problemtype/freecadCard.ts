@@ -53,6 +53,24 @@ const MAPPING: Record<string, { id: string; unit: string; factors: Record<string
   KinematicViscosity: { id: "KINEMATIC_VISCOSITY", unit: "m²/s", factors: { "m^2/s": 1, "mm^2/s": 1e-6 } },
 };
 
+/** A card property as its preset variable and SI value. Undefined: not one this reads. A string: why it cannot be read. */
+function cardValue(property: string, text: string): { id: string; value: number; unit: string } | string | undefined {
+  const to = MAPPING[property];
+  if (!to || !text) return undefined;
+  const m = /^([-+]?[0-9]*[.,]?[0-9]+(?:[eE][-+]?[0-9]+)?)\s*(.*)$/.exec(text.trim());
+  const factor = m ? to.factors[m[2]] : undefined;
+  if (!m || factor === undefined) return `${property} "${text}" has a unit this reader does not know, so it is left out.`;
+  return { id: to.id, value: Number((Number(m[1].replace(",", ".")) * factor).toPrecision(12)), unit: to.unit };
+}
+
+/** The SI values of a card given as plain property → text pairs, as a FreeCAD document stores it. */
+export function cardVariables(properties: Record<string, string>): Record<string, number> {
+  return Object.fromEntries(Object.entries(properties).flatMap(([k, text]) => {
+    const v = cardValue(k, text);
+    return v && typeof v === "object" ? [[v.id, v.value]] : [];
+  }));
+}
+
 /** Cards a card may inherit from: found by the caller beside the chosen file. */
 export type CardLookup = (parent: { name: string; uuid?: string }) => FreeCadCard | undefined;
 
@@ -87,18 +105,15 @@ export function presetFromCard(
     for (const [model, properties] of Object.entries(c.models)) {
       let used = false;
       for (const [property, text] of Object.entries(properties)) {
-        const to = MAPPING[property];
-        if (!to || !text) continue;
+        const read = cardValue(property, text);
+        if (!read) continue;
         used = true;
-        const m = /^([-+]?[0-9]*[.,]?[0-9]+(?:[eE][-+]?[0-9]+)?)\s*(.*)$/.exec(text);
-        const factor = m ? to.factors[m[2]] : undefined;
-        if (!m || factor === undefined) {
-          warnings.push(`${name}: ${property} "${text}" has a unit this reader does not know, so it is left out.`);
+        if (typeof read === "string") {
+          warnings.push(`${name}: ${read}`);
           continue;
         }
-        values[to.id] = Number(Number(m[1].replace(",", ".")) * factor).valueOf();
-        values[to.id] = Number(values[to.id].toPrecision(12));
-        if (to.unit) units[to.id] = to.unit;
+        values[read.id] = read.value;
+        if (read.unit) units[read.id] = read.unit;
       }
       if (used) unread.delete(model);
       else if (model !== "Father") unread.add(model);

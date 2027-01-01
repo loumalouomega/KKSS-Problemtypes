@@ -3211,7 +3211,7 @@ index 03682f4e..c8cf94f5 100644
        ] as const
      ).map(([action, what]) =>
 diff --git b/src/mcp/register.ts a/src/mcp/register.ts
-index e422c47a..5417c959 100644
+index e422c47a..4532c667 100644
 --- b/src/mcp/register.ts
 +++ a/src/mcp/register.ts
 @@ -1,3 +1,6 @@
@@ -3424,7 +3424,7 @@ index e422c47a..5417c959 100644
    server.registerTool(
      "mesh_derive",
      {
-@@ -1529,11 +1650,420 @@ export function registerAllTools(server: McpServer): void {
+@@ -1529,11 +1650,421 @@ export function registerAllTools(server: McpServer): void {
      run(companionComparePrediction as never) as never
    );
  
@@ -3522,6 +3522,7 @@ index e422c47a..5417c959 100644
 +        casePath: z.string().optional().describe("Path to a .kratoscase.json file"),
 +        workspaceDirs: WORKSPACE_DIRS,
 +        applyHandoffSuggestions: z.boolean().optional().describe("Apply suggested condition and material assignments from <mesh>.handoff.json before generating (roadmap item 72)"),
++        handoffAnalysis: z.string().optional().describe("With applyHandoffSuggestions: the analysis of the CAD source file to use, when it holds several (case_validate lists them in handoffSuggestions.analyses)"),
 +      },
 +    },
 +    runCancellable(caseGenerate)
@@ -3847,7 +3848,7 @@ index e422c47a..5417c959 100644
          meshPath: meshPath,
          outputPath: z.string().optional()
 diff --git b/src/mcp/tools.ts a/src/mcp/tools.ts
-index 226fcba5..db887dc5 100644
+index 226fcba5..a27a3983 100644
 --- b/src/mcp/tools.ts
 +++ a/src/mcp/tools.ts
 @@ -7,8 +7,27 @@ import { describeExponents } from "../parser/fieldDimensions";
@@ -4177,7 +4178,7 @@ index 226fcba5..db887dc5 100644
      // peaks ride an inline log-log recipe (roadmap item 110).
      const p = (args.params ?? {}) as { path?: unknown; variable?: unknown; stressVariable?: unknown; regions?: unknown; layout?: unknown; shear?: unknown; eigenFrequencies?: unknown };
      if (typeof p.path !== "string" || !p.path) throw new Error("frequencyResponse needs params.path (mesh or result file).");
-@@ -4537,133 +4688,2283 @@ export async function plotPreset(args: { preset: string; params: unknown; evalua
+@@ -4537,133 +4688,2292 @@ export async function plotPreset(args: { preset: string; params: unknown; evalua
    return { preset: args.preset, recipe, ...(pairNotes.length > 0 ? { notes: pairNotes } : {}), ...(worstPart ? { worstPart } : {}), ...(dataset.comparisons ? { comparisons: dataset.comparisons } : {}), diagnostics: dataset.diagnostics, partial: dataset.partial, ...(threshold ? { threshold } : {}), ...(differences ? { differences: differences.map(d => ({ ...d, totalPoints: d.points.length, points: d.points.slice(0, limit) })) } : {}), outputPath: args.outputPath, jsonLimit: limit, series: dataset.series.map(s => ({ id: s.id, name: s.name, statistics: s.statistics, diagnostics: s.diagnostics, totalPoints: s.points.length, points: s.points.slice(0, limit) })) };
  }
  
@@ -4572,7 +4573,17 @@ index 226fcba5..db887dc5 100644
 -  const parsed = parseProblemZip(fs.readFileSync(abs));
 -  const warnings = [...parsed.warnings];
 -  const destDir = path.resolve(args.destDir ?? path.dirname(abs));
--
++  // Round-trip through the tolerant parser so malformed pieces degrade to
++  // defaults with warnings instead of writing garbage the sidebar chokes on.
++  const parsed = parseCaseJson(JSON.stringify(args.state));
++  if (!parsed.state) {
++    throw new Error(`Invalid case state: ${parsed.warnings.join(" ") || "unrecognized shape."}`);
++  }
++  const casePath = caseFilePath(args.meshPath);
++  fs.writeFileSync(casePath, serializeCase(parsed.state));
++  return { casePath, warnings: parsed.warnings };
++}
+ 
 -  // The manifest is archive metadata, not a problem file — don't extract it.
 -  const toWrite = parsed.entries.filter(
 -    (e) => e.name !== PROBLEM_MANIFEST_NAME && !e.name.endsWith("/")
@@ -4580,28 +4591,6 @@ index 226fcba5..db887dc5 100644
 -  const unsafe = toWrite.filter((e) => !isSafeEntryName(e.name));
 -  if (unsafe.length > 0) {
 -    warnings.push(`Skipped unsafe entry path(s): ${unsafe.map((e) => e.name).join(", ")}`);
-+  // Round-trip through the tolerant parser so malformed pieces degrade to
-+  // defaults with warnings instead of writing garbage the sidebar chokes on.
-+  const parsed = parseCaseJson(JSON.stringify(args.state));
-+  if (!parsed.state) {
-+    throw new Error(`Invalid case state: ${parsed.warnings.join(" ") || "unrecognized shape."}`);
-   }
--  const safe = toWrite.filter((e) => isSafeEntryName(e.name));
--  if (safe.length === 0) throw new Error("The archive contains no extractable files.");
-+  const casePath = caseFilePath(args.meshPath);
-+  fs.writeFileSync(casePath, serializeCase(parsed.state));
-+  return { casePath, warnings: parsed.warnings };
-+}
- 
--  if (!args.overwrite) {
--    const conflicts = safe
--      .map((e) => e.name)
--      .filter((n) => fs.existsSync(path.join(destDir, n)));
--    if (conflicts.length > 0) {
--      throw new Error(
--        `Refusing to overwrite existing file(s): ${conflicts.join(", ")}. ` +
--          `Pass overwrite: true or a different destDir.`
--      );
 +/** The inputs of a virtual wind tunnel, as the MCP tools and the wizard pass them. */
 +export interface WindTunnelRequest extends WindTunnelParams {
 +  /** The body surface file (STL, OBJ, PLY, or any mesh with a surface). Not used with `bodies`. */
@@ -4618,20 +4607,25 @@ index 226fcba5..db887dc5 100644
 +      // eslint-disable-next-line no-await-in-loop
 +      const src = await loadMesh(b.path, undefined, undefined, undefined, undefined, undefined, signal);
 +      models.push(src.model);
-     }
++    }
 +    return planTunnelBodies({ ...args, flow: args.flow }, models, (spec) => unitScale(spec.unit));
    }
--  fs.mkdirSync(destDir, { recursive: true });
--  for (const entry of safe) {
--    const target = path.join(destDir, entry.name);
--    fs.mkdirSync(path.dirname(target), { recursive: true });
--    fs.writeFileSync(target, entry.data);
--    invalidateCache(target);
+-  const safe = toWrite.filter((e) => isSafeEntryName(e.name));
+-  if (safe.length === 0) throw new Error("The archive contains no extractable files.");
 +  if (typeof args.bodyPath !== "string" || !args.bodyPath) throw new Error("bodyPath is required.");
 +  const src = await loadMesh(args.bodyPath, undefined, undefined, undefined, undefined, undefined, signal);
 +  return planWindTunnel({ ...args, flow: args.flow }, src.model);
 +}
-+
+ 
+-  if (!args.overwrite) {
+-    const conflicts = safe
+-      .map((e) => e.name)
+-      .filter((n) => fs.existsSync(path.join(destDir, n)));
+-    if (conflicts.length > 0) {
+-      throw new Error(
+-        `Refusing to overwrite existing file(s): ${conflicts.join(", ")}. ` +
+-          `Pass overwrite: true or a different destDir.`
+-      );
 +/**
 + * What a virtual wind tunnel would be and cost, without meshing anything:
 + * the body as measured, the tunnel, the boundary layer, the sizes, the
@@ -4688,6 +4682,8 @@ index 226fcba5..db887dc5 100644
 +  workspaceDirs?: string[];
 +  /** Apply suggested condition and material assignments from `<mesh>.handoff.json` (roadmap item 72). */
 +  applyHandoffSuggestions?: boolean;
++  /** Which analysis of the CAD source file to use, when it holds several. */
++  handoffAnalysis?: string;
 +  /** Recorded in kkss-preparation-v1.json when the case is prepared inside an isolated run. */
 +  run?: PreparationRun;
 +}, execution: PlotExecution = {}): Promise<object> {
@@ -4725,7 +4721,7 @@ index 226fcba5..db887dc5 100644
 +    throw new Error(
 +      `No case state (${read.from}) and no \`problemtype\` given — pass one or the other.`
 +    );
-   }
++  }
 +  let appliedHandoff:
 +    | { applied: unknown[]; skipped: string[]; unusedRoles: unknown[] }
 +    | undefined;
@@ -4734,14 +4730,21 @@ index 226fcba5..db887dc5 100644
 +    const {
 +      suggestHandoffAssignments,
 +      applyHandoffSuggestions: applySuggestions,
++      suggestionsOf,
 +    } = await import("../problemtype/handoffSuggestions");
-+    const report = suggestHandoffAssignments(
++    let report = suggestHandoffAssignments(
 +      handoffRead.manifest,
 +      runtime.decl,
 +      src.model,
 +      state,
 +      loadMaterialLibrary(args.workspaceDirs).presets
 +    );
++    if (report.analyses) {
++      if (!args.handoffAnalysis || !report.analyses.includes(args.handoffAnalysis)) {
++        throw new Error(`The CAD source file holds several analyses: ${report.analyses.map((a) => `"${a}"`).join(", ")}. Ask the user which one to use and pass it as handoffAnalysis.`);
++      }
++      report = suggestionsOf(report, args.handoffAnalysis);
+     }
 +    const res = applySuggestions(state, runtime.decl, report);
 +    state = res.state;
 +    appliedHandoff = {
@@ -4749,7 +4752,13 @@ index 226fcba5..db887dc5 100644
 +      skipped: res.skipped,
 +      unusedRoles: report.unusedRoles,
 +    };
-+  }
+   }
+-  fs.mkdirSync(destDir, { recursive: true });
+-  for (const entry of safe) {
+-    const target = path.join(destDir, entry.name);
+-    fs.mkdirSync(path.dirname(target), { recursive: true });
+-    fs.writeFileSync(target, entry.data);
+-    invalidateCache(target);
 +  const caseDir = path.dirname(path.resolve(args.meshPath));
 +  // meshStem, not basename+extname: the latter yields `case.post` for a
 +  // `case.post.msh` source and the next join would double the suffix.
@@ -4793,7 +4802,7 @@ index 226fcba5..db887dc5 100644
 +    invalidateCache(splitPath);
 +    written.push(splitPath);
 +    domainPaths.push(splitPath);
-+  }
+   }
 +  // Checked against the mesh this case will read, before the solver files are written.
 +  state = resolveStateRestart(caseDir, state, domainPaths[0] ?? path.join(caseDir, `${caseStem}.mdpa`));
 +  const monitors = readMonitors(args.meshPath).parsed.monitors;
@@ -14069,7 +14078,7 @@ index ce2c22f9..1e34f52d 100644
   * the older, wider ceiling.
   */
 diff --git b/webview/style.css a/webview/style.css
-index 102409ae..3cc68a2c 100644
+index 102409ae..39a4c0da 100644
 --- b/webview/style.css
 +++ a/webview/style.css
 @@ -307,7 +307,7 @@ body {
@@ -14233,7 +14242,7 @@ index 102409ae..3cc68a2c 100644
    position: absolute;
    top: var(--below-toolbar-left, 8px);
    left: 8px;
-@@ -3945,170 +4053,942 @@ range; the counts outside the window read at each end. */
+@@ -3945,170 +4053,961 @@ range; the counts outside the window read at each end. */
    }
  }
  
@@ -15133,6 +15142,25 @@ index 102409ae..3cc68a2c 100644
 +.pt-preflight-head:hover {
 +  background: var(--ds-hover);
 +}
++.pt-handoff-banner,
++.pt-handoff-row {
++  display: flex;
++  flex-wrap: wrap;
++  align-items: center;
++  gap: var(--ui-s-1) var(--ui-s-2);
++  padding: var(--ui-s-1) var(--ui-s-2);
++  border-top: 1px solid var(--ds-hairline);
++  font-size: var(--ui-fs-label);
++}
++.pt-handoff-text,
++.pt-handoff-row > span {
++  flex: 1 1 12em;
++  min-width: 0;
++  overflow-wrap: anywhere;
++}
++.pt-handoff-row.unused {
++  color: var(--vscode-descriptionForeground, currentColor);
++}
 +.pt-preflight-mark {
 +  flex: 0 0 1.2em;
 +  text-align: center;
@@ -15315,7 +15343,7 @@ index 102409ae..3cc68a2c 100644
    z-index: 1;
    display: flex;
    height: 24px;
-@@ -4190,10 +5070,70 @@ range; the counts outside the window read at each end. */
+@@ -4190,10 +5089,70 @@ range; the counts outside the window read at each end. */
  #section-resultant-panel,
  #combine-panel,
  #mode-panel,
@@ -15387,7 +15415,7 @@ index 102409ae..3cc68a2c 100644
  /* The streamline form is a stack of label + input rows, like the probe panel's
     toolbar; the seed list is the one multi-line control. */
  #streamline-panel .streamline-points {
-@@ -4516,6 +5456,11 @@ range; the counts outside the window read at each end. */
+@@ -4516,6 +5475,11 @@ range; the counts outside the window read at each end. */
    margin-top: 4px;
  }
  
@@ -15399,7 +15427,7 @@ index 102409ae..3cc68a2c 100644
  /* Inspect ▸ Evaluation table: one snapshot row per pick. */
  .inspect-eval-scroll {
    max-height: 160px;
-@@ -5125,7 +6070,7 @@ button.outline-swatch.entity-shape:hover { outline: 1px solid currentColor; }
+@@ -5125,7 +6089,7 @@ button.outline-swatch.entity-shape:hover { outline: 1px solid currentColor; }
    color: var(--vscode-input-foreground); background: var(--vscode-input-background);
    border: 1px solid var(--vscode-input-border, var(--ds-widget-border));
  }

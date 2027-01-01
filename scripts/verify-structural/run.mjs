@@ -88,6 +88,7 @@ const ITEMS = [
   { id: "158", describe: "supports that only push: a beam on three supports, blocks that lift at one end, gaps and refusals" },
   { id: "159", describe: "energy balance of dynamic runs, and beams and shells that keep their energy" },
   { id: "axisymmetric", describe: "line, total, pressure and ring loads on an axisymmetric pipe act on the whole circumference" },
+  { id: "pressure", describe: "a pressure keeps its direction in a linear analysis, on a plane and a solid bar" },
   { id: "shells", describe: "every shell element with every law it is offered for, on a bent strip" },
   { id: "laws", describe: "every solid element gives the right force with every material law it is offered for" },
 ];
@@ -2380,6 +2381,38 @@ async function verifyShells(run) {
   return checks;
 }
 
+/** In a linear analysis a pressure does not turn with its face: pressing on the end of a bar leaves its bending as it was. */
+async function verifyPressure(run) {
+  const { checks, add } = passChecks();
+  const n = 20, h = 0.05, p = 5e7;
+  const quads = Array.from({ length: n }, (_, i) => [2 * i + 1, 2 * i + 3, 2 * i + 4, 2 * i + 2]);
+  const flat = Array.from({ length: n + 1 }, (_, i) => [[2 * i + 1, i / n, 0, 0], [2 * i + 2, i / n, h, 0]]).flat();
+  const up = 2 * n + 2, groups = { Fixed: (x) => x[1] === 0, Side: (x) => x[1] === 1 };
+  const end = (face, name) => `Begin Conditions ${name}\n1 0 ${face.join(" ")}\nEnd Conditions\nBegin SubModelPart End\nBegin SubModelPartNodes\n${face.join("\n")}\nEnd SubModelPartNodes\nBegin SubModelPartConditions\n1\nEnd SubModelPartConditions\nEnd SubModelPart\n`;
+  const [a, b] = [2 * n + 1, 2 * n + 2];
+  const cases = {
+    "plane bar": { law: "linear_elastic_plane_stress", nodes: [a, b], mesh: blockMesh(flat, quads, "Element2D4N", groups) + end([a, b], "LineCondition2D2N") },
+    "solid bar": {
+      law: "linear_elastic_3d", nodes: [a, b, a + up, b + up],
+      mesh: blockMesh([...flat, ...flat.map(([id, x, y]) => [id + up, x, y, h])], quads.map((q) => [...q, ...q.map((id) => id + up)]), "Element3D8N", groups) + end([a, b, b + up, a + up], "SurfaceCondition3D4N"),
+    },
+  };
+  for (const [label, c] of Object.entries(cases)) {
+    const bend = {};
+    for (const pressure of [0, p, -p]) {
+      const s = baseStructuralState();
+      Object.assign(s.values.problem, { solverType: "static", analysisType: "linear", elementBase: "SmallDisplacementElement" });
+      s.assignments = [["parts", "Parts", {}], ["displacement", "Fixed", { value: CLAMP, constrained: true }], ["pointLoad", "Side", { modulus: 1000, direction: [0, 1, 0] }], ...(pressure ? [["surfacePressure", "End", { value: pressure }]] : [])].map(([conditionId, smpPath, values]) => ({ conditionId, smpPath, values }));
+      s.materials = [{ smpPath: "Parts", lawId: c.law, values: { ...STEEL, THICKNESS: h } }];
+      s.output = { ...s.output, controlType: "step", interval: 1, nodalVariables: ["DISPLACEMENT"] };
+      const { model } = await lastVtkModel((await run(`pressure-${label.replace(" ", "-")}-${pressure}`, c.mesh, s)).dir);
+      bend[pressure] = c.nodes.reduce((sum, id) => sum + nodalValue(model, "DISPLACEMENT", id, 1), 0) / c.nodes.length;
+    }
+    add(`${label}: a pressure on its end leaves its sideways bending as it was`, bend[0] > 0 && [p, -p].every((q) => Math.abs(bend[q] / bend[0] - 1) < 1e-5), bend);
+  }
+  return checks;
+}
+
 async function main() {
   let opts;
   try {
@@ -2428,7 +2461,7 @@ async function main() {
     process.exitCode = 2;
     return;
   }
-  const runners = { "56": verify56, "89": verify89, "92": verify92, "95": verify95, "96": verify96, "98": verify98, "99": verify99, "103": verify103, "107": verify107, "110": verify110, "120": verify120, "131": verify131, "154": verify154, "155": verify155, "158": verify158, "159": verify159, axisymmetric: verifyAxisymmetric, shells: verifyShells, laws: verifyLaws };
+  const runners = { "56": verify56, "89": verify89, "92": verify92, "95": verify95, "96": verify96, "98": verify98, "99": verify99, "103": verify103, "107": verify107, "110": verify110, "120": verify120, "131": verify131, "154": verify154, "155": verify155, "158": verify158, "159": verify159, axisymmetric: verifyAxisymmetric, pressure: verifyPressure, shells: verifyShells, laws: verifyLaws };
   const run = makeRunner({ ...opts, python }, root);
   const ctx = {
     root,

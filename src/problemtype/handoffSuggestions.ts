@@ -9,6 +9,7 @@
 
 import type { MdpaModel } from "../parser/types";
 import type { HandoffManifest, HandoffMaterial, HandoffSection } from "./handoff";
+import { settingsForStated, statedText } from "./handoffStated";
 
 /** Map a handoff section entry into beamSection.ts material field values (kept here so webview bundle stays Node-free). */
 function handoffSectionToFields(sec: HandoffSection): Record<string, string | number> {
@@ -51,11 +52,14 @@ export interface HandoffConditionSuggestion {
   conditionId: string;
   values: Record<string, JsonValue>;
   description: string;
+  /** See `HandoffSuggestionsReport.analyses`. */
+  analysis?: string;
 }
 
 export interface HandoffMaterialSuggestion {
   kind: "material";
   part: string;
+  analysis?: undefined;
   lawId: string;
   presetId?: string;
   presetName?: string;
@@ -74,6 +78,10 @@ export type HandoffSuggestion = HandoffConditionSuggestion | HandoffMaterialSugg
 export interface UnusedHandoffRole {
   part: string;
   role: string;
+  /** `role` is a condition the source file states, not a CAD role. */
+  stated?: true;
+  /** See `HandoffSuggestionsReport.analyses`. */
+  analysis?: string;
   reason: string;
 }
 
@@ -81,7 +89,22 @@ export interface HandoffSuggestionsReport {
   suggestions: HandoffSuggestion[];
   unusedRoles: UnusedHandoffRole[];
   summary: string;
+  /**
+   * The source file's analyses when it holds several and the case uses none of
+   * them yet: one must be chosen (`suggestionsOf`) before anything is applied.
+   */
+  analyses?: string[];
 }
+
+/** The report for one of its analyses: what belongs to that one or to none. */
+export function suggestionsOf(report: HandoffSuggestionsReport, analysis: string): HandoffSuggestionsReport {
+  const keep = (x: { analysis?: string }): boolean => x.analysis === undefined || x.analysis === analysis;
+  const suggestions = report.suggestions.filter(keep);
+  return { suggestions, unusedRoles: report.unusedRoles.filter(keep), summary: summaryOf(suggestions) };
+}
+
+const summaryOf = (s: readonly HandoffSuggestion[]): string =>
+  s.length > 0 ? `${s.length} assignment${s.length === 1 ? "" : "s"} suggested by the CAD model` : "";
 
 interface RoleMapping {
   conditionId: string;
@@ -422,7 +445,27 @@ export function suggestHandoffAssignments(
 
   for (const part of manifest.parts) {
     const partPath = resolvedPaths.get(part.name) ?? part.name;
-    if (part.role) {
+    if (part.stated) {
+      // The source file's own values beat the role, which has none.
+      const from = part.stated.analysis ? { analysis: part.stated.analysis } : {};
+      const smp = modelPartByPath(model, partPath);
+      const dims = part.groups.map((g) => g.dim);
+      const got = settingsForStated(part.stated, { dim: dims.length ? Math.max(...dims) : 2, nodeCount: smp?.nodeIds.length ?? 0, lengthUnit: manifest.unit.unit }, decl);
+      const cond = "conditionId" in got ? condById.get(got.conditionId) : undefined;
+      if ("reason" in got || !cond) {
+        unusedRoles.push({ part: part.name, role: part.stated.kind, stated: true, ...from, reason: "reason" in got ? got.reason : "" });
+      } else if (!state.assignments.some((a) => (a.smpPath === partPath || a.smpPath === part.name) && a.conditionId === cond.id)) {
+        suggestions.push({
+          kind: "condition",
+          part: partPath,
+          role: part.stated.kind,
+          conditionId: cond.id,
+          values: { ...defaultConditionValues(cond), ...got.values },
+          description: `Assign ${cond.label || cond.id} to "${partPath}" (${statedText(part.stated)}).${got.note ? ` ${got.note}` : ""}`,
+          ...from,
+        });
+      }
+    } else if (part.role) {
       const norm = normalizeRole(part.role);
       const compact = norm.replace(/_/g, "");
       const mapping = roleTable[norm] ?? roleTable[compact];
@@ -533,11 +576,13 @@ export function suggestHandoffAssignments(
     }
   }
 
-  const summary =
-    suggestions.length > 0
-      ? `${suggestions.length} assignment${suggestions.length === 1 ? "" : "s"} suggested by the CAD model`
-      : "";
-  return { suggestions, unusedRoles, summary };
+  const report: HandoffSuggestionsReport = { suggestions, unusedRoles, summary: summaryOf(suggestions) };
+  const analysisOf = new Map(manifest.parts.flatMap((p) => (p.stated?.analysis ? [[p.name, p.stated.analysis], [pathOf(p.name), p.stated.analysis]] as Array<[string, string]> : [])));
+  const analyses = [...new Set(analysisOf.values())];
+  if (analyses.length < 2) return report;
+  // The case already holds conditions of one analysis: that is the one in use.
+  const used = new Set(state.assignments.flatMap((a) => analysisOf.get(a.smpPath) ?? []));
+  return used.size === 1 ? suggestionsOf(report, [...used][0]) : { ...report, analyses };
 }
 
 function buildMaterialSuggestion(
@@ -546,7 +591,7 @@ function buildMaterialSuggestion(
   laws: MaterialLawSpec[],
   presets: MaterialPreset[]
 ): HandoffMaterialSuggestion | undefined {
-  const matched = matchMaterialPreset(mat, laws, presets);
+  const matched = mat.own ? undefined : matchMaterialPreset(mat, laws, presets);
   if (matched) {
     const resolved = resolvePresetValues(matched.law, matched.preset);
     let densityMismatch: HandoffMaterialSuggestion["densityMismatch"];

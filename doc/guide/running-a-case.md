@@ -95,6 +95,19 @@ When a mesh was exported from CAD-Preview, the export leaves `<mesh>.handoff.jso
 
 When the manifest carries role and material hints, the Problemtype form shows a handoff-suggestions banner beside the preflight card. **Review** lists every suggested condition/material assignment and each unmappable role with its reason; **Apply** writes the ordinary case assignments and material (choosing the catalogue preset by base material name and closest density after converting CAD g/cm³ to kg/m³), and nothing is applied until that click. A boundary Part's material hint targets the computing volume Part, sanitized MDPA SubModelPart names (for example `Far field` → `Far_field`) resolve to the real part, and after one Apply the preflight is clean while an unmapped role such as `far-field` stays listed, never dropped.
 
+**A FreeCAD simulation set-up** arrives with its values. CAD-Preview records each load, support and material card of the document on a Part, and the banner turns them into conditions of the chosen problemtype:
+
+| In FreeCAD | Suggested here |
+|---|---|
+| Fixed | Displacement held at zero |
+| Displacement | Displacement, with the free directions left free |
+| Force | Surface or line load with the total force; on points, the force shared by the points |
+| Pressure | Surface pressure, negative when it pulls |
+| Temperature, heat flux, convection, radiation, initial temperature | The thermal condition of the same meaning, in a thermal problemtype |
+| Material card | A material with the card's own values, not the nearest catalogue one |
+
+**Apply** takes all of them, or one at a time from **Review**. Review also lists what was not carried over and why: contact and tie pairs, formulas, rotations and anything the problemtype has no condition for. A file that holds several analyses asks which one to use, and nothing can be applied until you choose; the assistant must ask you too. Export the mesh in metres; a load is not suggested on a mesh in another unit. Five of FreeCAD's own examples set up this way and solved with Kratos agree with its CalculiX solver: the peak displacement of three cantilevers within 0.3 %, a bracket under pressure within 0.5 %, and a pressed box within 2.5 % on FreeCAD's coarser mesh. The solid beam of `FEMExample.FCStd`, which ships with FreeCAD, moves 87.95 to 88.35 mm on three meshes; the file stores 87.94 mm.
+
 Generating a case from such a mesh records the export's identity in `kkss-preparation-v1.json` (`handoff: {source, sourceRevision, replay}` — names and content hashes only, never a path), so the chain CAD document → exported mesh → case mesh stays checkable after the project moves. When a physics rule applies (roadmap item 33: the fluid wall rule from the reference velocity and the assigned material), generation also publishes its recommended element size back into the manifest (`recommendedElementSize` + `recommendedSizeRule`, merged — every other key preserved). No manifest, no publication: the file is CAD-Preview's receipt and is never fabricated or clobbered.
 
 ## Progress

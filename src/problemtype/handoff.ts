@@ -19,6 +19,8 @@
  * share one rulebook.
  */
 
+import { cardVariables } from "./freecadCard";
+import { parseStated, type StatedCondition } from "./handoffStated";
 import * as path from "node:path";
 
 import type { MdpaModel } from "../parser/types";
@@ -46,6 +48,8 @@ export interface HandoffMaterial {
   specificHeat?: number;
   expansionCoefficient?: number;
   values?: Record<string, number>;
+  /** `values` are the author's own, read from the source file's material card, so no catalogue preset replaces them. */
+  own?: true;
 }
 
 export interface HandoffSection {
@@ -69,6 +73,8 @@ export interface HandoffPart {
   groups: HandoffGroup[];
   /** Optional simulation role hint from CAD-Preview (e.g. "inlet", "outlet", "wall", "fixedSupport"). */
   role?: string;
+  /** What the CAD source file states about this Part, such as a FreeCAD load and its values. */
+  stated?: StatedCondition;
   /** Optional material hint for this Part. */
   material?: HandoffMaterial;
   /** Optional beam cross-section hint for this Part (roadmap item 129). */
@@ -162,6 +168,13 @@ function parseHandoffMaterial(raw: unknown): HandoffMaterial | undefined {
     }
     if (Object.keys(vals).length > 0) out.values = vals;
   }
+  if (isObject(raw.card)) {
+    const card = cardVariables(Object.fromEntries(Object.entries(raw.card).filter((e): e is [string, string] => typeof e[1] === "string")));
+    if (Object.keys(card).length > 0) {
+      out.values = { ...card, ...out.values };
+      out.own = true;
+    }
+  }
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
@@ -250,6 +263,8 @@ export function parseHandoff(text: string): HandoffManifest | null {
           : [],
       };
       if (typeof p.role === "string" && p.role.trim()) part.role = p.role.trim();
+      const stated = parseStated(p.stated);
+      if (stated) part.stated = stated;
       if (partMat) part.material = partMat;
       if (partSec) part.section = partSec;
       if (typeof p.localAxes === "string" && p.localAxes.trim()) part.localAxes = p.localAxes.trim();

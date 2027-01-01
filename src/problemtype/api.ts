@@ -7,7 +7,7 @@
  * Pure module: no vscode / DOM / vtk.js imports so it stays Node-testable.
  */
 
-import { usesPlanarBeams } from "./stability";
+import { EIGEN_PRELOAD, usesPlanarBeams } from "./stability";
 import {
   Assignment,
   CaseState,
@@ -577,7 +577,29 @@ export function resolveMeshNaming(
   if (domainSize === 2 && out.elements?.source?.startsWith("Axisym") && out.conditions?.base === "LineLoadCondition") {
     out.conditions = { base: "AxisymLineLoadCondition", source: "AxisymLineLoadCondition" };
   }
+  const load = out.conditions?.base;
+  if ((load === "LineLoadCondition" || load === "SurfaceLoadCondition") && loadsKeepTheirDirection(decl.id, values)) {
+    out.conditions = { base: `SmallDisplacement${load}`, source: `SmallDisplacement${load}` };
+  }
   return out;
+}
+
+/**
+ * Whether the analysis is linear, so a pressure must not turn with its face.
+ * `SurfaceLoadCondition` and `LineLoadCondition` add the stiffness of a
+ * pressure that turns with the surface, which couples the load to the answer.
+ * A bracket whose pressed face rotates then moved 13 % too little, where
+ * CalculiX and the SmallDisplacement conditions agree to seven digits. Those
+ * apply the same forces and nothing more. Kratos has no such condition for
+ * axisymmetric line loads.
+ */
+function loadsKeepTheirDirection(id: string, values: Record<string, JsonValue>): boolean {
+  // Optimization replaces each condition by its adjoint, and has none for these.
+  if (id === "optimization") return false;
+  if ((values.analysisType ?? values.s_analysisType) !== "linear") return false;
+  // Both measure how loads change the stiffness, and this is part of it.
+  const solver = values.solverType ?? values.s_solverType;
+  return solver !== "buckling" && !(solver === "eigen_value" && values[EIGEN_PRELOAD] === true);
 }
 
 /** Kratos dotted model-part name for a slash-separated SubModelPart path. */

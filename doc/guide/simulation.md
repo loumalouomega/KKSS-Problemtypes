@@ -271,6 +271,14 @@ Kratos 10.4 does not update angular velocities in implicit runs. With its usual 
 
 Timoshenko beams for small displacements have no mass in Kratos. Dynamic, eigenvalue and harmonic analyses refuse them; use **Beam small displacements (corotational)**.
 
+## Pressure in a linear analysis
+
+A pressure keeps the direction of the undeformed face when **Linearity** is **Linear**, as in CalculiX and in hand calculations. In a **Non-linear** analysis, a buckling analysis and a frequency analysis under load, it turns with the face.
+
+Cases generated before this was corrected let the pressure turn in linear analyses too. Where the pressed face rotates, their displacements and stresses are wrong, sometimes by a lot: generate and run them again. A bracket of FreeCAD's moved 9.9 mm instead of 11.5 mm. Faces that do not rotate, and point, line and surface loads, are not affected.
+
+A pressure on an axisymmetric body still turns with its line, because Kratos has no other condition for it. This matters where the pressed line rotates. The `pressure` item of `verify-structural` checks that a pressure on the end of a bar does not change its bending.
+
 ## Axisymmetric bodies
 
 A body of revolution (a shaft, a pipe, a pressure vessel) needs only half its section. Draw it in the XY plane with the axis on Y and the radius along X, all at X ≥ 0. Choose an **Axisymmetric** element formulation and the `linear_elastic_axisym` law, and hold X at zero on the axis.

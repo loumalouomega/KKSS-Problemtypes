@@ -32,6 +32,12 @@ End Conditions
 `, 3), ["LineLoadCondition3D2N", "LineLoadCondition3D3N", "SurfaceLoadCondition3D3N"]);
 });
 
+test("edges beside faces follow the faces' small-displacement name", () => {
+  const model = mesh("Begin Conditions LineCondition3D2N\n1 0 1 2\nEnd Conditions\nBegin Conditions SurfaceCondition3D3N\n3 0 1 2 4\nEnd Conditions\n");
+  const naming = resolveMeshNaming(structural.decl, { elementBase: "SmallDisplacementElement", analysisType: "linear" }, 3);
+  assert.deepEqual(adaptMeshNames(model, { conditions: naming.conditions }, 3).model.blocks.map((b) => b.name), ["SmallDisplacementLineLoadCondition3D2N", "SmallDisplacementSurfaceLoadCondition3D3N"]);
+});
+
 test("a flat model's edges are named as before", () => {
   assert.deepEqual(names("Begin Conditions LineCondition2D2N\n1 0 1 2\nEnd Conditions\n", 2), ["LineLoadCondition2D2N"]);
 });

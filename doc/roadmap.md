@@ -30,6 +30,10 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 
 **Delivered (131).** [Hinged ends](./guide/simulation.md#hinged-member-ends) of beam members, for linear static cases with two-node CrLinear beams. A stiffness check of the whole frame refuses hinges that leave it loose and names a node that can move. Item 131 of `verify-structural` compares 2D and 3D beams with their closed solutions. Hinges in dynamic and nonlinear analyses stay out: the beams used there ignore them.
 
+**Delivered (163).** [Pressure in a linear analysis](./guide/simulation.md#pressure-in-a-linear-analysis) keeps its direction. Kratos' plain load conditions turn a pressure with its face even when the analysis is linear, so earlier linear results with a surface pressure on a face that rotates are wrong. FreeCAD's pressed bracket moved 13 % too little. Found by comparing with CalculiX. **Open:** Kratos has no such condition for axisymmetric line loads, so a pressure on an axisymmetric body still turns.
+
+**Delivered (164).** [FreeCAD simulation set-ups](./guide/running-a-case.md#cad-handoff) arrive as suggested conditions with their values, and material cards with their own properties.
+
 **Delivered (161).** [Axisymmetric bodies](./guide/simulation.md#axisymmetric-bodies): line loads and pressures now act on the whole circumference. They were applied without the factor 2πr, so earlier results with them are wrong. Found while preparing FreeCAD's stepped shaft as a benchmark.
 
 **Delivered (156).** [Keep solid and Keep empty](./guide/optimization.md#keep-parts-of-a-topology-design-solid-or-empty) hold regions of a topology design at the heaviest or lightest material. The generated control sets them after each update and gives them no derivative. The filter's own damping would also slow the design beside a region, and an element left out of the design is no longer weighed by it. The check also repaired constrained runs, which stopped at the first iteration when their limits already held, and responses that were taken on the deformed mesh.

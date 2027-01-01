@@ -257,6 +257,14 @@ Kratos 10.4 no actualiza las velocidades angulares en cálculos implícitos. Con
 
 Las vigas de Timoshenko para pequeños desplazamientos no tienen masa en Kratos. Los análisis dinámicos, de valores propios y armónicos las rechazan; usa **Beam small displacements (corotational)**.
 
+## Presión en un análisis lineal
+
+Una presión conserva la dirección de la cara sin deformar cuando **Linearity** es **Linear**, como en CalculiX y en los cálculos a mano. En un análisis **Non-linear**, de pandeo o de frecuencias bajo carga, gira con la cara.
+
+Los casos generados antes de esta corrección dejaban girar la presión también en los análisis lineales. Donde la cara presionada gira, sus desplazamientos y tensiones son erróneos, a veces mucho: genérelos y ejecútelos de nuevo. Una pieza curva de FreeCAD se movía 9,9 mm en lugar de 11,5 mm. No afecta a las caras que no giran ni a las cargas puntuales, de línea y de superficie.
+
+Una presión sobre un cuerpo axisimétrico sigue girando con su línea, porque Kratos no tiene otra condición para ella. Importa donde la línea presionada gira. El ítem `pressure` de `verify-structural` comprueba que una presión en el extremo de una barra no cambia su flexión.
+
 ## Cuerpos axisimétricos
 
 Un cuerpo de revolución (un eje, un tubo, un recipiente a presión) solo necesita media sección. Dibújela en el plano XY con el eje en Y y el radio en X, siempre con X ≥ 0. Elija una formulación de elemento **Axisymmetric** y la ley `linear_elastic_axisym`, y fije X a cero en el eje.

@@ -54,6 +54,7 @@ const LINE_CELLS = new Set([3, 21]);
  */
 const EDGE_BASE: Record<string, string | null> = {
   SurfaceLoadCondition: "LineLoadCondition",
+  SmallDisplacementSurfaceLoadCondition: "SmallDisplacementLineLoadCondition",
   SurfaceCondition: null,
   WallCondition: null,
 };
