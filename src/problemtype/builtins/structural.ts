@@ -110,6 +110,9 @@ export const STRUCTURAL_SHELL_FORMULATIONS: ReadonlySet<string> = new Set(
   FORMULATIONS.filter((f) => f.kind === "shell").map((f) => f.value)
 );
 
+/** Formulations of a solid, whose elements carry a stress at their integration points. */
+export const STRUCTURAL_SOLID_FORMULATIONS: ReadonlySet<string> = new Set(ofKind("solid", "axisym"));
+
 /** A `when` rule offering a law only while the chosen formulation is one of `values`. */
 const forFormulations = (...values: string[]): VisibleRule => ({ field: "elementBase", oneOf: values });
 

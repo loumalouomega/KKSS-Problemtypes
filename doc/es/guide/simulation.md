@@ -257,6 +257,20 @@ Kratos 10.4 no actualiza las velocidades angulares en cálculos implícitos. Con
 
 Las vigas de Timoshenko para pequeños desplazamientos no tienen masa en Kratos. Los análisis dinámicos, de valores propios y armónicos las rechazan; usa **Beam small displacements (corotational)**.
 
+## Tensión en los nodos
+
+Kratos toma la tensión en un nodo, como `VON_MISES_STRESS`, como una media de los puntos de integración que lo rodean. Esos puntos están dentro de los elementos, así que una tensión que crece hacia un borde o un agujero sale demasiado baja allí. En una tira a flexión con dos elementos cuadráticos en su canto, el borde marca 14,0 MPa donde la tensión exacta es 21,0 MPa.
+
+Por eso un caso estructural estático con elementos sólidos escribe también `RECOVERED_STRESS`, el tensor de tensiones completo en los nodos. Dentro de cada elemento, la tensión se extiende desde los puntos de integración hasta los nodos. Después se hace la media de los elementos de un mismo material. Donde se unen dos materiales se conserva el que tiene mayor tensión de von Mises. Elija `RECOVERED_STRESS` en el panel **Field** y, en él, **von Mises** u otra medida.
+
+- **Output ▸ stress at the nodes** lo activa o lo desactiva. En un análisis dinámico está desactivado hasta que lo active.
+- Los elementos cuadráticos son los que más ganan. Los triángulos y tetraedros lineales tienen una sola tensión en todo el elemento, así que no hay nada que extender: refínelos o use elementos cuadráticos.
+- En una esquina entrante viva la tensión no tiene límite. Sigue creciendo al refinar la malla, se lea como se lea.
+- En deformación plana, la ley elástica lineal incluye la tensión perpendicular al plano. El `VON_MISES_STRESS` de Kratos no la incluye y sale demasiado alto. Con otras leyes de deformación plana no se escribe `RECOVERED_STRESS`.
+- En Kratos 10.4.3, el prisma de 15 nodos y la pirámide de 13 nodos no pueden seguir un desplazamiento cuadrático en todas las direcciones. Espere menos de ellos que de los demás elementos cuadráticos.
+
+Comprobado con Kratos 10.4.3 mediante `scripts/verify-structural/run.mjs --item surface`: las tiras a flexión son exactas en todos los nodos, y NAFEMS LE1 con 96 elementos da 92,58 MPa frente a los 92,7 publicados. El valor propio de Kratos allí es 68,6.
+
 ## Presión sobre un cuerpo 2D
 
 Una **Surface pressure** sobre los bordes de un cuerpo plano está en pascales y, si es positiva, empuja el cuerpo, igual que sobre una cara 3D. El orden de los nodos del borde no importa. Kratos la lee como una fuerza por longitud de borde cuyo signo depende de ese orden. Por eso Generate multiplica el valor por el **Thickness** del cuerpo que hay detrás de los bordes y da la vuelta a los bordes que lo necesiten en la malla del caso. La malla original no cambia.

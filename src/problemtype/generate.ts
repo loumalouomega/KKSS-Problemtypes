@@ -57,7 +57,7 @@ import { parseTableText as parseTableData } from "./materialTables";
 import { validateFluidTimeStepping } from "./timeStepEstimate";
 import { adviseElementSize } from "./sizeAdvice";
 import { DEM_CLUSTER_CUSTOM, DEM_CLUSTER_LAW, demClusterBaseName } from "./builtins/demClusters";
-import { STRUCTURAL_SHELL_FORMULATIONS } from "./builtins/structural";
+import { STRUCTURAL_SHELL_FORMULATIONS, STRUCTURAL_SOLID_FORMULATIONS } from "./builtins/structural";
 import { stepTableProblems } from "./stepTable";
 import { collectionProblems, resolveCollections } from "./collections";
 import { applicationCheckPy, declaredPythonModules, requiredApplications } from "./applications";
@@ -67,6 +67,7 @@ import { resolveStateExpressions } from "./caseExpressions";
 import { caseEndTime, resolveStateTables } from "./caseTables";
 import { collectFieldSources, fieldSourceField, fieldSourceHold, HELD_FIELD_MODULE, isFieldSourcedAssignment } from "./fieldSource";
 import { heldFieldProcess, heldFieldPy, heldFieldValues } from "./heldField";
+import { addSurfaceStress, SURFACE_STRESS_MODULE, surfaceStressPy, surfaceStressRefusal, wantsSurfaceStress } from "./surfaceStress";
 import { computePartMeasures } from "../parser/partMeasuresHost";
 import { parsePlyRows, plyZCoordinates } from "../parser/laminate";
 import { renamedParts, withKratosPartNames } from "./importedMesh";
@@ -761,6 +762,12 @@ export async function generateCase(
   // One materials document per domain (a coupled case) or the single one.
   const extraFiles: { name: string; content: string }[] = [];
   let lumped = lumpRotationalMass(projectParameters);
+  if (decl.id.replace(/_py$/, "") === "structural" && wantsSurfaceStress(state, values)) {
+    const refusal = surfaceStressRefusal(ctx, state, STRUCTURAL_SOLID_FORMULATIONS);
+    if (refusal === undefined) {
+      if (addSurfaceStress(projectParameters, ctx)) extraFiles.push({ name: `${SURFACE_STRESS_MODULE}.py`, content: surfaceStressPy() });
+    } else if (state.output.surfaceStress) warnings.push(`The stress at the nodes is not written: ${refusal}.`);
+  }
   if (!isMultistage && isolateFaceFlux(projectParameters, warnings)) extraFiles.push({ name: `${FACE_FLUX_MODULE}.py`, content: faceFluxProcessPy() });
   let materials: JsonObject;
   let materialsFileName = decl.materialsFileName;

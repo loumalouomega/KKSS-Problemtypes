@@ -277,6 +277,20 @@ Kratos 10.4 does not update angular velocities in implicit runs. With its usual 
 
 Timoshenko beams for small displacements have no mass in Kratos. Dynamic, eigenvalue and harmonic analyses refuse them; use **Beam small displacements (corotational)**.
 
+## Stress at the nodes
+
+Kratos takes the stress at a node, such as `VON_MISES_STRESS`, as an average over the integration points around it. Those points lie inside the elements, so a stress that rises towards an edge or a hole reads too low there. On a strip in bending with two quadratic elements through its depth, the edge reads 14.0 MPa where the exact stress is 21.0 MPa.
+
+A static structural case with solid elements therefore also writes `RECOVERED_STRESS`, the whole stress tensor at the nodes. Inside each element the stress is extended from the integration points to the nodes. It is then averaged over the elements of one material. Where two materials meet, the one with the higher von Mises stress is kept. Pick `RECOVERED_STRESS` in the **Field** panel and choose **von Mises** or another measure of it.
+
+- **Output ▸ stress at the nodes** switches it on or off. In a dynamic analysis it is off until you switch it on.
+- Quadratic elements gain the most. Linear triangles and tetrahedra have one stress for the whole element, so there is nothing to extend: refine them or use quadratic elements.
+- At a sharp inner corner the stress has no limit. It keeps rising as you refine the mesh, with any way of reading it.
+- In plane strain the stress across the plane is included for the linear elastic law. Kratos's own `VON_MISES_STRESS` leaves it out and reads too high. With other plane strain laws `RECOVERED_STRESS` is not written.
+- In Kratos 10.4.3 the 15-node prism and the 13-node pyramid cannot follow a quadratic displacement in every direction. Expect less from them than from the other quadratic elements.
+
+Checked with Kratos 10.4.3 by `scripts/verify-structural/run.mjs --item surface`: bent strips are exact at every node, and NAFEMS LE1 with 96 elements gives 92.58 MPa against the published 92.7. Kratos's own value there is 68.6.
+
 ## Pressure on a 2D body
 
 A **Surface pressure** on the edges of a plane body is in pascals and pushes on the body when it is positive, as it does on a 3D face. The order of an edge's nodes does not matter. Kratos itself reads it as a force per length of edge whose sign depends on that order. Generate therefore multiplies the value by the **Thickness** of the body behind the edges and turns edges around in the case mesh where needed. Your own mesh is not changed.
