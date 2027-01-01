@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: loumalouomega/VSCode-MDPA-Preview
-          ref: 3df5e637a5ec39a9f35438dece859d3f62a82635
+          ref: 456c5a8d2f06311a16168cc81b7a781fcd5e0e7a
           path: mesh
           persist-credentials: false
       - uses: actions/checkout@v4
@@ -48,9 +48,12 @@ jobs:
       - run: npm run typecheck --prefix mesh-host
       - run: npm run build:tests --prefix mesh-host
       - run: node problemtypes/catalog.mjs mesh-host
-      - name: Run case and solver integration tests
+      # The whole suite, not a list: two viewer tests failed in every assembled
+      # host without this workflow noticing. Two files at a time, as Mesh does,
+      # because each one may load a Wasm kernel.
+      - name: Run the assembled host's tests
         working-directory: mesh-host
-        run: node --test --test-concurrency=2 out/test/{problemtype*,case*,materialCatalog,handoff*,contact,industrialPortal,cyclicSymmetry,flowgraph*,manualMpc,verifyFluid}.test.js
+        run: node --test --test-reporter=spec --test-concurrency=2 "out/test/**/*.test.js"
       - name: Build English and Spanish documentation
         working-directory: mesh-host
         run: |
