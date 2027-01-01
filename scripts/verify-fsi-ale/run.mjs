@@ -142,7 +142,7 @@ async function main() {
   }
 
   const { parseCaseJson, serializeCase, caseFilePath } = out("problemtype/caseFile.js");
-  const { caseRun } = out("mcp/tools.js");
+  const { caseRun } = out("mcp/caseTools.js");
   const { meshAleQuality } = out("mcp/tools.js");
   const { parseMeshFile } = out("parser/meshFileParser.js");
   const parsed = parseCaseJson(fs.readFileSync(stateFile, "utf8"));

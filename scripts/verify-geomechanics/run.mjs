@@ -20,7 +20,7 @@ const out = (p) => require(path.join(ROOT, "out", p));
 
 const { serializeCase, caseFilePath } = out("problemtype/caseFile.js");
 const { defaultCaseState } = out("problemtype/api.js");
-const { caseRun } = out("mcp/tools.js");
+const { caseRun } = out("mcp/caseTools.js");
 const { parseMeshFile } = out("parser/meshFileParser.js");
 const { probeKratosApplications } = out("problemtype/kratosAppProbe.js");
 const { computeKratosEnv } = out("problemtype/kratosEnv.js");

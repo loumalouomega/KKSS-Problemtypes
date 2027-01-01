@@ -283,7 +283,7 @@ async function main() {
   const { generateCase } = out("problemtype/generate.js");
   const { parseConvergenceJsonl, summarizeConvergence } = out("problemtype/convergence.js");
   const { readConvergence } = out("problemtype/convergenceFile.js");
-  const { caseRun, caseStatus, caseMonitors, caseConvergence, caseGenerate } = out("mcp/tools.js");
+  const { caseRun, caseStatus, caseMonitors, caseConvergence, caseGenerate } = out("mcp/caseTools.js");
   const { LIVE_MONITORS_OUTPUT } = out("problemtype/liveMonitorConstants.js");
   const { readLiveMonitors } = out("problemtype/monitorsFile.js");
 

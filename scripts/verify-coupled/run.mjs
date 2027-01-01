@@ -119,7 +119,7 @@ function countFrames(dir, prefix) {
 
 async function runIsolated(label, state, mokMesh, opts, root) {
   const { serializeCase, caseFilePath } = out("problemtype/caseFile.js");
-  const { caseRun, caseStatus } = out("mcp/tools.js");
+  const { caseRun, caseStatus } = out("mcp/caseTools.js");
   const sourceDir = path.join(root, "sources", label);
   fs.rmSync(sourceDir, { recursive: true, force: true });
   fs.mkdirSync(sourceDir, { recursive: true });

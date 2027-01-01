@@ -156,7 +156,7 @@ async function main() {
   const { serializeCase, caseFilePath } = out("problemtype/caseFile.js");
   const { readAnalysisResults } = out("problemtype/analysisResults.js");
   const { SEVERAL_FACES_LIMIT } = out("problemtype/particleStructure.js");
-  const { caseRun } = out("mcp/tools.js");
+  const { caseRun } = out("mcp/caseTools.js");
   const applications = ["DEMApplication", "StructuralMechanicsApplication", "CoSimulationApplication", "MappingApplication"];
   const envDelta = computeKratosEnv({ platform: process.platform, installPath: opts.install ?? "", extraEnv: {}, base: {} });
   const probe = await probeKratosApplications({ python: opts.python, envDelta, applications, cwd: root, timeoutMs: 60000 });
