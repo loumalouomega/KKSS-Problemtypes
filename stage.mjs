@@ -10,6 +10,8 @@ const mesh = resolve(process.argv[2] ?? 'mesh');
 const parent = dirname(mesh);
 const host = join(parent, 'mesh-host');
 const marker = '.kkss-generated';
+// These check the viewer's own .github folder, which the host does not get.
+const viewerOnly = new Set(['src/test/workflows.test.ts']);
 const retained = new Set(['node_modules', 'out', 'dist', 'media']);
 if (mesh === host || !existsSync(join(mesh, 'src/previewSession.ts'))) throw Error('Expected the standalone Mesh checkout');
 if (existsSync(host) && (lstatSync(host).isSymbolicLink() || existsSync(join(host, '.git')) ||
@@ -24,7 +26,7 @@ try {
     if (src === mesh) return true;
     const rel = src.slice(mesh.length + 1).replaceAll('\\', '/');
     // Older checkouts may still contain ignored files from in-place staging.
-    return !skip.has(basename(src)) && !paths.includes(rel) && !/\.(vsix|pyc)$/.test(src) && !lstatSync(src).isSymbolicLink();
+    return !skip.has(basename(src)) && !viewerOnly.has(rel) && !paths.includes(rel) && !/\.(vsix|pyc)$/.test(src) && !lstatSync(src).isSymbolicLink();
   }});
   // Shared entry points are checked against the pinned viewer before publishing
   // any generated files. A conflicting viewer update must fail at this step.
