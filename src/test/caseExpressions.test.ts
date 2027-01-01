@@ -137,7 +137,7 @@ test("the parameters table previews each line and names the one that does not ev
 });
 
 test("problemtype_describe reports the unit each numeric field takes", async () => {
-  const { problemtypeDescribe } = await import("../mcp/tools");
+  const { problemtypeDescribe } = await import("../mcp/caseTools");
   const d = (await problemtypeDescribe({ problemtype: "structural" })) as {
     fieldUnits: { materialLaws: Record<string, Record<string, string>> };
     expressions: string;

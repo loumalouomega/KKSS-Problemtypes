@@ -7,7 +7,7 @@ import * as path from "node:path";
 import test from "node:test";
 
 import { runQuantity, runQuantityToCsv } from "../problemtype/runQuantity";
-import { caseCompare, caseRunQuantity } from "../mcp/tools";
+import { caseCompare, caseRunQuantity } from "../mcp/caseTools";
 import { numericParameterPaths, runQuantityPlotRecipe } from "../problemtype/runQuantityPlot";
 import { collectPlot } from "../parser/plot/sources";
 import { validatePlotRecipe } from "../parser/plot/recipe";

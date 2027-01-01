@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { caseExportResults } from "../mcp/tools";
+import { caseExportResults } from "../mcp/caseTools";
 import { parseCaseJson, serializeCase } from "../problemtype/caseFile";
 import { defaultCaseState } from "../problemtype/api";
 import { shouldAutoExport, normalizeExportFormats } from "../problemtype/resultExport";
@@ -84,7 +84,7 @@ test("a conversion is noted in an ended run's sidecar and case_status reports it
   const { dir, mesh } = makeCase();
   const { serializeRun, parseRunJson } = await import("../problemtype/runFile");
   const { runFilePath } = await import("../problemtype/caseFile");
-  const { caseStatus } = await import("../mcp/tools");
+  const { caseStatus } = await import("../mcp/caseTools");
   fs.writeFileSync(
     runFilePath(mesh),
     serializeRun({

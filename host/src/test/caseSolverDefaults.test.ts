@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { caseValidate } from "../mcp/tools";
+import { caseValidate } from "../mcp/caseTools";
 import { defaultCaseState } from "../problemtype/api";
 import { structural } from "../problemtype/builtins/structural";
 import { checkSolverDefaults, type DefaultsReport } from "../problemtype/solverDefaults";

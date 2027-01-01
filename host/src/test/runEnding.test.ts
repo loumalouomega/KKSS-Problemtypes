@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { caseRun, caseStatus } from "../mcp/tools";
+import { caseRun, caseStatus } from "../mcp/caseTools";
 import { isPidAlive } from "../problemtype/runProcess";
 
 for (const [script, status, state] of [["", "finished", "succeeded"], ["process.exit(3)", "failed", "failed"]] as const) {

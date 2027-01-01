@@ -5,7 +5,8 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { icosphere } from "./fixtures/shapes";
 import { writeMeshFile } from "../parser/writers/meshWriter";
-import { windTunnelPlanTool, windTunnelGenerate, meshCapabilities } from "../mcp/tools";
+import { meshCapabilities } from "../mcp/tools";
+import { windTunnelPlanTool, windTunnelGenerate } from "../mcp/caseTools";
 
 const request = (bodyPath: string) => ({
   bodyPath,

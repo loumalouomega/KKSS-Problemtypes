@@ -17,7 +17,7 @@ import type { MdpaModel } from "../parser/types";
 import { MonitorDefinition, monitorsToCsv, summarizeMonitor, validateMonitor } from "../problemtype/monitors";
 import { evaluateMonitors, findMonitorCases, monitorTables } from "../problemtype/monitorsFile";
 import { EXECUTION_FILE, type ExecutionReceipt } from "kkss-common/runReceipt";
-import { caseMonitors } from "../mcp/tools";
+import { caseMonitors } from "../mcp/caseTools";
 import { flowDuct } from "./fixtures/shapes";
 
 const at = (x: number, y: number, z: number): MonitorDefinition => ({ id: "pt", name: "Probe", source: { type: "point", variable: "PRESSURE", coordinates: [x, y, z] } });

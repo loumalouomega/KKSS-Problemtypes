@@ -1,0 +1,97 @@
+/* --- Embedded Flowgraph editor pane ------------------------------------- */
+#flowgraph-resizer {
+  flex: 0 0 5px;
+  cursor: row-resize;
+  background: var(--vscode-panel-border, rgba(128, 128, 128, 0.35));
+}
+
+#viewport.flowgraph-vertical #flowgraph-resizer {
+  cursor: col-resize;
+}
+
+#flowgraph-resizer:hover,
+#flowgraph-resizer.dragging {
+  background: var(--vscode-sash-hoverBorder, var(--vscode-focusBorder, #007fd4));
+}
+
+#flowgraph-pane {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 40%;
+  background: var(--vscode-editor-background, #1e1e1e);
+  overflow: hidden;
+}
+
+#flowgraph-header {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-s-2);
+  padding: var(--ui-s-0) var(--ui-s-2);
+  font-size: var(--ui-fs-md);
+  border-bottom: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.35));
+}
+
+.flowgraph-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-s-1);
+  opacity: 0.85;
+}
+
+.flowgraph-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-s-0);
+}
+
+#flowgraph-orient,
+#flowgraph-hide {
+  background: transparent;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  padding: var(--ui-s-0);
+  display: inline-flex;
+  align-items: center;
+}
+
+#flowgraph-orient:hover,
+#flowgraph-hide:hover {
+  color: var(--vscode-focusBorder, #007fd4);
+}
+
+/* Floating chip shown over the mesh view when the pane is collapsed. */
+#flowgraph-restore {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-s-1);
+  padding: 4px 10px;
+  font-size: var(--ui-fs-md);
+  cursor: pointer;
+  color: var(--vscode-button-foreground, #fff);
+  background: var(--vscode-button-background, #0e639c);
+  border: 1px solid var(--vscode-button-border, transparent);
+  border-radius: var(--ds-radius-md);
+}
+
+#flowgraph-restore:hover {
+  background: var(--vscode-button-hoverBackground, #1177bb);
+}
+
+#flowgraph-frame {
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  background: var(--vscode-editor-background, #fff);
+}

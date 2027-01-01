@@ -16,8 +16,8 @@
 
 import * as path from "node:path";
 
-import { windTunnelGenerate, windTunnelPlanTool } from "./mcp/tools";
-import type { WindTunnelRequest } from "./mcp/tools";
+import { windTunnelGenerate, windTunnelPlanTool } from "./mcp/caseTools";
+import type { WindTunnelRequest } from "./mcp/caseTools";
 import type { PlotExecution } from "./parser/plot/types";
 
 export interface WindTunnelHostDeps {
