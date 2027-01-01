@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 
 import { PREPARATION_FILE, parsePreparationReport } from "./preparation";
 import { readExecution } from "./runReceiptWriter";
-import { terminalExecution } from "./runReceipt";
+import { terminalExecution } from "kkss-common/runReceipt";
 import type { CaseState, RestartState } from "./types";
 import { supportsRestart } from "./restart";
 import type { PreparationRestart } from "./preparation";

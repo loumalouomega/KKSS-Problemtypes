@@ -18,7 +18,7 @@ import { createHash } from "node:crypto";
 
 import { compareRuns } from "../problemtype/runCompare";
 import { renderRunComparisonMarkdown } from "../problemtype/runComparisonReport";
-import type { ExecutionReceipt } from "../problemtype/runReceipt";
+import type { ExecutionReceipt } from "kkss-common/runReceipt";
 
 const NOW = Date.parse("2026-10-19T12:00:00.000Z");
 const hash = (value: string): string => createHash("sha256").update(value).digest("hex");

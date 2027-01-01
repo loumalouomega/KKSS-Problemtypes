@@ -21,7 +21,7 @@
  *
  * The grammar is `sizeExpr.ts`'s own parser (never `eval`). Pure module.
  */
-import { parseSizeExpr } from "../parser/sizeExpr";
+import { parseSizeExpr } from "kkss-common/sizeExpr";
 import { unitFactor, unitOfField } from "./materialCatalog";
 import { caseEndTime } from "./caseTables";
 import type { CaseState, FieldSpec, JsonValue, ProblemtypeDeclaration } from "./types";

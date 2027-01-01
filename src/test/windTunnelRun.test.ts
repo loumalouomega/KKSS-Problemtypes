@@ -7,7 +7,7 @@ import { icosphere } from "./fixtures/shapes";
 import { planWindTunnel, wakeSizeExpr } from "../problemtype/windTunnel/plan";
 import { runWindTunnel } from "../problemtype/windTunnel/run";
 import { parseMdpaFile } from "../parser/mdpaParser";
-import { validateSizeExpr } from "../parser/sizeExpr";
+import { validateSizeExpr } from "kkss-common/sizeExpr";
 import { generateCase } from "../problemtype/generate";
 import { planCaseMesh } from "../problemtype/caseMesh";
 import { preflightCase } from "../problemtype/preflight";

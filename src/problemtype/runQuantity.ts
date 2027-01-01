@@ -13,7 +13,7 @@
  */
 import * as path from "node:path";
 import { readRunEvidence, flatten } from "./runCompare";
-import { terminalExecution } from "./runReceipt";
+import { terminalExecution } from "kkss-common/runReceipt";
 import { evaluateMonitors } from "./monitorsFile";
 import type { MonitorDefinition } from "./monitors";
 

@@ -37,7 +37,7 @@ import {
   type ExecutionArtifact,
   type ExecutionReceipt,
   type ExecutionState,
-} from "./runReceipt";
+} from "kkss-common/runReceipt";
 import { freezeExecutionResult } from "./runResultInventory";
 
 /** The receipt's owning request: what a later reader must echo to claim it. */

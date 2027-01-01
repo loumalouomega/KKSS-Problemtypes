@@ -15,7 +15,7 @@ import * as path from "node:path";
 import test from "node:test";
 
 import { compareRuns, diffSettings, readRunEvidence } from "../problemtype/runCompare";
-import type { ExecutionReceipt } from "../problemtype/runReceipt";
+import type { ExecutionReceipt } from "kkss-common/runReceipt";
 import type { PreparationReport } from "../problemtype/preparation";
 import { createHash } from "node:crypto";
 

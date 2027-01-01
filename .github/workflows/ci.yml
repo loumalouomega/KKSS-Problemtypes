@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: loumalouomega/VSCode-MDPA-Preview
-          ref: 6b66fc25736f910c685e713f6b29a9226548a6a0
+          ref: 3df5e637a5ec39a9f35438dece859d3f62a82635
           path: mesh
           persist-credentials: false
       - uses: actions/checkout@v4
@@ -23,11 +23,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      # CAD imports the shared sources directly, before any host is staged.
+      - run: npm ci --ignore-scripts --prefix problemtypes
       - run: npm test --prefix problemtypes
       - name: Assemble outside the viewer checkout
         run: |
-          # CAD imports the shared sources directly, before any host is staged.
-          cmp problemtypes/src/parser/sizeExpr.ts mesh/src/parser/sizeExpr.ts
           node problemtypes/stage.mjs mesh
           test -z "$(git -C mesh status --porcelain --ignored)"
           test -f mesh-host/src/ptController.ts

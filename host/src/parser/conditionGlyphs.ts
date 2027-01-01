@@ -16,7 +16,7 @@ import { subModelPartNodeIds } from "../parser/subModelPartExtract";
 import { findSubModelPart } from "../parser/subModelPartExtract";
 import { evaluateParameters, kratosFunctionPlan, resolveFieldExpression } from "../problemtype/caseExpressions";
 import { interpolateRows, isTableValue, parseTableText } from "../problemtype/caseTables";
-import { parseSizeExpr } from "../parser/sizeExpr";
+import { parseSizeExpr } from "kkss-common/sizeExpr";
 import { rollerNormal } from "../problemtype/rollerNormal";
 import { MEMBER_HINGES, hingedEnds } from "../problemtype/memberHinges";
 import { RESTS_ON, floorOf } from "../problemtype/restsOn";

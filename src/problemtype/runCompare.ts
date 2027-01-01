@@ -26,7 +26,7 @@ import {
   terminalExecution,
   type ExecutionArtifact,
   type ExecutionReceipt,
-} from "./runReceipt";
+} from "kkss-common/runReceipt";
 import { PREPARATION_FILE, parsePreparationReport, type PreparationReport } from "./preparation";
 import { stageLabels } from "./outputDiscovery";
 
