@@ -72,6 +72,7 @@ import { parsePlyRows, plyZCoordinates } from "../parser/laminate";
 import { renamedParts, withKratosPartNames } from "./importedMesh";
 import { applyRemoteLoad, faceQuadrature, isRemoteLoad } from "./remoteLoad";
 import { applyCylinderLoad, cylinderLoadKind } from "./cylinderLoad";
+import { applyPressureThickness, pressureBodies, pressureParts, pressureThickness } from "./edgePressure";
 import { applyTotalLoad, isTotalLoad, LoadMeasure } from "./totalLoad";
 import { periodicPairProblems } from "./periodicCheck";
 import { DEFAULT_PRIMARY_DOCUMENT, DEFAULT_DRIVER_SCRIPT } from "./documentNames";
@@ -214,6 +215,8 @@ export function buildGenContext(
     ctx.partMeasures = computePartMeasures(model, revolveAbout ? { revolveAbout } : {}).parts;
     if (revolveAbout) ctx.revolvedMeasures = true;
   }
+  const pressed = domainSize === 2 ? pressureParts(decl.conditions, state.assignments) : [];
+  if (pressed.length) ctx.pressureBodies = pressureBodies(model, pressed, state.materials);
   const remote = state.assignments.filter((a) => isRemoteLoad(a.conditionId) || cylinderLoadKind(a.conditionId));
   if (remote.length) ctx.remoteFaces = Object.fromEntries(remote.map((a) => [a.smpPath, faceQuadrature(model, a.smpPath)]));
   if (decl.domains && decl.domains.length > 0) {
@@ -504,6 +507,11 @@ export async function buildProcesses(
     if (isRemoteLoad(cond.id)) process = applyRemoteLoad(process, a, ctx.remoteFaces?.[a.smpPath]);
     const cylinder = cylinderLoadKind(cond.id);
     if (cylinder) process = applyCylinderLoad(cylinder, process, a, ctx.remoteFaces?.[a.smpPath], warnings);
+    const bodies = ctx.pressureBodies?.[a.smpPath];
+    if (bodies && pressureParts([cond], [a]).length) {
+      const thickness = pressureThickness(`${cond.label} on ${a.smpPath}`, bodies, decl.materialLaws, ctx.materials);
+      process = applyPressureThickness(process, thickness, !!ctx.collections?.parameters);
+    }
     if (isTotalLoad(a)) {
       const applied = applyTotalLoad(process, a, ctx.partMeasures, ctx.revolvedMeasures);
       process = applied.process;

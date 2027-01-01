@@ -257,6 +257,14 @@ Kratos 10.4 no actualiza las velocidades angulares en cálculos implícitos. Con
 
 Las vigas de Timoshenko para pequeños desplazamientos no tienen masa en Kratos. Los análisis dinámicos, de valores propios y armónicos las rechazan; usa **Beam small displacements (corotational)**.
 
+## Presión sobre un cuerpo 2D
+
+Una **Surface pressure** sobre los bordes de un cuerpo plano está en pascales y, si es positiva, empuja el cuerpo, igual que sobre una cara 3D. El orden de los nodos del borde no importa. Kratos la lee como una fuerza por longitud de borde cuyo signo depende de ese orden. Por eso Generate multiplica el valor por el **Thickness** del cuerpo que hay detrás de los bordes y da la vuelta a los bordes que lo necesiten en la malla del caso. La malla original no cambia.
+
+Los bordes de cuerpos con distinto espesor necesitan una parte para cada cuerpo; Generate rechaza una presión sobre una parte que los mezcle. Un borde que también pertenece a un par de contacto no se gira, y un aviso lo indica. Una **Line load** sigue estando en newtons por metro de borde.
+
+Los casos generados antes de esta corrección no tenían en cuenta el espesor, y una presión podía tirar donde debía empujar. Si un caso 2D con presión tiene un espesor distinto de 1 m, o sus bordes se movieron al revés, genérelo y ejecútelo de nuevo. Quite el espesor o el signo menos que hubiera añadido a la presión para compensarlo. Los casos 3D no están afectados.
+
 ## Presión en un análisis lineal
 
 Una presión conserva la dirección de la cara sin deformar cuando **Linearity** es **Linear**, como en CalculiX y en los cálculos a mano. En un análisis **Non-linear**, de pandeo o de frecuencias bajo carga, gira con la cara.

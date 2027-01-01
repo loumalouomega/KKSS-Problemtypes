@@ -858,7 +858,7 @@ CONDITIONS = [
                       "interval": [0, "End"],
                   },
               },
-              help="Pressure on boundary faces (3D) or lines (2D).", category="loads", icon="ptLoad"),
+              help="Force per area on boundary faces (3D) or edges (2D). A positive value pushes on the body.", category="loads", icon="ptLoad"),
 ]
 
 MATERIAL_LAWS = [
