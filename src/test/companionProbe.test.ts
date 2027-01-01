@@ -1,27 +1,11 @@
-/** Optional Python companion discovery (roadmap item 11): marker parsing, the spawn boundary, and the mesh_capabilities report. */
+/** Optional Python companion discovery (roadmap item 11): the mesh_capabilities report. KKSS-Common tests the probe itself. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { parseCompanionOutput, probeCompanion } from "../problemtype/companionProbe";
 import { meshCapabilities } from "../mcp/tools";
-
-test("parseCompanionOutput reads the marker line behind banner noise", () => {
-  const stdout = [
-    "  ___  _   _      _",
-    "KKSS_COMPANION_PROBE " + JSON.stringify({ meshio: { version: "5.3.5", writers: ["vtu", "abaqus"], readers: ["vtu"] }, meshioplusplus: null, zarr: "3.0.0" }),
-    "",
-  ].join("\n");
-  const r = parseCompanionOutput(stdout);
-  assert.ok(r);
-  assert.equal(r.available, true);
-  assert.equal(r.meshio?.version, "5.3.5");
-  assert.equal(r.zarr, "3.0.0");
-  assert.equal(parseCompanionOutput("no marker here"), undefined);
-  assert.equal(parseCompanionOutput("KKSS_COMPANION_PROBE {not json"), undefined);
-});
 
 function findPython(): string | undefined {
   for (const cmd of ["python3", "python"]) {
@@ -59,21 +43,8 @@ function fakeCompanion(t: { after: (fn: () => void) => void }, writers: string[]
   });
 }
 
-test("probeCompanion reports a python that cannot start without throwing", async () => {
-  const missing = await probeCompanion({ python: path.join(os.tmpdir(), "definitely-not-a-python-binary") });
-  assert.equal(missing.available, false);
-  assert.match(missing.unavailable ?? "", /could not start/);
-});
-
 // The Python half runs under a real interpreter, skipped (reported, not
 // passed) when none is installed, as applications.test.ts does.
-test("probeCompanion runs the configured python and reports what it can import", { skip: !PYTHON }, async (t) => {
-  fakeCompanion(t, ["vtu", "pmsh"]);
-  const r = await probeCompanion({ python: PYTHON! });
-  assert.equal(r.available, true);
-  // The probe reports the writer map's keys sorted.
-  assert.deepEqual(r.meshio?.writers, ["pmsh", "vtu"]);
-});
 
 test("mesh_capabilities reports an absent companion honestly", async () => {
   const none = (await meshCapabilities({ companionPython: path.join(os.tmpdir(), "definitely-not-a-python-binary") })) as {
@@ -127,55 +98,6 @@ function fakeCompanionCapabilities(t: { after: (fn: () => void) => void }, opts:
     fs.rmSync(root, { recursive: true, force: true });
   });
 }
-
-test("parseCompanionOutput retains python, dependency errors and capability reports", () => {
-  const marker = "KKSS_COMPANION_PROBE " + JSON.stringify({
-    python: { version: "3.12.4", executable: "/usr/bin/python3" },
-    dependencies: {
-      zarr: { package: "zarr", module: "zarr", available: true, version: "3.4.2" },
-      "usd-core": { package: "usd-core", module: "pxr", available: false, error: "ModuleNotFoundError: No module named 'pxr'" },
-    },
-    missingDependencies: [{ package: "usd-core", module: "pxr", error: "ModuleNotFoundError: No module named 'pxr'" }],
-    meshio: null,
-    meshioplusplus: { version: "21.3.0", capabilities: { usd: { reader: false, writer: false, missingDependencies: ["usd-core"] } } },
-    zarr: "3.4.2",
-  });
-  const r = parseCompanionOutput(marker);
-  assert.ok(r);
-  assert.equal(r.python?.version, "3.12.4");
-  assert.equal(r.missingDependencies?.[0].package, "usd-core");
-  assert.equal(r.missingDependencies?.[0].module, "pxr");
-  assert.deepEqual(r.meshioplusplus?.capabilities?.usd?.missingDependencies, ["usd-core"]);
-});
-
-test("probeCompanion reports missing companion dependencies by name and capability availability", { skip: !PYTHON }, async (t) => {
-  fakeCompanionCapabilities(t, { zarr: "3.4.2", pyarrow: "26.0.1" });
-  const r = await probeCompanion({ python: PYTHON! });
-  assert.equal(r.available, true);
-  assert.ok(r.python?.version && r.python.version.length > 0);
-  assert.equal(r.meshioplusplus?.version, "21.3.0");
-  assert.equal(r.meshioplusplus?.capabilities?.pmsh?.available, true);
-  assert.equal(r.meshioplusplus?.capabilities?.zarr?.writer, true);
-  assert.equal(r.meshioplusplus?.capabilities?.usd?.writer, false);
-  assert.deepEqual(r.meshioplusplus?.capabilities?.usd?.missingDependencies, ["usd-core"]);
-  assert.equal(r.meshioplusplus?.capabilities?.datasetExport?.parquet?.available, true);
-  assert.deepEqual(r.meshioplusplus?.capabilities?.datasetExport?.hdf5?.missingDependencies, ["h5py"]);
-  assert.ok(r.missingDependencies?.some(d => d.package === "usd-core" && d.module === "pxr" && /No module named '?pxr'?/.test(d.error ?? "")));
-  assert.ok(r.missingDependencies?.some(d => d.package === "h5py" && d.module === "h5py"));
-  assert.equal(r.dependencies?.pyarrow?.version, "26.0.1");
-});
-
-test("probeCompanion reports zarr<3 as non-writable and all-present capabilities without missing names", { skip: !PYTHON }, async (t) => {
-  fakeCompanionCapabilities(t, { zarr: "2.18.0", pyarrow: "26.0.1", pxr: "26.11", h5py: "3.13.0" });
-  const r = await probeCompanion({ python: PYTHON! });
-  assert.equal(r.meshioplusplus?.capabilities?.zarr?.reader, true);
-  assert.equal(r.meshioplusplus?.capabilities?.zarr?.writer, false);
-  assert.match(r.meshioplusplus?.capabilities?.zarr?.note ?? "", /zarr>=3/i);
-  assert.deepEqual(r.meshioplusplus?.capabilities?.datasetExport?.zarr?.missingDependencies, ["zarr>=3"]);
-  assert.equal(r.meshioplusplus?.capabilities?.usd?.writer, true);
-  assert.equal(r.meshioplusplus?.capabilities?.datasetExport?.hdf5?.available, true);
-  assert.deepEqual(r.missingDependencies, []);
-});
 
 test("mesh_capabilities exposes companion readers/writers, dependencies and capability inventory", { skip: !PYTHON }, async (t) => {
   fakeCompanionCapabilities(t, { zarr: "3.4.2", pyarrow: "26.0.1", pxr: "26.11", h5py: "3.13.0" });

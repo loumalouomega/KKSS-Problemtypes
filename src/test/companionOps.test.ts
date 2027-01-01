@@ -9,7 +9,7 @@ import * as path from "node:path";
 import { companionExportDataset, companionMeshConvert, companionComparePrediction } from "../mcp/tools";
 import { bindPlotRun } from "../parser/plot/runs";
 import { plotHash } from "../parser/plot/revision";
-import { EXECUTION_FILE } from "../problemtype/runReceipt";
+import { EXECUTION_FILE } from "kkss-common/runReceipt";
 import { removeScratchDir } from "./scratchCleanup";
 
 function findPython(): string | undefined {

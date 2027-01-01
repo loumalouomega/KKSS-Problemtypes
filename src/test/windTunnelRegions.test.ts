@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { icosphere } from "./fixtures/shapes";
 import { planWindTunnel, regionSizeExpr, checkRegion, describeRegion, summarizePlan } from "../problemtype/windTunnel/plan";
 import type { RefinementRegion } from "../problemtype/windTunnel/plan";
-import { validateSizeExpr } from "../parser/sizeExpr";
+import { validateSizeExpr } from "kkss-common/sizeExpr";
 import { defaultWindTunnelForm, buildWindTunnelRequest, parseRegions } from "../problemtype/windTunnel/form";
 
 const params = {

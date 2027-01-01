@@ -1,5 +1,5 @@
 diff --git b/README.md a/README.md
-index 2c6d33ea..2549a15b 100644
+index 34de3f6..9bea1ad 100644
 --- b/README.md
 +++ a/README.md
 @@ -24,6 +24,8 @@ It is fully self-contained — a TypeScript parser backed by a bundled Rust/WASM
@@ -143,7 +143,7 @@ index 2c6d33ea..2549a15b 100644
  </details>
  
 @@ -488,3 +532,36 @@ Bundled third-party dependencies keep their own licenses and notices: in particu
- Extended mesh-format support comes from [`@meshioplusplus/wasm`](https://www.npmjs.com/package/@meshioplusplus/wasm) 23.0.0 — meshio++'s C++ core compiled to WebAssembly, shipped verbatim under `dist/meshio/` as lean and full artifact pairs (sequential and multi-threaded builds). The **lean** pair is licensed **MIT AND MPL-2.0** — meshio++ 17.13.0 compiles Eigen into the lean build for the MED transpose, and Eigen's MPL-2.0 is file-level copyleft, so its own source stays available under that licence. The **full** pair (the one the CAD reads, the fitted STEP export and the codec fallbacks use) adds OpenCASCADE, Netgen and MMG (meshio++ 18.0.0 links the last two statically for `tetrahedralize` and the kernel's MMG operations) and is licensed **MIT AND (LGPL-2.1-only WITH OCCT-exception-1.0) AND LGPL-2.1-only AND LGPL-3.0-or-later**, the expression the package itself carries; MMG is linked without its GPL-3.0 ELAS library, so the kernel's `move` is unavailable. The extension's own in-place remeshing keeps using the separate `@loumalouomega/mmg-wasm` package. Both pairs' exact component list, versions and licences are reproduced in `dist/meshio/THIRD_PARTY_NOTICES.md`. New structural routes cover Code_Aster, Elmer, FEBio, Femap, libMesh, Marc reads, MFEM, COMSOL binary, Patran, Radioss reads, and Z88; bzip2 libMesh files are decoded in the host because the lean WASM build does not link bzip2.
+ Extended mesh-format support comes from [`@meshioplusplus/wasm`](https://www.npmjs.com/package/@meshioplusplus/wasm) 23.1.1 — meshio++'s C++ core compiled to WebAssembly, shipped verbatim under `dist/meshio/` as lean and full artifact pairs (sequential and multi-threaded builds). The **lean** pair is licensed **MIT AND MPL-2.0** — meshio++ 17.13.0 compiles Eigen into the lean build for the MED transpose, and Eigen's MPL-2.0 is file-level copyleft, so its own source stays available under that licence. The **full** pair (the one the CAD reads, the fitted STEP export and the codec fallbacks use) adds OpenCASCADE, Netgen and MMG (meshio++ 18.0.0 links the last two statically for `tetrahedralize` and the kernel's MMG operations) and is licensed **MIT AND (LGPL-2.1-only WITH OCCT-exception-1.0) AND LGPL-2.1-only AND LGPL-3.0-or-later**, the expression the package itself carries; MMG is linked without its GPL-3.0 ELAS library, so the kernel's `move` is unavailable. The extension's own in-place remeshing keeps using the separate `@loumalouomega/mmg-wasm` package. Both pairs' exact component list, versions and licences are reproduced in `dist/meshio/THIRD_PARTY_NOTICES.md`. New structural routes cover Code_Aster, Elmer, FEBio, Femap, libMesh, Marc reads, MFEM, COMSOL binary, Patran, Radioss reads, and Z88; bzip2 libMesh files are decoded in the host because the lean WASM build does not link bzip2.
  
  Copyright © 2026 Vicente Mataix Ferrándiz and contributors.
 +
@@ -180,7 +180,7 @@ index 2c6d33ea..2549a15b 100644
 +
 +KKSS provides `../problemtypes` as a sibling of this viewer. For a standalone build, run `git clone https://github.com/loumalouomega/KKSS-Problemtypes.git ../problemtypes` from the viewer root if that checkout is absent. Edit shared sources in [KKSS-Problemtypes](https://github.com/loumalouomega/KKSS-Problemtypes). See the [Problemtypes roadmap](https://github.com/loumalouomega/KKSS-Problemtypes/blob/master/doc/roadmap.md) for open solver and case work. Run `npm run problemtypes:stage` after editing the submodule. The staged paths in `mesh-files.json` are generated copies.
 diff --git b/doc/.vitepress/config.ts a/doc/.vitepress/config.ts
-index b1751720..d687c2fc 100644
+index b175172..d687c2f 100644
 --- b/doc/.vitepress/config.ts
 +++ a/doc/.vitepress/config.ts
 @@ -49,11 +49,13 @@ export default defineConfig({
@@ -318,7 +318,7 @@ index b1751720..d687c2fc 100644
          },
          {
 diff --git b/doc/es/guide/cad-import-export.md a/doc/es/guide/cad-import-export.md
-index eefcba55..05d6b9c6 100644
+index eefcba5..05d6b9c 100644
 --- b/doc/es/guide/cad-import-export.md
 +++ a/doc/es/guide/cad-import-export.md
 @@ -53,6 +53,7 @@ La geometría final de una corrida de optimización pasa por la misma canalizaci
@@ -330,7 +330,7 @@ index eefcba55..05d6b9c6 100644
  ## IGA: refinar y muestrear NURBS
  
 diff --git b/doc/es/guide/command-line.md a/doc/es/guide/command-line.md
-index 3bc7955e..d599b72f 100644
+index 3bc7955..d599b72 100644
 --- b/doc/es/guide/command-line.md
 +++ a/doc/es/guide/command-line.md
 @@ -199,6 +199,15 @@ Para las tablas completas generadas de parámetros y ejemplos, véanse [Referenc
@@ -358,7 +358,7 @@ index 3bc7955e..d599b72f 100644
  
  ## Rutas de archivo
 diff --git b/doc/es/guide/development.md a/doc/es/guide/development.md
-index 1f4f616e..ec321c0e 100644
+index 1f4f616..ec321c0 100644
 --- b/doc/es/guide/development.md
 +++ a/doc/es/guide/development.md
 @@ -52,3 +52,5 @@ La tabla de nombres de tipo Kratos → tipo de celda VTK refleja el núcleo `kra
@@ -368,7 +368,7 @@ index 1f4f616e..ec321c0e 100644
 +
 +Los issues y pull requests son bienvenidos en [GitHub](https://github.com/loumalouomega/VSCode-MDPA-Preview). La extensión se libera bajo la [GNU AGPL-3.0-o-posterior](https://github.com/loumalouomega/VSCode-MDPA-Preview/blob/master/LICENSE) (incluye el editor [Flowgraph](https://www.npmjs.com/package/@kratos-flowgraph/flowgraph) con AGPL-3.0).
 diff --git b/doc/es/guide/embedder-contracts.md a/doc/es/guide/embedder-contracts.md
-index b75659b4..8332cbaa 100644
+index b75659b..8332cba 100644
 --- b/doc/es/guide/embedder-contracts.md
 +++ a/doc/es/guide/embedder-contracts.md
 @@ -26,6 +26,7 @@ Kratos MDPA Preview expone seis grupos de mensajes del protocolo webview/host ad
@@ -380,7 +380,7 @@ index b75659b4..8332cbaa 100644
  ## 5. Presets de cámara y navegación (`setCamera` / `cameraChanged` / `setNavPreset`)
  
 diff --git b/doc/es/guide/mcp.md a/doc/es/guide/mcp.md
-index d47b4cc9..2beab066 100644
+index d47b4cc..2beab06 100644
 --- b/doc/es/guide/mcp.md
 +++ a/doc/es/guide/mcp.md
 @@ -44,7 +44,7 @@ Véase también la [referencia de herramientas MCP](/es/reference/tools) generad
@@ -419,7 +419,7 @@ index d47b4cc9..2beab066 100644
  
  Las operaciones MMG corren en proceso y bloquean el servidor mientras corren; el progreso se transmite como mensajes de log MCP.
 diff --git b/doc/es/guide/openfoam.md a/doc/es/guide/openfoam.md
-index a919f1c0..7dce8ade 100644
+index a919f1c..7dce8ad 100644
 --- b/doc/es/guide/openfoam.md
 +++ a/doc/es/guide/openfoam.md
 @@ -23,6 +23,7 @@ Un caso exportado desde esta extensión ya tiene uno.
@@ -431,7 +431,7 @@ index a919f1c0..7dce8ade 100644
  `points.gz`, `faces.gz` y demás se descomprimen automáticamente, así que un caso escrito con `writeCompression on` se abre normalmente.
  
 diff --git b/doc/es/guide/opening-a-preview.md a/doc/es/guide/opening-a-preview.md
-index 1d16c7d2..2160bbb5 100644
+index 1d16c7d..2160bbb 100644
 --- b/doc/es/guide/opening-a-preview.md
 +++ a/doc/es/guide/opening-a-preview.md
 @@ -20,6 +20,7 @@ El icono **Kratos** de la barra de actividades abre un panel que funciona desde
@@ -459,7 +459,7 @@ index 1d16c7d2..2160bbb5 100644
  
  Todo lo que hace en las secciones **Edit** / **Mesh Modification** es lo que Save y Export escriben: la malla editada, no el texto del archivo original.
 diff --git b/doc/es/guide/scientific-plots.md a/doc/es/guide/scientific-plots.md
-index e3f7e86a..89ffb2e4 100644
+index 4202088..8c2f87a 100644
 --- b/doc/es/guide/scientific-plots.md
 +++ a/doc/es/guide/scientific-plots.md
 @@ -10,6 +10,7 @@ El panel **Plots** es un espacio de trabajo de análisis de solo lectura **dentr
@@ -471,7 +471,7 @@ index e3f7e86a..89ffb2e4 100644
  - Sin una malla, ejecute **Kratos Mesh: Scientific Plot Builder** en la Paleta de comandos. Elija **Add source**, luego un archivo CSV/TSV. La vista previa vacía de malla existente permanece un lanzador de malla; no se requiere para graficar tablas.
  
 diff --git b/doc/es/guide/settings.md a/doc/es/guide/settings.md
-index f359b504..c0b22c13 100644
+index f359b50..c0b22c1 100644
 --- b/doc/es/guide/settings.md
 +++ a/doc/es/guide/settings.md
 @@ -7,10 +7,19 @@ Cada ajuste que lee la extensión, en un solo lugar. Cada entrada indica el pred
@@ -495,7 +495,7 @@ index f359b504..c0b22c13 100644
 +| `kratos.run.launchMode` | `"output"` | Cómo lanza **Run case** el solver. `output` lo ejecuta como proceso hijo rastreado con su salida en un canal Output: código de salida real, progreso en vivo, Stop funcional. `terminal` lo ejecuta en el terminal integrado de VS Code: interactivo (indicadores, conda activate), aún rastreado mediante el sidecar y archivo de parada del driver generado para que la vista muestre progreso, convergencia y Stop; un terminal matado se lee `orphaned`. Véase [Running a Case](/guide/running-a-case) (en inglés). |
 +| `kratos.run.stopOnWindowClose` | `true` | Detener los solvers en ejecución al cerrar o recargar la ventana. Desactívelo para dejar que un cálculo continúe en segundo plano: quedará desconectado y la extensión ya no podrá informar su código de salida. Véase [Running a Case](/guide/running-a-case) (en inglés). |
 diff --git b/doc/es/guide/vtk-preview.md a/doc/es/guide/vtk-preview.md
-index 9be4b7b6..1067404e 100644
+index 9be4b7b..1067404 100644
 --- b/doc/es/guide/vtk-preview.md
 +++ a/doc/es/guide/vtk-preview.md
 @@ -45,6 +45,7 @@ Kratos escribe un archivo VTK por model-part por paso temporal (p. ej. `Main_0_2
@@ -507,7 +507,7 @@ index 9be4b7b6..1067404e 100644
  ## Limitaciones conocidas
  
 diff --git b/doc/es/reference/commands.md a/doc/es/reference/commands.md
-index 3c576c5c..c904629e 100644
+index 3c576c5..c904629 100644
 --- b/doc/es/reference/commands.md
 +++ a/doc/es/reference/commands.md
 @@ -170,6 +170,7 @@ Cada comando que acepta la línea de comandos. La tabla siguiente se genera desd
@@ -543,7 +543,7 @@ index 3c576c5c..c904629e 100644
  
  | Comando | Resumen | Parámetros | Ejemplo |
 diff --git b/doc/es/reference/tools.md a/doc/es/reference/tools.md
-index 37b5e158..2c959351 100644
+index 37b5e15..2c95935 100644
 --- b/doc/es/reference/tools.md
 +++ a/doc/es/reference/tools.md
 @@ -7,6 +7,7 @@ Cada herramienta registrada por el servidor MCP independiente (`src/mcp/register
@@ -591,7 +591,7 @@ index 37b5e158..2c959351 100644
  | `problem_unpack` | Extrae un archivo de problema empaquetado. |
  <!-- END GENERATED: mcp-tools -->
 diff --git b/doc/guide/cad-import-export.md a/doc/guide/cad-import-export.md
-index 6a16c408..40e9e8aa 100644
+index 6a16c40..40e9e8a 100644
 --- b/doc/guide/cad-import-export.md
 +++ a/doc/guide/cad-import-export.md
 @@ -55,6 +55,7 @@ Before asking for a threshold, **Export** cuts the densities at 30, 50 and 70 %
@@ -603,7 +603,7 @@ index 6a16c408..40e9e8aa 100644
  ## IGA: refining and sampling NURBS
  
 diff --git b/doc/guide/command-line.md a/doc/guide/command-line.md
-index 5a3f3dc4..2ed8049c 100644
+index 5a3f3dc..2ed8049 100644
 --- b/doc/guide/command-line.md
 +++ a/doc/guide/command-line.md
 @@ -197,6 +197,15 @@ For the full, generated parameter and example tables, see [Command reference](..
@@ -631,7 +631,7 @@ index 5a3f3dc4..2ed8049c 100644
  
  ## File paths
 diff --git b/doc/guide/development.md a/doc/guide/development.md
-index eefabca9..673a60f1 100644
+index eefabca..673a60f 100644
 --- b/doc/guide/development.md
 +++ a/doc/guide/development.md
 @@ -58,3 +58,5 @@ The Kratos type name → VTK cell-type table mirrors the core `kratos/input_outp
@@ -641,7 +641,7 @@ index eefabca9..673a60f1 100644
 +
 +Issues and pull requests are welcome on [GitHub](https://github.com/loumalouomega/VSCode-MDPA-Preview). The extension is released under the [GNU AGPL-3.0-or-later](https://github.com/loumalouomega/VSCode-MDPA-Preview/blob/master/LICENSE) (it bundles the AGPL-3.0 [Flowgraph](https://www.npmjs.com/package/@kratos-flowgraph/flowgraph) editor).
 diff --git b/doc/guide/embedder-contracts.md a/doc/guide/embedder-contracts.md
-index ec85caa0..23dcadc6 100644
+index ec85caa..23dcadc 100644
 --- b/doc/guide/embedder-contracts.md
 +++ a/doc/guide/embedder-contracts.md
 @@ -24,6 +24,7 @@ Kratos MDPA Preview exposes six additive, versioned (`version: 1`) webview/host
@@ -653,7 +653,7 @@ index ec85caa0..23dcadc6 100644
  ## 5. Camera & navigation presets (`setCamera` / `cameraChanged` / `setNavPreset`)
  
 diff --git b/doc/guide/mcp.md a/doc/guide/mcp.md
-index bf95a4f2..0881f102 100644
+index bf95a4f..0881f10 100644
 --- b/doc/guide/mcp.md
 +++ a/doc/guide/mcp.md
 @@ -42,7 +42,7 @@ See also the generated [MCP tool reference](../reference/tools) for every regist
@@ -692,7 +692,7 @@ index bf95a4f2..0881f102 100644
  
  MMG operations run in-process and block the server while they run; progress is streamed as MCP log messages.
 diff --git b/doc/guide/openfoam.md a/doc/guide/openfoam.md
-index b1b3b757..9df41a09 100644
+index b1b3b75..9df41a0 100644
 --- b/doc/guide/openfoam.md
 +++ a/doc/guide/openfoam.md
 @@ -21,6 +21,7 @@ A case exported from this extension already has one.
@@ -704,7 +704,7 @@ index b1b3b757..9df41a09 100644
  `points.gz`, `faces.gz` and friends are decompressed automatically, so a case written with `writeCompression on` opens normally.
  
 diff --git b/doc/guide/opening-a-preview.md a/doc/guide/opening-a-preview.md
-index 697e2cf7..743643dc 100644
+index 697e2cf..743643d 100644
 --- b/doc/guide/opening-a-preview.md
 +++ a/doc/guide/opening-a-preview.md
 @@ -18,6 +18,7 @@ The **Kratos** icon in the activity bar opens a panel that works from a cold win
@@ -732,7 +732,7 @@ index 697e2cf7..743643dc 100644
  
  Everything you do in the **Edit** / **Mesh Modification** sections is what Save and Export write — the edited mesh, not the original file text.
 diff --git b/doc/guide/scientific-plots.md a/doc/guide/scientific-plots.md
-index 62872538..27b730eb 100644
+index 9bcd25a..0fd8767 100644
 --- b/doc/guide/scientific-plots.md
 +++ a/doc/guide/scientific-plots.md
 @@ -8,6 +8,7 @@ The **Plots** pane is a read-only analysis workspace **inside the mesh editor**,
@@ -744,7 +744,7 @@ index 62872538..27b730eb 100644
  - Without a mesh, run **Kratos Mesh: Scientific Plot Builder** in the Command Palette. Choose **Add source**, then a CSV/TSV file. The existing empty-mesh preview remains a mesh launcher; it is not required for table plotting.
  
 diff --git b/doc/guide/settings.md a/doc/guide/settings.md
-index b4593794..0e3af446 100644
+index b459379..0e3af44 100644
 --- b/doc/guide/settings.md
 +++ a/doc/guide/settings.md
 @@ -5,10 +5,19 @@ Every setting the extension reads, in one place. Each entry gives the default an
@@ -768,7 +768,7 @@ index b4593794..0e3af446 100644
 +| `kratos.run.launchMode` | `"output"` | How **Run case** launches the solver. `output` runs it as a tracked child process with its output in an Output channel: real exit code, live progress, working Stop. `terminal` runs it in VS Code's integrated terminal: interactive (prompts, conda activate), still tracked through the generated driver's sidecar and stop file so the view shows progress, convergence and Stop; a killed terminal reads `orphaned`. See [Running a Case](./running-a-case). |
 +| `kratos.run.stopOnWindowClose` | `true` | Stop running solvers when the window closes or reloads. Turn it off to let a solve continue in the background — it is then detached, and the extension can no longer report its exit code. See [Running a Case](./running-a-case). |
 diff --git b/doc/guide/view-layers.md a/doc/guide/view-layers.md
-index ecd227c5..d11a823a 100644
+index ecd227c..d11a823 100644
 --- b/doc/guide/view-layers.md
 +++ a/doc/guide/view-layers.md
 @@ -32,6 +32,7 @@ Layers live in `<stem>.kratosview.json` beside the mesh, under a versioned `laye
@@ -780,7 +780,7 @@ index ecd227c5..d11a823a 100644
  ## Saved view
  
 diff --git b/doc/guide/vtk-preview.md a/doc/guide/vtk-preview.md
-index 8cb1a2f0..beb06a13 100644
+index 8cb1a2f..beb06a1 100644
 --- b/doc/guide/vtk-preview.md
 +++ a/doc/guide/vtk-preview.md
 @@ -43,6 +43,7 @@ Kratos writes one VTK file per model-part per time step (e.g. `Main_0_2.vtk`, `M
@@ -792,7 +792,7 @@ index 8cb1a2f0..beb06a13 100644
  ## Known limitations
  
 diff --git b/doc/index.md a/doc/index.md
-index f75bccb3..fdb12ab9 100644
+index f75bccb..fdb12ab 100644
 --- b/doc/index.md
 +++ a/doc/index.md
 @@ -79,9 +79,13 @@ features:
@@ -810,7 +810,7 @@ index f75bccb3..fdb12ab9 100644
  
  ![The MDPA preview: 3D mesh, ModelPart / SubModelPart outline, stats, and toolbar](https://raw.githubusercontent.com/loumalouomega/VSCode-MDPA-Preview/master/images/preview-overview.png)
 diff --git b/doc/plotting-library.md a/doc/plotting-library.md
-index af1506db..ac499736 100644
+index af1506d..ac49973 100644
 --- b/doc/plotting-library.md
 +++ a/doc/plotting-library.md
 @@ -63,6 +63,7 @@ CHROMIUM_PATH=/home/vicente/.cache/ms-playwright/chromium-1243/chrome-linux64/ch
@@ -838,7 +838,7 @@ index af1506db..ac499736 100644
  ```json
  {
 diff --git b/doc/reference/commands.md a/doc/reference/commands.md
-index 009a8a01..169341a2 100644
+index 009a8a0..169341a 100644
 --- b/doc/reference/commands.md
 +++ a/doc/reference/commands.md
 @@ -168,6 +168,7 @@ Every command accepted by the command line. The table below is generated from `C
@@ -874,7 +874,7 @@ index 009a8a01..169341a2 100644
  
  | Command | Summary | Parameters | Example |
 diff --git b/doc/reference/tools.md a/doc/reference/tools.md
-index 6398ef68..bb6e9511 100644
+index 6398ef6..bb6e951 100644
 --- b/doc/reference/tools.md
 +++ a/doc/reference/tools.md
 @@ -5,10 +5,11 @@ Every tool registered by the standalone MCP server (`src/mcp/register.ts`). Run
@@ -937,7 +937,7 @@ index 6398ef68..bb6e9511 100644
  | `problem_unpack` | Extract a problem archive (the extension's File ▸ Load problem…) into a folder and report the contained mesh and ops recipe. Refuses to overwrite existing files unless `overwrite` is set. Apply the returned opsRecipePath with mesh_transform to reproduce the edited mesh. |
  <!-- END GENERATED: mcp-tools -->
 diff --git b/doc/roadmap-notes.md a/doc/roadmap-notes.md
-index b5016644..d9896b26 100644
+index f15a8e4..8b4b09a 100644
 --- b/doc/roadmap-notes.md
 +++ a/doc/roadmap-notes.md
 @@ -49,8 +49,10 @@ Implementation review at `af8d059`: read the result exporters, transient-control
@@ -1037,7 +1037,7 @@ index b5016644..d9896b26 100644
  - **Rust/WASM core performance pass (2026-12-22).** Profiling showed the facet walks limited by cache misses in a scattering hash map, and the VTK writers by one heap string per number. Fixed with a locality-preserving facet table, dense id lookups, streamed writers, a one-multiplication path for the 7-digit number format and a single vectorised line scan; results are in `CHANGELOG.md`. Measured and not adopted: building with `-C target-feature=+simd128` (1.26× on the header summary, nothing elsewhere, and older runtimes would lose the core). A new hash finish alone gave 1.0–1.3×. Passing bulk inputs by value removed a copy but did not lower the peak memory of the benchmark. Not ported: `criticalPoints`, `findHangingNodes` and `modelToMeshio`, where flat arrays in TypeScript gave 7.9×, about 2× and about 1.9×; CSV export (2.8 s for 975k rows, mostly V8 number formatting) and `mergePartitions` (2.3 s for 2 × 487k cells) were timed only and remain candidates.
  - **Parallel pass, CPU and GPU (2026-12-22, four-core machine).** Adopted, with figures in `CHANGELOG.md`: a worker pool for filename time series (16 files of 1M tetrahedra: 2.1× for ASCII, 2.0× for zlib, start-up included; break-even near 40 MB of input) and for streamline seeds (1.8× at 1,000 seeds, 1.9× at 3,000), and shader deformation in vtk.js (71.1 to 1.3 ms of main-thread time per step on 125,000 triangles). Not adopted: WASM threads (they need a rebuilt standard library, which would change the reproducible build shared with KKSS); solver metrics on several threads (the kernel is only about half of the 1.1 s call, so four threads could give about 1.5×, below the 1.8× bar); ASCII decoding, zlib inflation and text writing on several threads (each is at most a few hundred milliseconds of a synchronous call after the previous pass; estimated, not built); two files at once in a batch transform (not tried: the heavy meshio++ operations already use a threaded build); WebGPU compute (no GPU API in the extension host, and item 119 is still open). GPU frame rates were not measured: the browser here renders in software, so only main-thread time and image equality are known.
 diff --git b/doc/roadmap.md a/doc/roadmap.md
-index 817504a3..f26be72b 100644
+index ada318f..56504d7 100644
 --- b/doc/roadmap.md
 +++ a/doc/roadmap.md
 @@ -63,6 +63,7 @@ Detection is automated by `.github/workflows/meshio-watch.yml`: a weekly job com
@@ -1048,7 +1048,7 @@ index 817504a3..f26be72b 100644
  
  
  Start with load sliders (152). Probe local hexahedral refinement (144) before committing to it.
-@@ -232,4 +233,6 @@ Standing exclusions. Each says what would change our mind; where a narrower vers
+@@ -218,4 +219,6 @@ Standing exclusions. Each says what would change our mind; where a narrower vers
  - **A dedicated Bolt pretension condition** is deferred (former item 98, probe recorded 2026-12-14): the paired-opposite-Point-loads route is authorable today, and a dedicated condition would have to synthesize load assignments, which generation cannot do from one card. *Would change our mind:* a generation path that can synthesize assignments from one card.
  - **Thermal primal in Structural Optimization (former item 77, closed 2026-12-19 as blocked upstream).** The probe `scripts/verify-optimization-rom/probe-thermal-response.mjs` against Kratos 10.4.4 enumerates OptimizationApplication's `ResponsesController.supported_responses` (no thermal/ConvectionDiffusion response type) and shows ConvectionDiffusionApplication's `point_temperature` response is a standalone `AdjointResponseFunction`, not an OptimizationApplication `BaseResponseFunction`. Coupled-solver ANN modes also remain unoffered with coupled ROM training. *Would change our mind:* upstream adds a thermal response type to OptimizationApplication's ResponsesController/base response factory.
  - **Face-to-face cavity radiation.** Kratos 10.4.3's `apply_thermal_face_process.py` exchanges heat with one ambient temperature only and takes no view factors, so FreeCAD's `ccx_cavity_radiation.py` example cannot be reproduced. Radiation to ambient ships. *Would change our mind:* an upstream condition with view factors.
@@ -1056,7 +1056,7 @@ index 817504a3..f26be72b 100644
  - **Translating machine-facing contracts.** MCP tool, parameter and result names, recipes, sidecars, `.mdpa` keywords and exported numbers stay English and `.`-decimal in every locale (former item 15).
 +- **MCP tools for embedded editors and launchers.** The Flowgraph node editor, the Kratos sidebar, What's New and the command line are ways of reaching capabilities MCP already exposes by path, so they have no headless mirror. Rendering a picture of a view (`view_render`, former item 64) is not such a mirror: no other tool can produce an image, and it drives no editor.
 diff --git b/doc/ui-design-system.md a/doc/ui-design-system.md
-index 800fa599..0a647f5f 100644
+index 800fa59..0a647f5 100644
 --- b/doc/ui-design-system.md
 +++ a/doc/ui-design-system.md
 @@ -44,6 +44,7 @@ The written, canonical description of "the look" shared by the Kratos preview fa
@@ -1076,7 +1076,7 @@ index 800fa599..0a647f5f 100644
  - z-ladder (low→high): canvas overlays (5) → floating bars/pills (10–12) → toolbar (15) → menubar (20) → floating panels (20–22) → dropdowns (30) → loading overlay (100).
  
 diff --git b/esbuild.js a/esbuild.js
-index e9711aee..f2dab205 100644
+index f60a649..419fa41 100644
 --- b/esbuild.js
 +++ a/esbuild.js
 @@ -78,10 +78,42 @@ const copyMdpaCorePlugin = {
@@ -1211,7 +1211,7 @@ index e9711aee..f2dab205 100644
    ];
    const missing = need.filter((f) => !fs.existsSync(path.join(__dirname, f)));
 diff --git b/icons/README.md a/icons/README.md
-index b9ad3c32..7afaf253 100644
+index b9ad3c3..7afaf25 100644
 --- b/icons/README.md
 +++ a/icons/README.md
 @@ -30,6 +30,7 @@ To add a new toolbar icon: create `tikz-ui/<newId>.tex`, run `make ts` (the scri
@@ -1223,7 +1223,7 @@ index b9ad3c32..7afaf253 100644
  ## Icons
  
 diff --git b/icons/icon-sheet.mjs a/icons/icon-sheet.mjs
-index 04cb14cf..82f02639 100644
+index 04cb14c..82f0263 100644
 --- b/icons/icon-sheet.mjs
 +++ a/icons/icon-sheet.mjs
 @@ -53,6 +53,7 @@ function checkReferences(toolbarIcons, uiGlyphs) {
@@ -1235,7 +1235,7 @@ index 04cb14cf..82f02639 100644
      if (!file.endsWith(".ts")) continue;
      const text = fs.readFileSync(path.join(builtinsDir, file), "utf8");
 diff --git b/package.json a/package.json
-index 2af6b4a1..c773e660 100644
+index 4c760ac..e648c72 100644
 --- b/package.json
 +++ a/package.json
 @@ -5,7 +5,7 @@
@@ -1866,19 +1866,19 @@ index 2af6b4a1..c773e660 100644
 @@ -1187,15 +1682,20 @@
    },
    "dependencies": {
-     "@kitware/vtk.js": "^38.3.1",
+     "@kitware/vtk.js": "^38.3.8",
 +    "@kratos-flowgraph/flowgraph": "^1.1.0",
      "@loumalouomega/mmg-wasm": "^0.1.0",
-     "@meshioplusplus/wasm": "^23.0.0",
+     "@meshioplusplus/wasm": "^23.1.1",
      "@modelcontextprotocol/sdk": "^1.32.3",
      "cdt2d": "^1.0.0",
 +    "cors": "^2.8.5",
 +    "ejs": "^7.0.2",
 +    "express": "^5.3.0",
      "gifenc": "1.0.3",
-     "kkss-common": "1.0.3",
+     "kkss-common": "1.1.0",
      "mediabunny": "1.66.8",
-     "plotly.js-strict-dist-min": "4.3.1",
+     "plotly.js-strict-dist-min": "4.4.0",
      "polygon-clipping": "^0.15.7",
 +    "pyodide": "^314.0.8",
      "seek-bzip": "^2.0.0",
@@ -1895,7 +1895,7 @@ index 2af6b4a1..c773e660 100644
        "minimatch": "^11.0.1"
      }
 diff --git b/package.nls.de.json a/package.nls.de.json
-index b67ae540..589468e9 100644
+index b67ae54..589468e 100644
 --- b/package.nls.de.json
 +++ a/package.nls.de.json
 @@ -1,4 +1,5 @@
@@ -1996,7 +1996,7 @@ index b67ae540..589468e9 100644
    "command.kratos.mdpa.editConstraints.title": "Mehrpunktbedingungen"
  }
 diff --git b/package.nls.es.json a/package.nls.es.json
-index 361ffcb7..5465c0ec 100644
+index 361ffcb..5465c0e 100644
 --- b/package.nls.es.json
 +++ a/package.nls.es.json
 @@ -1,4 +1,5 @@
@@ -2097,7 +2097,7 @@ index 361ffcb7..5465c0ec 100644
    "command.kratos.mdpa.editConstraints.title": "Restricciones multipunto"
  }
 diff --git b/package.nls.fr.json a/package.nls.fr.json
-index f56c8269..42789e68 100644
+index f56c826..42789e6 100644
 --- b/package.nls.fr.json
 +++ a/package.nls.fr.json
 @@ -1,4 +1,5 @@
@@ -2198,7 +2198,7 @@ index f56c8269..42789e68 100644
    "command.kratos.mdpa.editConstraints.title": "Contraintes multipoints"
  }
 diff --git b/package.nls.json a/package.nls.json
-index d7da1c5a..1ff8bb0b 100644
+index d7da1c5..1ff8bb0 100644
 --- b/package.nls.json
 +++ a/package.nls.json
 @@ -1,6 +1,7 @@
@@ -2306,7 +2306,7 @@ index d7da1c5a..1ff8bb0b 100644
    "command.kratos.mdpa.editConstraints.title": "Multi-point constraints"
  }
 diff --git b/package.nls.pt-br.json a/package.nls.pt-br.json
-index 9d1aa62c..d43e5977 100644
+index 9d1aa62..d43e597 100644
 --- b/package.nls.pt-br.json
 +++ a/package.nls.pt-br.json
 @@ -1,4 +1,5 @@
@@ -2407,7 +2407,7 @@ index 9d1aa62c..d43e5977 100644
    "command.kratos.mdpa.editConstraints.title": "Restrições multiponto"
  }
 diff --git b/scripts/beam-catalogue.cjs a/scripts/beam-catalogue.cjs
-index 2d74e8a0..694b778b 100644
+index 2d74e8a..694b778 100644
 --- b/scripts/beam-catalogue.cjs
 +++ a/scripts/beam-catalogue.cjs
 @@ -1,6 +1,6 @@
@@ -2420,7 +2420,7 @@ index 2d74e8a0..694b778b 100644
    const { A, I22, I33, J } = analyse(profile(shape, b, h, t, f, name)).properties;
    return [A, I22, I33, J].map((v) => Number(v.toPrecision(7)));
 diff --git b/scripts/screenshots/build-harness.mjs a/scripts/screenshots/build-harness.mjs
-index 3155838f..c18719ff 100644
+index 3155838..c18719f 100644
 --- b/scripts/screenshots/build-harness.mjs
 +++ a/scripts/screenshots/build-harness.mjs
 @@ -3,12 +3,14 @@
@@ -2527,7 +2527,7 @@ index 3155838f..c18719ff 100644
    fs.writeFileSync(
      path.join(OUT_DIR, "harness-data.js"),
 diff --git b/scripts/screenshots/capture-data-table.mjs a/scripts/screenshots/capture-data-table.mjs
-index 8433863e..fa657bb8 100644
+index 8433863..fa657bb 100644
 --- b/scripts/screenshots/capture-data-table.mjs
 +++ a/scripts/screenshots/capture-data-table.mjs
 @@ -55,7 +55,7 @@ async function main() {
@@ -2540,7 +2540,7 @@ index 8433863e..fa657bb8 100644
          .querySelector(`.sb-section[data-section="${name}"] .sb-section-header .panel-chevron`)
          ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 diff --git b/scripts/screenshots/capture-mesh-operations.mjs a/scripts/screenshots/capture-mesh-operations.mjs
-index e5a126f2..151d35dd 100644
+index e5a126f..151d35d 100644
 --- b/scripts/screenshots/capture-mesh-operations.mjs
 +++ a/scripts/screenshots/capture-mesh-operations.mjs
 @@ -60,12 +60,13 @@ async function main() {
@@ -2559,7 +2559,7 @@ index e5a126f2..151d35dd 100644
          .querySelector(`.sb-section[data-section="${name}"] .sb-section-header .panel-chevron`)
          ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 diff --git b/scripts/screenshots/capture-meshio181-forms.mjs a/scripts/screenshots/capture-meshio181-forms.mjs
-index 2a895eb9..f1b277f0 100644
+index 2a895eb..f1b277f 100644
 --- b/scripts/screenshots/capture-meshio181-forms.mjs
 +++ a/scripts/screenshots/capture-meshio181-forms.mjs
 @@ -41,7 +41,7 @@ await page.waitForTimeout(3500);
@@ -2572,7 +2572,7 @@ index 2a895eb9..f1b277f0 100644
    if (host?.classList.contains("collapsed")) click(host.querySelector(".sb-subsection-header"));
    const set = (id, v) => { const el = document.getElementById(id); if (!el) throw new Error(`no #${id}`); if (el.type === "checkbox") el.checked = v; else el.value = v; el.dispatchEvent(new Event("input", { bubbles: true })); };
 diff --git b/scripts/screenshots/capture-normals.mjs a/scripts/screenshots/capture-normals.mjs
-index ca8da5e4..99d2e639 100644
+index ca8da5e..99d2e63 100644
 --- b/scripts/screenshots/capture-normals.mjs
 +++ a/scripts/screenshots/capture-normals.mjs
 @@ -60,7 +60,7 @@ async function main() {
@@ -2585,7 +2585,7 @@ index ca8da5e4..99d2e639 100644
          .querySelector(`.sb-section[data-section="${name}"] .sb-section-header .panel-chevron`)
          ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 diff --git b/scripts/screenshots/capture-op.mjs a/scripts/screenshots/capture-op.mjs
-index 6ea5e9f1..22d740b5 100644
+index 6ea5e9f..22d740b 100644
 --- b/scripts/screenshots/capture-op.mjs
 +++ a/scripts/screenshots/capture-op.mjs
 @@ -208,9 +208,13 @@ async function stageAndShoot(page, spec, errors) {
@@ -2603,7 +2603,7 @@ index 6ea5e9f1..22d740b5 100644
        .querySelector(`.sb-subsection[data-subsection="${s.sub}"] .sb-subsection-header`)
        ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 diff --git b/scripts/screenshots/capture-organize.mjs a/scripts/screenshots/capture-organize.mjs
-index 1add2075..b0627285 100644
+index 1add207..b062728 100644
 --- b/scripts/screenshots/capture-organize.mjs
 +++ a/scripts/screenshots/capture-organize.mjs
 @@ -51,7 +51,7 @@ async function main() {
@@ -2625,7 +2625,7 @@ index 1add2075..b0627285 100644
          .querySelector(`.sb-section[data-section="${name}"] .sb-section-header .panel-chevron`)
          ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 diff --git b/scripts/screenshots/capture-queue.mjs a/scripts/screenshots/capture-queue.mjs
-index a3acba82..02dc3d39 100644
+index a3acba8..02dc3d3 100644
 --- b/scripts/screenshots/capture-queue.mjs
 +++ a/scripts/screenshots/capture-queue.mjs
 @@ -58,7 +58,7 @@ async function main() {
@@ -2638,7 +2638,7 @@ index a3acba82..02dc3d39 100644
          .querySelector(`.sb-section[data-section="${name}"] .sb-section-header .panel-chevron`)
          ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 diff --git b/scripts/screenshots/capture-record-panel.mjs a/scripts/screenshots/capture-record-panel.mjs
-index 8d303c62..1e989257 100644
+index 8d303c6..1e98925 100644
 --- b/scripts/screenshots/capture-record-panel.mjs
 +++ a/scripts/screenshots/capture-record-panel.mjs
 @@ -37,7 +37,7 @@ async function main() {
@@ -2660,7 +2660,7 @@ index 8d303c62..1e989257 100644
          .querySelector(`.sb-section[data-section="${name}"] .sb-section-header .panel-chevron`)
          ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 diff --git b/scripts/screenshots/capture-split-fields.mjs a/scripts/screenshots/capture-split-fields.mjs
-index 0a6eca8d..9dff7a85 100644
+index 0a6eca8..9dff7a8 100644
 --- b/scripts/screenshots/capture-split-fields.mjs
 +++ a/scripts/screenshots/capture-split-fields.mjs
 @@ -54,7 +54,7 @@ async function main() {
@@ -2673,7 +2673,7 @@ index 0a6eca8d..9dff7a85 100644
          .querySelector(`.sb-section[data-section="${name}"] .sb-section-header .panel-chevron`)
          ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 diff --git b/scripts/screenshots/capture-split-legends.mjs a/scripts/screenshots/capture-split-legends.mjs
-index 40780e51..6eb29452 100644
+index 40780e5..6eb2945 100644
 --- b/scripts/screenshots/capture-split-legends.mjs
 +++ a/scripts/screenshots/capture-split-legends.mjs
 @@ -61,7 +61,7 @@ async function main() {
@@ -2686,7 +2686,7 @@ index 40780e51..6eb29452 100644
          .querySelector(`.sb-section[data-section="${name}"] .sb-section-header .panel-chevron`)
          ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 diff --git b/scripts/screenshots/capture-split-view.mjs a/scripts/screenshots/capture-split-view.mjs
-index 7bcd498e..09bcc0a3 100644
+index 7bcd498..09bcc0a 100644
 --- b/scripts/screenshots/capture-split-view.mjs
 +++ a/scripts/screenshots/capture-split-view.mjs
 @@ -49,7 +49,7 @@ async function main() {
@@ -2699,7 +2699,7 @@ index 7bcd498e..09bcc0a3 100644
          .querySelector(`.sb-section[data-section="${name}"] .sb-section-header .panel-chevron`)
          ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 diff --git b/scripts/spike/serve-spike.mjs a/scripts/spike/serve-spike.mjs
-index f425eb35..52c0cf8d 100644
+index f425eb3..52c0cf8 100644
 --- b/scripts/spike/serve-spike.mjs
 +++ a/scripts/spike/serve-spike.mjs
 @@ -1,6 +1,7 @@
@@ -2711,7 +2711,7 @@ index f425eb35..52c0cf8d 100644
  // file:// cannot serve this spike: @kitware/vtk-wasm's loader does a real
  // fetch() of the glue .mjs/.wasm, and Chromium blocks fetch() of file:// URLs
 diff --git b/scripts/staged/check-staged-mcp.mjs a/scripts/staged/check-staged-mcp.mjs
-index 53839716..f9db5b83 100644
+index 5383971..f9db5b8 100644
 --- b/scripts/staged/check-staged-mcp.mjs
 +++ a/scripts/staged/check-staged-mcp.mjs
 @@ -166,6 +166,8 @@ try {
@@ -2724,7 +2724,7 @@ index 53839716..f9db5b83 100644
      for (const f of full.files.filter(reachable)) {
        const un = unexpectedRequires(readFileSync(join(full.root, f), "utf8"));
 diff --git b/scripts/staged/stage.mjs a/scripts/staged/stage.mjs
-index 9ea86ef2..ec07fc78 100644
+index 9ea86ef..ec07fc7 100644
 --- b/scripts/staged/stage.mjs
 +++ a/scripts/staged/stage.mjs
 @@ -9,6 +9,9 @@ import { tmpdir } from "node:os";
@@ -2756,7 +2756,7 @@ index 9ea86ef2..ec07fc78 100644
        if (existsSync(from)) cpSync(from, join(root, dir), { recursive: true, filter: skipMaps });
      }
 diff --git b/scripts/staged/stagedCheck.mjs a/scripts/staged/stagedCheck.mjs
-index 79c0652f..65c33772 100644
+index 79c0652..65c3377 100644
 --- b/scripts/staged/stagedCheck.mjs
 +++ a/scripts/staged/stagedCheck.mjs
 @@ -43,6 +43,7 @@ export const REQUIRED_EXTENSION_ARTIFACTS = [
@@ -2784,7 +2784,7 @@ index 79c0652f..65c33772 100644
    "ajv-formats": "string inside the bundled validator's code generator",
  };
 diff --git b/scripts/vscode-host/README.md a/scripts/vscode-host/README.md
-index 26390cf0..9c2123de 100644
+index 26390cf..9c2123d 100644
 --- b/scripts/vscode-host/README.md
 +++ a/scripts/vscode-host/README.md
 @@ -38,12 +38,12 @@ node scripts/vscode-host/<check>.mjs
@@ -2803,7 +2803,7 @@ index 26390cf0..9c2123de 100644
  There is no aggregate runner: each script prints `PASS`/`FAIL` lines and exits
  non-zero on failure. Keep the script's evidence summary with its feature entry
 diff --git b/src/emptyPreview.ts a/src/emptyPreview.ts
-index f460107a..f80daf58 100644
+index f460107..f80daf5 100644
 --- b/src/emptyPreview.ts
 +++ a/src/emptyPreview.ts
 @@ -12,7 +12,7 @@
@@ -2956,7 +2956,7 @@ index f460107a..f80daf58 100644
        // In-preview comparison: the peer file is picked and parsed here
        // (pure core in parser/comparePeer.ts); the model lives in the webview.
 diff --git b/src/engineActivity.ts a/src/engineActivity.ts
-index 6e953515..064e66d7 100644
+index 6e95351..064e66d 100644
 --- b/src/engineActivity.ts
 +++ a/src/engineActivity.ts
 @@ -3,13 +3,15 @@
@@ -2977,7 +2977,7 @@ index 6e953515..064e66d7 100644
  
  import {
 diff --git b/src/extension.ts a/src/extension.ts
-index 03682f4e..c8cf94f5 100644
+index 03682f4..c8cf94f 100644
 --- b/src/extension.ts
 +++ a/src/extension.ts
 @@ -1,5 +1,6 @@
@@ -3211,7 +3211,7 @@ index 03682f4e..c8cf94f5 100644
        ] as const
      ).map(([action, what]) =>
 diff --git b/src/mcp/register.ts a/src/mcp/register.ts
-index d03816a4..525311b4 100644
+index d03816a..525311b 100644
 --- b/src/mcp/register.ts
 +++ a/src/mcp/register.ts
 @@ -1,3 +1,6 @@
@@ -3848,7 +3848,7 @@ index d03816a4..525311b4 100644
          meshPath: meshPath,
          outputPath: z.string().optional()
 diff --git b/src/mcp/tools.ts a/src/mcp/tools.ts
-index 226fcba5..a27a3983 100644
+index deaca18..ad136f7 100644
 --- b/src/mcp/tools.ts
 +++ a/src/mcp/tools.ts
 @@ -7,8 +7,27 @@ import { describeExponents } from "../parser/fieldDimensions";
@@ -3911,10 +3911,9 @@ index 226fcba5..a27a3983 100644
  import { RevolvedCircle, probeAlongPath, probeAroundAxis, probeIntegrationPointsAlongPath, probeToCsv } from "../parser/pathProbe";
  import { checkProbeHeatmapBudget, parsePhysicalTimeLabel } from "../parser/probeTimeMap";
  import { computeFlowMeshScorecard, type FlowScorecardLimits } from "../parser/flowMeshScorecard";
--import { probeCompanion } from "../results/companionProbe";
--import { companionExportDataset as runCompanionExportDataset, companionMeshConvert as runCompanionMeshConvert } from "../results/companion";
 +import { formulationRevolveAxis } from "../problemtype/revolveAxis";
-+import { probeCompanion } from "../problemtype/companionProbe";
+ import { probeCompanion } from "kkss-common/companionProbe";
+-import { companionExportDataset as runCompanionExportDataset, companionMeshConvert as runCompanionMeshConvert } from "../results/companion";
 +import { companionExportDataset as runCompanionExportDataset, companionMeshConvert as runCompanionMeshConvert } from "../problemtype/companion";
  import { comparePredictedField } from "../parser/predictedFieldHost";
  import {
@@ -3988,7 +3987,7 @@ index 226fcba5..a27a3983 100644
 +  readResidualSeries,
 +  validateGuardInput,
 +} from "../problemtype/runGuards";
-+import { EXECUTION_FILE, executionFilePath, type ExecutionArtifact, type ExecutionReceipt } from "../problemtype/runReceipt";
++import { EXECUTION_FILE, executionFilePath, type ExecutionArtifact, type ExecutionReceipt } from "kkss-common/runReceipt";
 +import {
 +  artifactRevision,
 +  collectExecutionArtifacts,
@@ -6570,7 +6569,7 @@ index 226fcba5..a27a3983 100644
 +  return { input, estimate: estimateTimeStep(model, input) };
  }
 diff --git b/src/mcpServer.ts a/src/mcpServer.ts
-index 10338c8a..3af6a4fe 100644
+index 10338c8..3af6a4f 100644
 --- b/src/mcpServer.ts
 +++ a/src/mcpServer.ts
 @@ -1,7 +1,7 @@
@@ -6583,7 +6582,7 @@ index 10338c8a..3af6a4fe 100644
   *
   *   claude mcp add kratos-mdpa -- node <repo>/dist/mcpServer.js
 diff --git b/src/mdpaEditorProvider.ts a/src/mdpaEditorProvider.ts
-index 82159765..2dd70688 100644
+index 8215976..2dd7068 100644
 --- b/src/mdpaEditorProvider.ts
 +++ a/src/mdpaEditorProvider.ts
 @@ -54,7 +54,11 @@ import {
@@ -6777,7 +6776,7 @@ index 82159765..2dd70688 100644
    }
  }
 diff --git b/src/meshDocument.ts a/src/meshDocument.ts
-index 6db6d39f..f9d064c0 100644
+index 6db6d39..f9d064c 100644
 --- b/src/meshDocument.ts
 +++ a/src/meshDocument.ts
 @@ -7,7 +7,7 @@
@@ -6790,7 +6789,7 @@ index 6db6d39f..f9d064c0 100644
   * `vtkEditorProvider` puts into `panelsByPath`.
   *
 diff --git b/src/parser/commandSpec.ts a/src/parser/commandSpec.ts
-index e8636a42..7d2e7051 100644
+index e8636a4..7d2e705 100644
 --- b/src/parser/commandSpec.ts
 +++ a/src/parser/commandSpec.ts
 @@ -43,6 +43,7 @@ export type CommandCategory =
@@ -6848,7 +6847,7 @@ index e8636a42..7d2e7051 100644
  ];
  
 diff --git b/src/parser/embedderContract.ts a/src/parser/embedderContract.ts
-index bc3ddd34..c1be1919 100644
+index bc3ddd3..c1be191 100644
 --- b/src/parser/embedderContract.ts
 +++ a/src/parser/embedderContract.ts
 @@ -37,6 +37,7 @@ export interface EmbedderAvailabilityContext {
@@ -6889,7 +6888,7 @@ index bc3ddd34..c1be1919 100644
  
  export interface PanelFocusedPayload {
 diff --git b/src/parser/fieldDimensions.ts a/src/parser/fieldDimensions.ts
-index 021d1c3a..54adebd0 100644
+index 021d1c3..54adebd 100644
 --- b/src/parser/fieldDimensions.ts
 +++ a/src/parser/fieldDimensions.ts
 @@ -5,7 +5,7 @@
@@ -6902,7 +6901,7 @@ index 021d1c3a..54adebd0 100644
   */
  import type { FieldData, FieldDimensions } from "./types";
 diff --git b/src/parser/freeMotions.ts a/src/parser/freeMotions.ts
-index 17ce727b..82533f54 100644
+index 17ce727..82533f5 100644
 --- b/src/parser/freeMotions.ts
 +++ a/src/parser/freeMotions.ts
 @@ -8,6 +8,7 @@
@@ -6937,7 +6936,7 @@ index 17ce727b..82533f54 100644
 +  return out;
 +}
 diff --git b/src/parser/headlessRender.ts a/src/parser/headlessRender.ts
-index 9096311a..608cbc86 100644
+index 9096311..608cbc8 100644
 --- b/src/parser/headlessRender.ts
 +++ a/src/parser/headlessRender.ts
 @@ -25,6 +25,7 @@ import {
@@ -6957,7 +6956,7 @@ index 9096311a..608cbc86 100644
      </div>
      </div>
 diff --git b/src/parser/i18n/locales/de.ts a/src/parser/i18n/locales/de.ts
-index 81b08e8d..9ff8ee56 100644
+index 81b08e8..9ff8ee5 100644
 --- b/src/parser/i18n/locales/de.ts
 +++ a/src/parser/i18n/locales/de.ts
 @@ -2,6 +2,7 @@
@@ -7412,7 +7411,7 @@ index 81b08e8d..9ff8ee56 100644
    "Toughness reached: the crack would grow under this load.": "Zähigkeit erreicht: Der Riss würde unter dieser Last wachsen.",
    "At ({x}, {y}, {z})": "Bei ({x}, {y}, {z})",
 diff --git b/src/parser/i18n/locales/es.ts a/src/parser/i18n/locales/es.ts
-index dc1f2686..565b6293 100644
+index dc1f268..565b629 100644
 --- b/src/parser/i18n/locales/es.ts
 +++ a/src/parser/i18n/locales/es.ts
 @@ -2,6 +2,7 @@
@@ -7868,7 +7867,7 @@ index dc1f2686..565b6293 100644
    "Toughness reached: the crack would grow under this load.": "Tenacidad alcanzada: la grieta crecería con esta carga.",
    "At ({x}, {y}, {z})": "En ({x}, {y}, {z})",
 diff --git b/src/parser/i18n/locales/fr.ts a/src/parser/i18n/locales/fr.ts
-index 14e57c51..5155ce76 100644
+index 14e57c5..5155ce7 100644
 --- b/src/parser/i18n/locales/fr.ts
 +++ a/src/parser/i18n/locales/fr.ts
 @@ -2,6 +2,7 @@
@@ -8324,7 +8323,7 @@ index 14e57c51..5155ce76 100644
    "Toughness reached: the crack would grow under this load.": "Ténacité atteinte : la fissure progresserait sous cette charge.",
    "At ({x}, {y}, {z})": "En ({x}, {y}, {z})",
 diff --git b/src/parser/i18n/locales/pt.ts a/src/parser/i18n/locales/pt.ts
-index feecf334..da8740e9 100644
+index feecf33..da8740e 100644
 --- b/src/parser/i18n/locales/pt.ts
 +++ a/src/parser/i18n/locales/pt.ts
 @@ -2,6 +2,7 @@
@@ -8780,7 +8779,7 @@ index feecf334..da8740e9 100644
    "Toughness reached: the crack would grow under this load.": "Tenacidade atingida: a trinca cresceria com esta carga.",
    "At ({x}, {y}, {z})": "Em ({x}, {y}, {z})",
 diff --git b/src/parser/meshio.ts a/src/parser/meshio.ts
-index 153d607c..08344369 100644
+index 153d607..0834436 100644
 --- b/src/parser/meshio.ts
 +++ a/src/parser/meshio.ts
 @@ -31,7 +31,8 @@ import type {
@@ -8794,24 +8793,22 @@ index 153d607c..08344369 100644
   *  2. `{ wasmBinary }` does NOT work here (Emscripten pruned it from this
   *     build's INCOMING_MODULE_JS_API — it is silently ignored, so the mmg
 diff --git b/src/parser/plot/runs.ts a/src/parser/plot/runs.ts
-index a1348338..b8a91994 100644
+index 55ccff6..c8da7a6 100644
 --- b/src/parser/plot/runs.ts
 +++ a/src/parser/plot/runs.ts
-@@ -2,9 +2,9 @@
-  * management, active-case lookup or implicit adoption of legacy output paths. */
+@@ -3,8 +3,8 @@
  import * as fs from "node:fs/promises";
  import * as path from "node:path";
--import { EXECUTION_FILE, LEGACY_EVIDENCE_FILE, parseExecutionReceipt, parseLegacyEvidence, legacyEvidenceReceipt, terminalExecution, type ExecutionReceipt } from "../../results/runReceipt";
+ import { EXECUTION_FILE, LEGACY_EVIDENCE_FILE, parseExecutionReceipt, parseLegacyEvidence, legacyEvidenceReceipt, terminalExecution, type ExecutionReceipt } from "kkss-common/runReceipt";
 -import { parseRunJson } from "../../results/runFile";
 -import { runFilePath } from "../../results/sidecars";
-+import { EXECUTION_FILE, LEGACY_EVIDENCE_FILE, parseExecutionReceipt, parseLegacyEvidence, legacyEvidenceReceipt, terminalExecution, type ExecutionReceipt } from "../../problemtype/runReceipt";
 +import { parseRunJson } from "../../problemtype/runFile";
 +import { runFilePath } from "../../problemtype/caseFile";
  import { plotFileRevision, plotHash, plotSourceIdentity, type PlotSourceIdentity } from "./revision";
  import { matchPlotTime } from "./timeCursor";
  import type { PlotRunBinding } from "./types";
 diff --git b/src/parser/predictedField.ts a/src/parser/predictedField.ts
-index 0e4170fc..61bfcd5b 100644
+index 0e4170f..61bfcd5 100644
 --- b/src/parser/predictedField.ts
 +++ a/src/parser/predictedField.ts
 @@ -15,7 +15,7 @@ import * as os from "node:os";
@@ -8824,7 +8821,7 @@ index 0e4170fc..61bfcd5b 100644
  export interface PredictedComparisonSpec {
    variable: string;
 diff --git b/src/parser/problemZip.ts a/src/parser/problemZip.ts
-index 138102c8..88118072 100644
+index 138102c..8811807 100644
 --- b/src/parser/problemZip.ts
 +++ a/src/parser/problemZip.ts
 @@ -1,7 +1,7 @@
@@ -8893,7 +8890,7 @@ index 138102c8..88118072 100644
              ? parsed.generated.filter((g: unknown) => typeof g === "string")
              : [],
 diff --git b/src/parser/referenceDocs.ts a/src/parser/referenceDocs.ts
-index 51d76ed5..202fb208 100644
+index 51d76ed..202fb20 100644
 --- b/src/parser/referenceDocs.ts
 +++ a/src/parser/referenceDocs.ts
 @@ -8,6 +8,8 @@
@@ -8969,7 +8966,7 @@ index 51d76ed5..202fb208 100644
  
  /** The MCP tool table, rendered from `server.registerTool` calls in `src/mcp/register.ts`. */
 diff --git b/src/parser/referenceDocsEs.ts a/src/parser/referenceDocsEs.ts
-index 9208df0e..0edc1e6f 100644
+index 9208df0..0edc1e6 100644
 --- b/src/parser/referenceDocsEs.ts
 +++ a/src/parser/referenceDocsEs.ts
 @@ -7,10 +7,12 @@
@@ -9761,7 +9758,7 @@ index 9208df0e..0edc1e6f 100644
    ];
  }
 diff --git b/src/parser/ribbonSpec.ts a/src/parser/ribbonSpec.ts
-index 7c804661..0e216c0d 100644
+index 7c80466..0e216c0 100644
 --- b/src/parser/ribbonSpec.ts
 +++ a/src/parser/ribbonSpec.ts
 @@ -90,10 +90,10 @@ export const RIBBON_GROUPS: Record<RibbonTabId, RibbonGroup[]> = {
@@ -9802,7 +9799,7 @@ index 7c804661..0e216c0d 100644
        ],
      },
 diff --git b/src/parser/subModelPartExtract.ts a/src/parser/subModelPartExtract.ts
-index 70f8c9d2..9781408e 100644
+index 70f8c9d..9781408 100644
 --- b/src/parser/subModelPartExtract.ts
 +++ a/src/parser/subModelPartExtract.ts
 @@ -213,7 +213,7 @@ export function extractSubModelPart(
@@ -9815,7 +9812,7 @@ index 70f8c9d2..9781408e 100644
  export function extractSubModelParts(
    model: MdpaModel,
 diff --git b/src/parser/viewState.ts a/src/parser/viewState.ts
-index b602f9ea..e314b400 100644
+index b602f9e..e314b40 100644
 --- b/src/parser/viewState.ts
 +++ a/src/parser/viewState.ts
 @@ -186,6 +186,7 @@ export const PANEL_IDS = [
@@ -9827,22 +9824,20 @@ index b602f9ea..e314b400 100644
  export type PanelId = (typeof PANEL_IDS)[number];
  
 diff --git b/src/plotController.ts a/src/plotController.ts
-index f94ffc44..c87dc862 100644
+index 24e358c..04f2051 100644
 --- b/src/plotController.ts
 +++ a/src/plotController.ts
-@@ -12,8 +12,8 @@ import { PlotWorkerSession, runPlotWorker } from "./plotWorkerClient";
- import type { MdpaModel } from "./parser/types";
+@@ -13,7 +13,7 @@ import type { MdpaModel } from "./parser/types";
  import type { PlotDataset, PlotOrigin, PlotRecipe, PlotSource, PlotTable, PlotRunBinding } from "./parser/plot/types";
  import type { PlotRunDiscovery, PlotTimeCursorRequest, PlotTimeCursorResult } from "./parser/plot/runs";
--import { RUN_SIDECAR_INDEX_KEY } from "./results/runReceipt";
+ import { RUN_SIDECAR_INDEX_KEY } from "kkss-common/runReceipt";
 -import { runFilePath } from "./results/sidecars";
-+import { RUN_SIDECAR_INDEX_KEY } from "./problemtype/runReceipt";
 +import { runFilePath } from "./problemtype/caseFile";
  import { plotHtml } from "./parser/plot/html";
  import { femPlotContext } from "./parser/plot/fem";
  import { planPlotFollow, plotSnapshotOnTimeline } from "./parser/plot/follow";
 diff --git b/src/previewHtml.ts a/src/previewHtml.ts
-index c210fa80..ae3e71ee 100644
+index c210fa8..ae3e71e 100644
 --- b/src/previewHtml.ts
 +++ a/src/previewHtml.ts
 @@ -5,7 +5,7 @@
@@ -9880,7 +9875,7 @@ index c210fa80..ae3e71ee 100644
      ribbon: parseRibbonSetting(vscode.workspace.getConfiguration("kratos.preview").get<boolean>("ribbon")),
      ribbonCommands: parseRibbonCommands(vscode.workspace.getConfiguration("kratos.preview").get<string>("ribbonCommands")),
 diff --git b/src/previewSession.ts a/src/previewSession.ts
-index 720a5567..8fa49142 100644
+index 720a556..8fa4914 100644
 --- b/src/previewSession.ts
 +++ a/src/previewSession.ts
 @@ -1,18 +1,23 @@
@@ -10144,7 +10139,7 @@ index 720a5567..8fa49142 100644
      this.disposables.length = 0;
    }
 diff --git b/src/problemArchive.ts a/src/problemArchive.ts
-index f90777c8..ec77df7b 100644
+index f90777c..ec77df7 100644
 --- b/src/problemArchive.ts
 +++ a/src/problemArchive.ts
 @@ -1,5 +1,7 @@
@@ -10183,7 +10178,7 @@ index f90777c8..ec77df7b 100644
   * Load problem… — extract an archive and open its mesh. Returns the opened uri
   * (undefined if cancelled or refused) so the standalone empty panel can close
 diff --git b/src/problemFiles.ts a/src/problemFiles.ts
-index 9b0f048a..d47bf0b1 100644
+index 9b0f048..d47bf0b 100644
 --- b/src/problemFiles.ts
 +++ a/src/problemFiles.ts
 @@ -1,11 +1,17 @@
@@ -10300,7 +10295,7 @@ index 9b0f048a..d47bf0b1 100644
    // Carry an existing conversion report with the source, without fabricating a
    // new fidelity claim for an archive that merely copies its bytes.
 diff --git b/src/recentMeshes.ts a/src/recentMeshes.ts
-index adcb97dd..f31b0c4f 100644
+index adcb97d..f31b0c4 100644
 --- b/src/recentMeshes.ts
 +++ a/src/recentMeshes.ts
 @@ -3,7 +3,7 @@
@@ -10313,7 +10308,7 @@ index adcb97dd..f31b0c4f 100644
   */
  
 diff --git b/src/recentMeshesCore.ts a/src/recentMeshesCore.ts
-index f69f541a..c14c8ac0 100644
+index f69f541..c14c8ac 100644
 --- b/src/recentMeshesCore.ts
 +++ a/src/recentMeshesCore.ts
 @@ -4,7 +4,8 @@
@@ -10327,7 +10322,7 @@ index f69f541a..c14c8ac0 100644
   */
  
 diff --git b/src/recipePresetLibrary.ts a/src/recipePresetLibrary.ts
-index d2cc6503..b2c9dfc0 100644
+index d2cc650..b2c9dfc 100644
 --- b/src/recipePresetLibrary.ts
 +++ a/src/recipePresetLibrary.ts
 @@ -1,7 +1,9 @@
@@ -10342,7 +10337,7 @@ index d2cc6503..b2c9dfc0 100644
   *
   * `node:fs` only, and therefore NOT importable from the webview: the pure
 diff --git b/src/rulePartsIO.ts a/src/rulePartsIO.ts
-index 48fe4693..586b7f8e 100644
+index 48fe469..586b7f8 100644
 --- b/src/rulePartsIO.ts
 +++ a/src/rulePartsIO.ts
 @@ -16,7 +16,7 @@
@@ -10366,7 +10361,7 @@ index 48fe4693..586b7f8e 100644
  export function rulePreflightStates(
    model: MdpaModel,
 diff --git b/src/sidebarViews.ts a/src/sidebarViews.ts
-index 51545728..650f4811 100644
+index 5154572..650f481 100644
 --- b/src/sidebarViews.ts
 +++ a/src/sidebarViews.ts
 @@ -6,7 +6,8 @@
@@ -10380,7 +10375,7 @@ index 51545728..650f4811 100644
   */
  
 diff --git b/src/statusStats.ts a/src/statusStats.ts
-index af85dda1..980e07c7 100644
+index af85dda..980e07c 100644
 --- b/src/statusStats.ts
 +++ a/src/statusStats.ts
 @@ -11,17 +11,23 @@
@@ -10436,7 +10431,7 @@ index af85dda1..980e07c7 100644
  
  export type EngineEvent =
 diff --git b/src/test/docLanguages.test.ts a/src/test/docLanguages.test.ts
-index 3f60a58d..ce3dad9d 100644
+index 3f60a58..ce3dad9 100644
 --- b/src/test/docLanguages.test.ts
 +++ a/src/test/docLanguages.test.ts
 @@ -18,8 +18,8 @@ const filesIn = (dir: string, ext = ".md"): string[] =>
@@ -10460,7 +10455,7 @@ index 3f60a58d..ce3dad9d 100644
      const content = fs.readFileSync(path.join(root, page.file), "utf8");
      const head = content.split("\n").slice(0, 8).join("\n");
 diff --git b/src/test/engineActivity.test.ts a/src/test/engineActivity.test.ts
-index c574014b..c9c16524 100644
+index c574014..c9c1652 100644
 --- b/src/test/engineActivity.test.ts
 +++ a/src/test/engineActivity.test.ts
 @@ -37,9 +37,9 @@ test("a failing call rethrows unchanged and leaves the engine idle", async () =>
@@ -10477,7 +10472,7 @@ index c574014b..c9c16524 100644
    off();
    reportEngine({ type: "success", engine: "mmg" });
 diff --git b/src/test/iconReferences.test.ts a/src/test/iconReferences.test.ts
-index b9e70239..5d367ef6 100644
+index b9e7023..5d367ef 100644
 --- b/src/test/iconReferences.test.ts
 +++ a/src/test/iconReferences.test.ts
 @@ -7,9 +7,24 @@ import test from "node:test";
@@ -10506,7 +10501,7 @@ index b9e70239..5d367ef6 100644
  
  test("no toolbar icon or UI glyph is structurally blank", () => {
 diff --git b/src/test/mcpTools.test.ts a/src/test/mcpTools.test.ts
-index 87e29b26..0834301d 100644
+index 13db684..c89579d 100644
 --- b/src/test/mcpTools.test.ts
 +++ a/src/test/mcpTools.test.ts
 @@ -13,6 +13,7 @@ import {
@@ -11980,7 +11975,7 @@ index 87e29b26..0834301d 100644
    const series = path.resolve(__dirname, "../../example/VTK/Main_0_2.vtk");
    const csv = path.join(tmpDir(), "ale.csv");
 diff --git b/src/test/mcpToolsHeavy.test.ts a/src/test/mcpToolsHeavy.test.ts
-index d1994f82..9460eb31 100644
+index d1994f8..9460eb3 100644
 --- b/src/test/mcpToolsHeavy.test.ts
 +++ a/src/test/mcpToolsHeavy.test.ts
 @@ -44,6 +44,7 @@ function tmpDir(): string {
@@ -11992,7 +11987,7 @@ index d1994f82..9460eb31 100644
  const MDPA_3D = `Begin Properties 0
  End Properties
 diff --git b/src/test/packageContributes.test.ts a/src/test/packageContributes.test.ts
-index 761636f1..9c7c1121 100644
+index 761636f..9c7c112 100644
 --- b/src/test/packageContributes.test.ts
 +++ a/src/test/packageContributes.test.ts
 @@ -59,6 +59,34 @@ test("view ids are globally unique across every container", () => {
@@ -12031,7 +12026,7 @@ index 761636f1..9c7c1121 100644
    const declared = new Set(contributes.commands.map((c: any) => c.command));
    const welcome = contributes.viewsWelcome.find((w: any) => w.view === "kratos.start");
 diff --git b/src/test/plotDirectoryInventory.test.ts a/src/test/plotDirectoryInventory.test.ts
-index f8fc0a80..ff0fbc32 100644
+index 670ff2f..ef1780f 100644
 --- b/src/test/plotDirectoryInventory.test.ts
 +++ a/src/test/plotDirectoryInventory.test.ts
 @@ -1,4 +1,3 @@
@@ -12039,40 +12034,19 @@ index f8fc0a80..ff0fbc32 100644
  import assert from "node:assert/strict";
  import test from "node:test";
  import * as fs from "node:fs/promises";
-@@ -8,7 +7,8 @@ import { gzipSync } from "node:zlib";
+@@ -8,6 +7,7 @@ import { gzipSync } from "node:zlib";
  import { plotDirectoryInventory, PLOT_INVENTORY_ENTRIES } from "../parser/plot/directoryInventory";
  import { plotSourceIdentity, plotHash } from "../parser/plot/revision";
  import { bindPlotRun, verifyPlotRun, plotReceiptRevision } from "../parser/plot/runs";
--import { EXECUTION_FILE, type ExecutionReceipt } from "../results/runReceipt";
 +import { freezeExecutionResult } from "../problemtype/runResultInventory";
-+import { EXECUTION_FILE, type ExecutionReceipt } from "../problemtype/runReceipt";
+ import { EXECUTION_FILE, type ExecutionReceipt } from "kkss-common/runReceipt";
  import { PlotWorkerSession } from "../plotWorkerClient";
  import { plotRunBind, plotDataset } from "../mcp/tools";
- import { emptyPlotRecipe } from "../parser/plot/recipe";
-diff --git b/src/test/plotPersistentCache.test.ts a/src/test/plotPersistentCache.test.ts
-index c385a623..b88758b7 100644
---- b/src/test/plotPersistentCache.test.ts
-+++ a/src/test/plotPersistentCache.test.ts
-@@ -9,7 +9,7 @@ import { collectPlot, loadPlotSource } from "../parser/plot/sources";
- import { emptyPlotRecipe } from "../parser/plot/recipe";
- import { runPlotWorker } from "../plotWorkerClient";
- import { bindPlotRun } from "../parser/plot/runs";
--import { EXECUTION_FILE } from "../results/runReceipt";
-+import { EXECUTION_FILE } from "../problemtype/runReceipt";
- import { plotHash } from "../parser/plot/revision";
- import { removeScratchDir } from "./scratchCleanup";
- import type { PlotSource, PlotTable } from "../parser/plot/types";
 diff --git b/src/test/plotRuns.test.ts a/src/test/plotRuns.test.ts
-index f119f6a4..2b688942 100644
+index f052223..bb118da 100644
 --- b/src/test/plotRuns.test.ts
 +++ a/src/test/plotRuns.test.ts
-@@ -9,12 +9,12 @@ import { emptyPlotRecipe, validatePlotRecipe } from "../parser/plot/recipe";
- import { collectPlot, loadPlotSource, resolvePlotPaths } from "../parser/plot/sources";
- import { plotDataset, plotRunResolve, plotRunBind, plotRuns, plotTimeCursor, plotRunTarget } from "../mcp/tools";
- import { resolvePlotRunTarget, navigatePlotPreview, PlotPreviewRegistry, type PlotRunTarget, type PlotPreviewNavigator } from "../parser/plot/navigation";
--import { parseExecutionReceipt, EXECUTION_FILE, LEGACY_EVIDENCE_FILE, type ExecutionReceipt } from "../results/runReceipt";
-+import { parseExecutionReceipt, EXECUTION_FILE, LEGACY_EVIDENCE_FILE, type ExecutionReceipt } from "../problemtype/runReceipt";
- import { parseVtk } from "../parser/vtkLegacyParser";
+@@ -14,7 +14,7 @@ import { parseVtk } from "../parser/vtkLegacyParser";
  import type { PlotDataset, PlotSource } from "../parser/plot/types";
  import { PlotWorkerSession } from "../plotWorkerClient";
  import { assertPlotDestination } from "../parser/plot/files";
@@ -12082,7 +12056,7 @@ index f119f6a4..2b688942 100644
  const vtk=(value:number)=>`# vtk DataFile Version 3.0\nOwned fixture\nASCII\nDATASET UNSTRUCTURED_GRID\nPOINTS 3 float\n0 0 0\n1 0 0\n0 1 0\nCELLS 1 4\n3 0 1 2\nCELL_TYPES 1\n5\nPOINT_DATA 3\nSCALARS PRESSURE float 1\nLOOKUP_TABLE default\n${value} ${value+1} ${value+2}\n`;
  async function fixture() {
 diff --git b/src/test/previewHtml.test.ts a/src/test/previewHtml.test.ts
-index 7decf3cf..d3a4c3ee 100644
+index 7decf3c..d3a4c3e 100644
 --- b/src/test/previewHtml.test.ts
 +++ a/src/test/previewHtml.test.ts
 @@ -43,6 +43,17 @@ test("the shell carries the chrome, the script and the loading overlay", () => {
@@ -12165,7 +12139,7 @@ index 7decf3cf..d3a4c3ee 100644
  
  test("the sidebar resizer is a focusable separator", () => {
 diff --git b/src/test/problemZip.test.ts a/src/test/problemZip.test.ts
-index f1a5bf40..39ca070f 100644
+index f1a5bf4..39ca070 100644
 --- b/src/test/problemZip.test.ts
 +++ a/src/test/problemZip.test.ts
 @@ -7,6 +7,7 @@ import {
@@ -12238,7 +12212,7 @@ index f1a5bf40..39ca070f 100644
 +  assert.deepEqual(materialsFileNamesFrom("{}"), []);
 +});
 diff --git b/src/test/ribbonSpec.test.ts a/src/test/ribbonSpec.test.ts
-index 608e1448..58498ee1 100644
+index 608e144..58498ee 100644
 --- b/src/test/ribbonSpec.test.ts
 +++ a/src/test/ribbonSpec.test.ts
 @@ -50,7 +50,7 @@ test("the bar holds the everyday commands; the rest are behind each section's ar
@@ -12251,7 +12225,7 @@ index 608e1448..58498ee1 100644
    for (const t of RIBBON_TABS) for (const g of RIBBON_GROUPS[t]) assert.ok(g.items.some((i) => !i.more), `${t}/${g.label} would show an empty section`);
  });
 diff --git b/src/test/ruleParts.test.ts a/src/test/ruleParts.test.ts
-index feaff7b6..d612776f 100644
+index feaff7b..d612776 100644
 --- b/src/test/ruleParts.test.ts
 +++ a/src/test/ruleParts.test.ts
 @@ -1,7 +1,8 @@
@@ -12329,20 +12303,20 @@ index feaff7b6..d612776f 100644
 +  }
 +});
 diff --git b/src/test/runtimeI18n.test.ts a/src/test/runtimeI18n.test.ts
-index 5e71220c..e565758f 100644
+index b4609c0..7d02018 100644
 --- b/src/test/runtimeI18n.test.ts
 +++ a/src/test/runtimeI18n.test.ts
-@@ -41,7 +41,7 @@ test("every shipped language names every ribbon tab, group and command", () => {
+@@ -42,7 +42,7 @@ test("every shipped language names every ribbon tab, group and command", () => {
  test("every catalogue key is used by the chrome or a t() literal, with matching placeholders", () => {
    const dir = path.join(__dirname, "..", "..", "webview");
    const hostDir = path.join(__dirname, "..", "..", "src");
 -  const hostFiles = ["opHistory.ts", "opApply.ts", "meshExport.ts", "problemArchive.ts", "batchCommand.ts", "extension.ts", "sequenceExport.ts", "previewSession.ts", "whatsNew.ts", "meshDocument.ts", "mediaExport.ts", "vtkEditorProvider.ts", "mdpaEditorProvider.ts", "emptyPreview.ts", "viewSidecarHost.ts", "parser/kernelMeshes.ts"].map((f) => fs.readFileSync(path.join(hostDir, f), "utf8"));
 +  const hostFiles = ["monitorSave.ts", "opHistory.ts", "opApply.ts", "runTreeView.ts", "ptController.ts", "meshExport.ts", "problemArchive.ts", "batchCommand.ts", "extension.ts", "runManager.ts", "sequenceExport.ts", "previewSession.ts", "resultExportHost.ts", "whatsNew.ts", "meshDocument.ts", "materialsPreview.ts", "mediaExport.ts", "vtkEditorProvider.ts", "mdpaEditorProvider.ts", "emptyPreview.ts", "optimizationCadCommand.ts", "viewSidecarHost.ts", "parser/kernelMeshes.ts"].map((f) => fs.readFileSync(path.join(hostDir, f), "utf8"));
-   const src = [dir, path.join(dir, "plots")].flatMap((d) => fs.readdirSync(d).filter((f) => f.endsWith(".ts")).map((f) => fs.readFileSync(path.join(d, f), "utf8"))).concat(hostFiles).join("\n");
+   const src = [dir, path.join(dir, "plots")].flatMap((d) => fs.readdirSync(d).filter((f) => f.endsWith(".ts")).map((f) => fs.readFileSync(path.join(d, f), "utf8"))).concat(hostFiles, sharedWebviewSource).join("\n");
    const literals = new Set([...src.matchAll(/\btr?\("((?:[^"\\\n]|\\.)*)"/g)].map((m) => JSON.parse(`"${m[1]}"`)).concat(ribbonText()));
    const chrome = buildPreviewHtml({ scriptUri: "s", designSystemUri: "d", styleUri: "c", cspSource: "x", nonce: "n", title: "T", theme: "dark" });
 diff --git b/src/test/sectionDesigner.test.ts a/src/test/sectionDesigner.test.ts
-index bb43570b..38f77cd2 100644
+index bb43570..38f77cd 100644
 --- b/src/test/sectionDesigner.test.ts
 +++ a/src/test/sectionDesigner.test.ts
 @@ -1,9 +1,9 @@
@@ -12369,7 +12343,7 @@ index bb43570b..38f77cd2 100644
    assert.ok(Math.abs(v - ref) <= tol * Math.max(1, Math.abs(ref)), v + " vs " + ref);
  test("rectangle exact moments, shear and Saint-Venant torsion, SI conversion", () => {
 diff --git b/src/test/stagedArtifacts.test.ts a/src/test/stagedArtifacts.test.ts
-index 06d6960d..eda2c7d1 100644
+index 06d6960..eda2c7d 100644
 --- b/src/test/stagedArtifacts.test.ts
 +++ a/src/test/stagedArtifacts.test.ts
 @@ -47,7 +47,7 @@ test("extension stages require the provider host, workers, media and wasm artifa
@@ -12403,7 +12377,7 @@ index 06d6960d..eda2c7d1 100644
  
  test("paths under the repo root are found, siblings with the same prefix are not", async () => {
 diff --git b/src/test/statusStats.test.ts a/src/test/statusStats.test.ts
-index 79c3c54e..01e06dd0 100644
+index 79c3c54..01e06dd 100644
 --- b/src/test/statusStats.test.ts
 +++ a/src/test/statusStats.test.ts
 @@ -137,19 +137,23 @@ test("a warm engine is never demoted, and a late failure does not undo a success
@@ -12435,7 +12409,7 @@ index 79c3c54e..01e06dd0 100644
 +  assert.ok(!isEngineState({ meshio: "idle", mmg: "idle", pyodide: "busy" }));
  });
 diff --git b/src/test/styleTokens.test.ts a/src/test/styleTokens.test.ts
-index d15d5eb0..b905403d 100644
+index d15d5eb..b905403 100644
 --- b/src/test/styleTokens.test.ts
 +++ a/src/test/styleTokens.test.ts
 @@ -43,6 +43,7 @@ test("style.css: no bare hex colours outside var(..., #...) fallbacks", () => {
@@ -12447,7 +12421,7 @@ index d15d5eb0..b905403d 100644
    const valHits = (withoutFallbacks.match(/:\s*[^;{}]*#[0-9a-fA-F]{3,8}\b/g) ?? []);
    assert.deepStrictEqual(valHits, []);
 diff --git b/src/test/toolbarIcons.test.ts a/src/test/toolbarIcons.test.ts
-index 63d5d042..f0fffcce 100644
+index 63d5d04..f0fffcc 100644
 --- b/src/test/toolbarIcons.test.ts
 +++ a/src/test/toolbarIcons.test.ts
 @@ -20,7 +20,7 @@ const EXPECTED_IDS: ToolbarIconId[] = [
@@ -12480,7 +12454,7 @@ index 63d5d042..f0fffcce 100644
    "spheres", "stop", "transferField", "translate", "tree", "undo",
    // the View ▾ toolbar dropdown's trigger glyph, copied verbatim from the
 diff --git b/src/test/viewLayersIO.test.ts a/src/test/viewLayersIO.test.ts
-index 0dd046e4..e98f2329 100644
+index 0dd046e..e98f232 100644
 --- b/src/test/viewLayersIO.test.ts
 +++ a/src/test/viewLayersIO.test.ts
 @@ -10,7 +10,7 @@ import * as os from "node:os";
@@ -12493,20 +12467,20 @@ index 0dd046e4..e98f2329 100644
  import { refreshSelection } from "../parser/selectionCore";
  import { validateViewState } from "../parser/viewState";
 diff --git b/src/test/webviewMessages.test.ts a/src/test/webviewMessages.test.ts
-index 106af0b1..d0377075 100644
+index 1e08f07..8279ab3 100644
 --- b/src/test/webviewMessages.test.ts
 +++ a/src/test/webviewMessages.test.ts
-@@ -20,7 +20,7 @@ test("English output is byte-identical with and without an explicit en/unknown l
+@@ -21,7 +21,7 @@ test("English output is byte-identical with and without an explicit en/unknown l
  test("a shipped catalogue only names strings that exist in the chrome, and falls back per key", () => {
    const english = buildPreviewHtml(base);
    const dir = path.join(__dirname, "..", "..", "webview");
--  const runtimeSrc = [dir, path.join(dir, "plots")].flatMap((d) => fs.readdirSync(d).filter((f) => f.endsWith(".ts")).map((f) => fs.readFileSync(path.join(d, f), "utf8"))).concat(["opHistory.ts", "opApply.ts", "meshExport.ts", "problemArchive.ts", "batchCommand.ts", "extension.ts", "sequenceExport.ts", "previewSession.ts", "whatsNew.ts", "meshDocument.ts", "mediaExport.ts", "vtkEditorProvider.ts", "mdpaEditorProvider.ts", "emptyPreview.ts", "viewSidecarHost.ts", "parser/kernelMeshes.ts"].map((f) => fs.readFileSync(path.join(__dirname, "..", "..", "src", f), "utf8"))).join("\n");
-+  const runtimeSrc = [dir, path.join(dir, "plots")].flatMap((d) => fs.readdirSync(d).filter((f) => f.endsWith(".ts")).map((f) => fs.readFileSync(path.join(d, f), "utf8"))).concat(["monitorSave.ts", "opHistory.ts", "opApply.ts", "runTreeView.ts", "ptController.ts", "meshExport.ts", "problemArchive.ts", "batchCommand.ts", "extension.ts", "runManager.ts", "sequenceExport.ts", "previewSession.ts", "resultExportHost.ts", "whatsNew.ts", "meshDocument.ts", "materialsPreview.ts", "mediaExport.ts", "vtkEditorProvider.ts", "mdpaEditorProvider.ts", "emptyPreview.ts", "optimizationCadCommand.ts", "viewSidecarHost.ts", "parser/kernelMeshes.ts"].map((f) => fs.readFileSync(path.join(__dirname, "..", "..", "src", f), "utf8"))).join("\n");
+-  const runtimeSrc = [dir, path.join(dir, "plots")].flatMap((d) => fs.readdirSync(d).filter((f) => f.endsWith(".ts")).map((f) => fs.readFileSync(path.join(d, f), "utf8"))).concat(sharedWebviewSource, ["opHistory.ts", "opApply.ts", "meshExport.ts", "problemArchive.ts", "batchCommand.ts", "extension.ts", "sequenceExport.ts", "previewSession.ts", "whatsNew.ts", "meshDocument.ts", "mediaExport.ts", "vtkEditorProvider.ts", "mdpaEditorProvider.ts", "emptyPreview.ts", "viewSidecarHost.ts", "parser/kernelMeshes.ts"].map((f) => fs.readFileSync(path.join(__dirname, "..", "..", "src", f), "utf8"))).join("\n");
++  const runtimeSrc = [dir, path.join(dir, "plots")].flatMap((d) => fs.readdirSync(d).filter((f) => f.endsWith(".ts")).map((f) => fs.readFileSync(path.join(d, f), "utf8"))).concat(sharedWebviewSource, ["monitorSave.ts", "opHistory.ts", "opApply.ts", "runTreeView.ts", "ptController.ts", "meshExport.ts", "problemArchive.ts", "batchCommand.ts", "extension.ts", "runManager.ts", "sequenceExport.ts", "previewSession.ts", "resultExportHost.ts", "whatsNew.ts", "meshDocument.ts", "materialsPreview.ts", "mediaExport.ts", "vtkEditorProvider.ts", "mdpaEditorProvider.ts", "emptyPreview.ts", "optimizationCadCommand.ts", "viewSidecarHost.ts", "parser/kernelMeshes.ts"].map((f) => fs.readFileSync(path.join(__dirname, "..", "..", "src", f), "utf8"))).join("\n");
    const ribbon = new Set(ribbonText());
    for (const loc of shippedLocales()) {
      for (const key of Object.keys(catalogueFor(loc)!)) {
 diff --git b/src/toolbarIcons.ts a/src/toolbarIcons.ts
-index 2636f1bb..09deb047 100644
+index 2636f1b..09deb04 100644
 --- b/src/toolbarIcons.ts
 +++ a/src/toolbarIcons.ts
 @@ -41,6 +41,7 @@ export type ToolbarIconId =
@@ -12612,7 +12586,7 @@ index 2636f1bb..09deb047 100644
    saveAs: "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" viewBox=\"0 0 63.159 63.159\">\n<path fill=\"none\" stroke-width=\"0.79701\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"currentColor\" stroke-opacity=\"1\" stroke-miterlimit=\"10\" d=\"M -25.510981 -25.510043 L -25.510981 25.511981 L 14.174574 25.511981 L 25.511043 14.171555 L 25.511043 -25.510043 Z M -25.510981 -25.510043 \" transform=\"matrix(0.986859, 0, 0, -0.986859, 31.164032, 31.165019)\"/>\n<path fill=\"none\" stroke-width=\"0.79701\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"currentColor\" stroke-opacity=\"1\" stroke-miterlimit=\"10\" d=\"M -11.340396 25.511981 L -11.340396 8.503321 L 8.502382 8.503321 L 8.502382 25.511981 \" transform=\"matrix(0.986859, 0, 0, -0.986859, 31.164032, 31.165019)\"/>\n<path fill=\"none\" stroke-width=\"0.79701\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"currentColor\" stroke-opacity=\"1\" stroke-miterlimit=\"10\" d=\"M 0.0000307003 -22.675926 L 0.0000307003 -6.945784 \" transform=\"matrix(0.986859, 0, 0, -0.986859, 31.164032, 31.165019)\"/>\n<path fill-rule=\"nonzero\" fill=\"currentColor\" fill-opacity=\"1\" stroke-width=\"0.79701\" stroke-linecap=\"round\" stroke-linejoin=\"miter\" stroke=\"currentColor\" stroke-opacity=\"1\" stroke-miterlimit=\"10\" d=\"M 5.44093 -0.0000307003 L 1.288711 1.5714 L 2.666187 -0.0000307003 L 1.288711 -1.571462 Z M 5.44093 -0.0000307003 \" transform=\"matrix(0, -0.986859, -0.986859, 0, 31.164032, 40.451464)\"/>\n</svg>",
    scale: "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" viewBox=\"0 0 58.884 58.884\">\n<defs>\n<clipPath id=\"clip-0\">\n<path clip-rule=\"nonzero\" d=\"M 0 21 L 37 21 L 37 58.769531 L 0 58.769531 Z M 0 21 \"/>\n</clipPath>\n<clipPath id=\"clip-1\">\n<path clip-rule=\"nonzero\" d=\"M 21 0 L 58.769531 0 L 58.769531 37 L 21 37 Z M 21 0 \"/>\n</clipPath>\n</defs>\n<path fill=\"none\" stroke-width=\"2.1918\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"currentColor\" stroke-opacity=\"1\" stroke-miterlimit=\"10\" d=\"M -17.0087 -17.006092 L -17.0087 11.3387 L 11.340005 11.3387 L 11.340005 -17.006092 Z M -17.0087 -17.006092 \" transform=\"matrix(0.998034, 0, 0, -0.998034, 32.21354, 26.554688)\"/>\n<path fill=\"none\" stroke-width=\"2.1918\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"currentColor\" stroke-opacity=\"1\" stroke-miterlimit=\"10\" d=\"M -21.263158 -21.264464 L 15.594464 15.593158 \" transform=\"matrix(0.998034, 0, 0, -0.998034, 32.21354, 26.554688)\"/>\n<path fill-rule=\"nonzero\" fill=\"currentColor\" fill-opacity=\"1\" d=\"M 8.433594 50.332031 L 13.144531 48.222656 L 10.695312 48.070312 L 10.546875 45.625 Z M 8.433594 50.332031 \"/>\n<g clip-path=\"url(#clip-0)\">\n<path fill=\"none\" stroke-width=\"1.67422\" stroke-linecap=\"round\" stroke-linejoin=\"miter\" stroke=\"currentColor\" stroke-opacity=\"1\" stroke-miterlimit=\"10\" d=\"M 7.536371 -0.00184429 L 2.704135 1.84138 L 4.331486 -0.00184429 L 2.704135 -1.839533 Z M 7.536371 -0.00184429 \" transform=\"matrix(-0.70571, 0.70571, 0.70571, 0.70571, 13.753386, 45.014842)\"/>\n</g>\n<path fill-rule=\"nonzero\" fill=\"currentColor\" fill-opacity=\"1\" d=\"M 50.335938 8.433594 L 45.625 10.546875 L 48.074219 10.695312 L 48.222656 13.144531 Z M 50.335938 8.433594 \"/>\n<g clip-path=\"url(#clip-1)\">\n<path fill=\"none\" stroke-width=\"1.67422\" stroke-linecap=\"round\" stroke-linejoin=\"miter\" stroke=\"currentColor\" stroke-opacity=\"1\" stroke-miterlimit=\"10\" d=\"M 7.538177 -0.000923313 L 2.703174 1.839533 L 4.333292 -0.000923313 L 2.703174 -1.84138 Z M 7.538177 -0.000923313 \" transform=\"matrix(0.70571, -0.70571, -0.70571, -0.70571, 45.015521, 13.752708)\"/>\n</g>\n</svg>",
 diff --git b/src/viewLayersIO.ts a/src/viewLayersIO.ts
-index 027ff10d..3f58e805 100644
+index 027ff10..3f58e80 100644
 --- b/src/viewLayersIO.ts
 +++ a/src/viewLayersIO.ts
 @@ -26,7 +26,7 @@ import {
@@ -12625,7 +12599,7 @@ index 027ff10d..3f58e805 100644
  /**
   * Loads the sidecar for `meshFsPath`; missing/unreadable → empty + warning.
 diff --git b/src/vtkEditorProvider.ts a/src/vtkEditorProvider.ts
-index 7b6cce86..9f7afa11 100644
+index 7b6cce8..9f7afa1 100644
 --- b/src/vtkEditorProvider.ts
 +++ a/src/vtkEditorProvider.ts
 @@ -1,3 +1,4 @@
@@ -12814,7 +12788,7 @@ index 7b6cce86..9f7afa11 100644
      });
    }
 diff --git b/src/webviewChrome.ts a/src/webviewChrome.ts
-index 70700314..e687e21a 100644
+index 7070031..e687e21 100644
 --- b/src/webviewChrome.ts
 +++ a/src/webviewChrome.ts
 @@ -44,7 +44,8 @@ const exportItems = EXPORT_MENU_GROUPS.map(
@@ -13038,7 +13012,7 @@ index 70700314..e687e21a 100644
      </div>
      </div>
 diff --git b/webview/beamFrame.ts a/webview/beamFrame.ts
-index d5eb8c3f..098f211a 100644
+index d5eb8c3..098f211 100644
 --- b/webview/beamFrame.ts
 +++ a/webview/beamFrame.ts
 @@ -1,4 +1,4 @@
@@ -13047,8 +13021,70 @@ index d5eb8c3f..098f211a 100644
  import { colour } from "./sectionView";
  
  const fmt = (x: number) => Number(x.toPrecision(4)).toString();
+diff --git b/webview/beamPanel.ts a/webview/beamPanel.ts
+index 7401b7a..9b6293e 100644
+--- b/webview/beamPanel.ts
++++ a/webview/beamPanel.ts
+@@ -47,6 +47,7 @@ export interface BeamPanelState {
+  */
+ export interface BeamPanelInfo extends BeamStats {
+   /** The suggested constant (a twentieth of the median element length). */
++  assigned?: number;
+   suggested: number;
+   /** Drawn shapes this session: circles (equivalent where named), rectangles, I-beams. */
+   shapes?: { circle: number; rect: number; ibeam: number; equivalent: number };
+@@ -107,14 +108,15 @@ export function renderBeamPanel(
+   // --- where the sections come from ---
+   const summary = document.createElement("div");
+   summary.className = "meshsize-summary";
+-  summary.textContent =
+-    info.withSection > 0
++  summary.textContent = info.assigned
++    ? `${info.assigned} of ${info.cells} line cells use case dimensions. Other members use mesh profiles or the fallback radius.`
++    : info.withSection > 0
+       ? `CROSS_AREA — ${info.withSection.toLocaleString()} of ${info.cells.toLocaleString()} line cells ` +
+         `(radius ${fmt(info.radiusMin)} … ${fmt(info.radiusMax)})`
+       : `No CROSS_AREA — ${info.cells.toLocaleString()} line cells drawn at the constant below`;
+   container.appendChild(summary);
+ 
+-  if (info.withSection > 0 && info.elementsWithSection === 0) {
++  if (!info.assigned && info.withSection > 0 && info.elementsWithSection === 0) {
+     // The mesh resolves sections, but only on conditions — i.e. it looks like a
+     // boundary skin sharing a part's Properties. Say so, rather than leaving
+     // the user wondering why nothing turned on by itself.
+@@ -161,8 +163,8 @@ export function renderBeamPanel(
+       state.constant,
+       Math.max(1e-9, info.suggested / 10),
+       handlers.onConstant,
+-      info.withSection > 0
+-        ? "Used for line cells with no CROSS_AREA"
++      info.assigned || info.withSection > 0
++        ? "Used for line cells without a case section or CROSS_AREA"
+         : "Used for every line cell (this mesh declares no section)"
+     )
+   );
+@@ -212,7 +214,7 @@ export function renderBeamPanel(
+   }
+ 
+   // --- colour ---
+-  if (info.withSection > 0 && info.radiusMax > info.radiusMin) {
++  if ((info.assigned || info.withSection > 0) && info.radiusMax > info.radiusMin) {
+     container.appendChild(sectionLabel("Colour"));
+     const colorRow = document.createElement("div");
+     colorRow.className = "meshsize-actions";
+@@ -233,7 +235,9 @@ export function renderBeamPanel(
+   // --- the limit worth stating ---
+   const note = document.createElement("div");
+   note.className = "meshsize-summary";
+-  if (info.shapes && (info.shapes.rect > 0 || info.shapes.ibeam > 0)) {
++  if (info.assigned) {
++    note.textContent = "Case sections use local axis 2 for height and axis 3 for width. Set thickness to 1 for true size.";
++  } else if (info.shapes && (info.shapes.rect > 0 || info.shapes.ibeam > 0)) {
+     const parts: string[] = [];
+     if (info.shapes.circle > 0) parts.push(`${info.shapes.circle.toLocaleString()} circular`);
+     if (info.shapes.rect > 0) parts.push(`${info.shapes.rect.toLocaleString()} rectangular`);
 diff --git b/webview/inspectPanel.ts a/webview/inspectPanel.ts
-index 8c573974..273957a1 100644
+index 8c57397..273957a 100644
 --- b/webview/inspectPanel.ts
 +++ a/webview/inspectPanel.ts
 @@ -106,6 +106,15 @@ export interface InspectPanelHandlers {
@@ -13147,7 +13183,7 @@ index 8c573974..273957a1 100644
  
    if (sel.constraint) {
 diff --git b/webview/main.ts a/webview/main.ts
-index 1d8e4985..e8d1b655 100644
+index 7d64980..1325460 100644
 --- b/webview/main.ts
 +++ a/webview/main.ts
 @@ -1,4 +1,6 @@
@@ -14001,7 +14037,7 @@ index 1d8e4985..e8d1b655 100644
  }
  
 diff --git b/webview/plots/pane.ts a/webview/plots/pane.ts
-index 7377fb99..3f26a253 100644
+index 7377fb9..3f26a25 100644
 --- b/webview/plots/pane.ts
 +++ a/webview/plots/pane.ts
 @@ -44,6 +44,7 @@ export function initPlotPane(bridge:PlotBridge,getContext:()=>FemPlotContext,han
@@ -14013,7 +14049,7 @@ index 7377fb99..3f26a253 100644
    let dragging=false;
    sash.addEventListener("pointerdown",e=>{dragging=true;sash.setPointerCapture(e.pointerId);e.preventDefault();});
 diff --git b/webview/sectionDesigner.ts a/webview/sectionDesigner.ts
-index 59c22e4e..25aca869 100644
+index 59c22e4..25aca86 100644
 --- b/webview/sectionDesigner.ts
 +++ a/webview/sectionDesigner.ts
 @@ -1,4 +1,4 @@
@@ -14043,7 +14079,7 @@ index 59c22e4e..25aca869 100644
  import { colour, sweep } from "./sectionView";
  import { nominal } from "./nominal";
 diff --git b/webview/sectionView.ts a/webview/sectionView.ts
-index e2c1fef4..6d5df65a 100644
+index e2c1fef..6d5df65 100644
 --- b/webview/sectionView.ts
 +++ a/webview/sectionView.ts
 @@ -1,5 +1,5 @@
@@ -14055,7 +14091,7 @@ index e2c1fef4..6d5df65a 100644
  export function colour(value: number, limit: number, signed: boolean) {
    const t = limit ? (signed ? 0.5 + (0.5 * value) / limit : value / limit) : 0.5;
 diff --git b/webview/sidebar.ts a/webview/sidebar.ts
-index cbf63231..a5b472e0 100644
+index cbf6323..a5b472e 100644
 --- b/webview/sidebar.ts
 +++ a/webview/sidebar.ts
 @@ -1,4 +1,5 @@
@@ -14065,7 +14101,7 @@ index cbf63231..a5b472e0 100644
  // (Element order & topology / Remeshing (MMG) / Smoothing & renumbering /
  // Selection & combination / Fields / Sphere elements). Pure DOM — the markup is
 diff --git b/webview/sidebarResize.ts a/webview/sidebarResize.ts
-index ce2c22f9..1e34f52d 100644
+index ce2c22f..1e34f52 100644
 --- b/webview/sidebarResize.ts
 +++ a/webview/sidebarResize.ts
 @@ -10,7 +10,7 @@
@@ -14078,7 +14114,7 @@ index ce2c22f9..1e34f52d 100644
   * the older, wider ceiling.
   */
 diff --git b/webview/style.css a/webview/style.css
-index 102409ae..39a4c0da 100644
+index 102409a..39a4c0d 100644
 --- b/webview/style.css
 +++ a/webview/style.css
 @@ -307,7 +307,7 @@ body {
@@ -15437,7 +15473,7 @@ index 102409ae..39a4c0da 100644
    background: var(--vscode-button-secondaryBackground, #45494e); color: var(--vscode-button-secondaryForeground, white);
  }
 diff --git b/webview/timeline.ts a/webview/timeline.ts
-index 037a7950..c413fd72 100644
+index 037a795..c413fd7 100644
 --- b/webview/timeline.ts
 +++ a/webview/timeline.ts
 @@ -3,7 +3,7 @@ import { resampleControls } from "./resampleControls";
@@ -15449,65 +15485,3 @@ index 037a7950..c413fd72 100644
  
  export interface TimelineCallbacks {
    onResample?: (message: unknown) => void;
-diff --git b/webview/beamPanel.ts a/webview/beamPanel.ts
-index 7401b7a7..9b6293eb 100644
---- b/webview/beamPanel.ts
-+++ a/webview/beamPanel.ts
-@@ -47,6 +47,7 @@ export interface BeamPanelState {
-  */
- export interface BeamPanelInfo extends BeamStats {
-   /** The suggested constant (a twentieth of the median element length). */
-+  assigned?: number;
-   suggested: number;
-   /** Drawn shapes this session: circles (equivalent where named), rectangles, I-beams. */
-   shapes?: { circle: number; rect: number; ibeam: number; equivalent: number };
-@@ -107,14 +108,15 @@ export function renderBeamPanel(
-   // --- where the sections come from ---
-   const summary = document.createElement("div");
-   summary.className = "meshsize-summary";
--  summary.textContent =
--    info.withSection > 0
-+  summary.textContent = info.assigned
-+    ? `${info.assigned} of ${info.cells} line cells use case dimensions. Other members use mesh profiles or the fallback radius.`
-+    : info.withSection > 0
-       ? `CROSS_AREA — ${info.withSection.toLocaleString()} of ${info.cells.toLocaleString()} line cells ` +
-         `(radius ${fmt(info.radiusMin)} … ${fmt(info.radiusMax)})`
-       : `No CROSS_AREA — ${info.cells.toLocaleString()} line cells drawn at the constant below`;
-   container.appendChild(summary);
- 
--  if (info.withSection > 0 && info.elementsWithSection === 0) {
-+  if (!info.assigned && info.withSection > 0 && info.elementsWithSection === 0) {
-     // The mesh resolves sections, but only on conditions — i.e. it looks like a
-     // boundary skin sharing a part's Properties. Say so, rather than leaving
-     // the user wondering why nothing turned on by itself.
-@@ -161,8 +163,8 @@ export function renderBeamPanel(
-       state.constant,
-       Math.max(1e-9, info.suggested / 10),
-       handlers.onConstant,
--      info.withSection > 0
--        ? "Used for line cells with no CROSS_AREA"
-+      info.assigned || info.withSection > 0
-+        ? "Used for line cells without a case section or CROSS_AREA"
-         : "Used for every line cell (this mesh declares no section)"
-     )
-   );
-@@ -212,7 +214,7 @@ export function renderBeamPanel(
-   }
- 
-   // --- colour ---
--  if (info.withSection > 0 && info.radiusMax > info.radiusMin) {
-+  if ((info.assigned || info.withSection > 0) && info.radiusMax > info.radiusMin) {
-     container.appendChild(sectionLabel("Colour"));
-     const colorRow = document.createElement("div");
-     colorRow.className = "meshsize-actions";
-@@ -233,7 +235,9 @@ export function renderBeamPanel(
-   // --- the limit worth stating ---
-   const note = document.createElement("div");
-   note.className = "meshsize-summary";
--  if (info.shapes && (info.shapes.rect > 0 || info.shapes.ibeam > 0)) {
-+  if (info.assigned) {
-+    note.textContent = "Case sections use local axis 2 for height and axis 3 for width. Set thickness to 1 for true size.";
-+  } else if (info.shapes && (info.shapes.rect > 0 || info.shapes.ibeam > 0)) {
-     const parts: string[] = [];
-     if (info.shapes.circle > 0) parts.push(`${info.shapes.circle.toLocaleString()} circular`);
-     if (info.shapes.rect > 0) parts.push(`${info.shapes.rect.toLocaleString()} rectangular`);

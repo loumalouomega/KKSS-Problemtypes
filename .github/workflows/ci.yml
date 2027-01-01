@@ -23,11 +23,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      # CAD imports the shared sources directly, before any host is staged.
+      - run: npm ci --prefix problemtypes
       - run: npm test --prefix problemtypes
       - name: Assemble outside the viewer checkout
         run: |
-          # CAD imports the shared sources directly, before any host is staged.
-          cmp problemtypes/src/parser/sizeExpr.ts mesh/src/parser/sizeExpr.ts
           node problemtypes/stage.mjs mesh
           test -z "$(git -C mesh status --porcelain --ignored)"
           test -f mesh-host/src/ptController.ts

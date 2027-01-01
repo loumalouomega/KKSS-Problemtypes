@@ -55,7 +55,7 @@ import {
   readResidualSeries,
 } from "./problemtype/runGuards";
 import { PreparedStopSentinel, prepareStopSentinel, removeStopFile, writeStopFile } from "./problemtype/stopSentinel";
-import { RUN_SIDECAR_INDEX_KEY } from "./problemtype/runReceipt";
+import { RUN_SIDECAR_INDEX_KEY } from "kkss-common/runReceipt";
 import { parseRecentList } from "./recentMeshesCore";
 import { preparedApplications, preparedPythonModules } from "./problemtype/preparation";
 import { probeKratosApplications } from "./problemtype/kratosAppProbe";

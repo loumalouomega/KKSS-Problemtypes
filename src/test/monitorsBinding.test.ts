@@ -16,7 +16,7 @@ import { plotHash } from "../parser/plot/revision";
 import type { MdpaModel } from "../parser/types";
 import { MonitorDefinition, monitorsToCsv, summarizeMonitor, validateMonitor } from "../problemtype/monitors";
 import { evaluateMonitors, findMonitorCases, monitorTables } from "../problemtype/monitorsFile";
-import { EXECUTION_FILE, type ExecutionReceipt } from "../problemtype/runReceipt";
+import { EXECUTION_FILE, type ExecutionReceipt } from "kkss-common/runReceipt";
 import { caseMonitors } from "../mcp/tools";
 import { flowDuct } from "./fixtures/shapes";
 

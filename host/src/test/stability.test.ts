@@ -9,7 +9,7 @@ import { defaultCaseState, resolveMeshNaming } from "../problemtype/api";
 import { BUILTIN_PROBLEMTYPES } from "../problemtype/builtins";
 import { structural } from "../problemtype/builtins/structural";
 import { generateCase } from "../problemtype/generate";
-import type { ExecutionReceipt } from "../problemtype/runReceipt";
+import type { ExecutionReceipt } from "kkss-common/runReceipt";
 import { collectExecutionArtifacts } from "../problemtype/runReceiptWriter";
 import { BUCKLING_SCOPE, parseBucklingResults, parseLoadedFrequencies } from "../problemtype/stability";
 import { readAnalysisResults, analysisResultRows } from "../problemtype/analysisResults";
