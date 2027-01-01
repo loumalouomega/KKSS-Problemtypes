@@ -246,6 +246,8 @@ MATERIAL_LAWS = [
 #           "3": "SurfaceCondition",
 #       },
 #   },
+#   case_mesh_simplices=True,
+#   case_mesh_split_materials=True,
 #   output={
 #       "nodal_defaults": ["TEMPERATURE"],
 #   },
@@ -271,6 +273,8 @@ define_problemtype(
             "3": "SurfaceCondition",
         },
     },
+    case_mesh_simplices=True,
+    case_mesh_split_materials=True,
     output={
         "nodal_defaults": ["TEMPERATURE"],
     },

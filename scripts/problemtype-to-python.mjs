@@ -163,6 +163,8 @@ const meta = {
   driver_script_name: decl.driverScriptName,
   solver_documents: decl.solverDocuments,
   case_mesh_orient_boundary: decl.caseMeshOrientBoundary,
+  case_mesh_simplices: decl.caseMeshSimplices,
+  case_mesh_split_materials: decl.caseMeshSplitMaterials,
   driver_template: decl.driverTemplate,
   output: { nodal_defaults: decl.output.nodalDefaults, ...(decl.output.gaussDefaults ? { gauss_defaults: decl.output.gaussDefaults } : {}) },
 };

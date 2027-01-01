@@ -44,6 +44,16 @@ Un control es una cantidad de diseño que el optimizador cambia sobre una regió
 
 Los radios de filtro están en unidades de longitud de malla. Un control de grosor de lámina necesita exactamente dos grosores físicos; el movimiento de malla basado en filtro necesita el filtro implícito; un control SIMP necesita al menos dos materiales con tantos módulos de Young como densidades, crecientes con la densidad. Dos controles que cambien la misma cantidad sobre el mismo SubModelPart se rechazan. El **Mesh motion** del control de forma puede en su lugar seleccionar *Mesh-moving analysis (structural similarity)* (antiguo roadmap item 77): los nodos interiores se mueven entonces por una solución de MeshMovingApplication (`mesh_motion_solver_settings` con el model part primal y un paso temporal que usted fije), y la generación requiere MeshMovingApplication solo mientras esa opción está seleccionada. Sin él, cambios de forma mayores enmarañan la malla interior; la corrida de aceptación en el mismo paso de 0,25 encuentra 6 elementos invertidos con movimiento solo de superficie de diseño y ninguno con la solución de similitud estructural (peor calidad de forma relativa 0,8887).
 
+### Mantener partes de un diseño topológico sólidas o vacías
+
+Una ménsula necesita material alrededor de sus agujeros y espacio para la herramienta. En un control **Topology (SIMP)**, indique SubModelParts de la región de diseño en **Keep solid** y **Keep empty**. Sus elementos conservan el material más pesado o el más ligero durante toda la corrida, y el diseño a su alrededor puede usar todo el intervalo. **Generate** indica qué parte de la región de diseño puede cambiar. Un límite de masa cuenta también estas regiones.
+
+Generate rechaza una carga o un apoyo dentro de una región vacía, una parte que deba ser ambas cosas y un límite fijo de masa que las regiones sólidas ya superen por sí solas.
+
+Para quitar material de una pieza llena, elija **Relaxed gradient projection**, minimice la energía de deformación y limite `mass` a un valor fijo, por ejemplo la mitad de la masa de la pieza. Empiece con un paso inicial de 0,05 y al menos 40 iteraciones. La proyección de gradiente simple se acerca mucho más despacio a un límite así.
+
+Comprobado con Kratos 10.4.3 mediante `scripts/verify-optimization-rom/run.mjs --item 156`: una ménsula con un anillo alrededor de un agujero y una caja vacía termina con el anillo lleno, la caja vacía y su masa a menos del 2 % del límite. Sin las regiones, el anillo se adelgaza hasta el 3 %. La media viga MBB de 60 × 20 cuadrados alcanza una flexibilidad de 192,4 tras 200 iteraciones, un 1,7 % por encima del valor de 189,14 que [Andreassen y otros (2011)](https://doi.org/10.1007/s00158-010-0594-7) publican para un filtro con proyección.
+
 ### Constraints
 
 Una constraint nombra una response, una relación (`<=`, `<`, `=`, `>=`, `>`) y una referencia: el **valor inicial** de la response, o un **valor fijo** en las unidades escaladas en las que trabaja el optimizador. Los ajustes extra dependen del algoritmo: la proyección de gradiente toma un escalado y un escalado de violación, y los algoritmos de proyección de gradiente relajada toman un factor de buffer, un peso máximo de restricción y una tolerancia.
@@ -57,7 +67,7 @@ La response del objetivo no puede ser también una constraint.
 | Objective | la response (un desplegable de las responses de arriba), minimizar o maximizar, escalado |
 | Algorithm | descenso más pronunciado, gradiente acelerado de Nesterov, Adam, proyección de gradiente, proyección de gradiente relajada o proyección de gradiente relajada con momento; iteraciones máximas; los ajustes propios del algoritmo (momento, Adam β₁/β₂/ε, tamaño de corrección, tamaño de historial…) aparecen solo para el algoritmo que los lee |
 | Line search | paso constante, Barzilai–Borwein o Barzilai–Borwein cuasi-Newton; paso inicial y máximo; escalado de gradiente |
-| Convergence | detenerse solo por iteraciones máximas, o también por la norma de la dirección de búsqueda, mejora media, un valor objetivo, una reducción de magnitud o ninguna mejora (paciencia) |
+| Convergence | detenerse solo por iteraciones máximas, o también por la norma de la dirección de búsqueda, mejora media, un valor objetivo, una reducción de magnitud o ninguna mejora (paciencia). Con un algoritmo de proyección, un criterio así solo detiene la corrida mientras se cumplen todos los límites |
 | Output | nombre del archivo de resumen, si escribir los campos de diseño como VTU, y su formato |
 
 Descenso más pronunciado, Nesterov y Adam no toman constraints; elija un algoritmo de proyección para usarlas. El paso inicial está en las unidades del control, así que un control de módulo de Young necesita un paso comparable al módulo.

@@ -242,6 +242,7 @@ export type ProblemtypeFamily =
   | "solid"
   | "fluid"
   | "thermal"
+  | "electric"
   | "coupled"
   | "particles"
   | "reduced"
@@ -412,6 +413,10 @@ export interface DomainSpec {
    * the interface part itself.
    */
   pointLoadInterface?: { conditionId: string };
+  /** `caseMeshSplitMaterials` for this domain's own mesh file. */
+  caseMeshSplitMaterials?: boolean;
+  /** The domain's solver reads the declaration's `splitMeshFiles` instead of one mesh file. */
+  splitMeshes?: boolean;
 }
 
 export interface MaterialLawSpec {
@@ -589,6 +594,10 @@ export interface ProblemtypeDeclaration {
   caseMeshNegate?: { variable: string; when?: VisibleRule | VisibleRule[] }[];
   /** Write the case mesh with boundary Conditions ordered like their element's edge or face. */
   caseMeshOrientBoundary?: boolean;
+  /** The solver's other shapes are unusable: cut quadrilaterals, hexahedra, wedges and pyramids into triangles and tetrahedra. */
+  caseMeshSimplices?: boolean;
+  /** The solver reads material values at the nodes: give each material its own nodes where two meet. */
+  caseMeshSplitMaterials?: boolean;
   /** Repeatable named-entry lists (see `CollectionSpec`), drawn as the "Setup" stage. */
   collections?: CollectionSpec[];
   /**
@@ -637,6 +646,8 @@ export interface SplitMeshFileSpec {
    * (roadmap item 69, DEM inlets): one row per line, resolved per part.
    */
   smpData?: SplitMeshSmpDataLine[];
+  /** Vector fields of the assignment written as Nodal data on its part (a zero vector writes nothing). */
+  nodalVectors?: { variable: string; field: string }[];
   /**
    * Keep the parts' listed nodes even when no block references them (DEM
    * inlets: an injector is a bare node with data and no elements).
@@ -892,8 +903,14 @@ export interface GenContext {
    * when an assignment asks for a total force (roadmap item 42).
    */
   partMeasures?: Record<string, import("../parser/partMeasures").Measure | null>;
+  /** `partMeasures` are of the body revolved about its axis: lengths became areas. */
+  revolvedMeasures?: boolean;
   /** Condition centres and areas of the faces that carry a remote load. */
   remoteFaces?: Record<string, import("./remoteLoad").FaceQuadrature>;
+  /** Id of the problemtype the context was built for. */
+  problemtypeId?: string;
+  /** Ids of the conditions the problemtype lists as loads. */
+  loadConditionIds?: string[];
   /** Mixed-variable LinearMasterSlaveConstraint rows to recreate at runtime (Kratos MDPA reader quirk). */
   constraintRepair?: import("./constraintsDriver").ConstraintRepairBlock[];
 }

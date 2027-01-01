@@ -12,7 +12,16 @@ import { FACE_FLUX_MODULE, faceFluxProcessPy, isolateFaceFlux } from "./faceFlux
 import { PLANE_STRESS_SHELLS } from "./builtins/structural";
 import { beamLaw } from "./sections/assignment";
 import { writeSection } from "./beamSection";
-import { applyLoadSteps, singleStepForLaminate } from "./loadSteps";
+import { applyLoadSteps, cutsFailedSteps, singleStepForLaminate, wantsStepCuts } from "./loadSteps";
+import { LUMPED_MASS_MODULE, dynamicProblems, lumpRotationalMass, lumpedMassProcessPy } from "./dynamicRotations";
+import { ENERGY_MODULE, energyPy, wantsEnergy } from "./energyBalance";
+import { DESIGN_REGIONS_MODULE, designRegionsPy, planDesignRegions } from "./designRegions";
+import { MEMBER_HINGES_MODULE, memberHingesProcess, memberHingesPy, planMemberHinges } from "./memberHinges";
+import { RESTS_ON_MODULE, heldWithoutFloors, planRestsOn, restsOnPy, restsOnSettings } from "./restsOn";
+import { thickShellProblems } from "./thickShells";
+import { saturateJ2 } from "./j2Saturation";
+import { STEP_CUTS_MODULE, stepCutsPy } from "./stepCutsDriver";
+import { PRELOAD_CHECK_PY, PRELOAD_RESULTS, applyBuckling, bucklingFiles, hasEigenPreload, isBuckling, preloadStageDocument, preloadStages, stabilityProblems, completePlanarSection, usesPlanarBeams } from "./stability";
 import { enabledState, switchedOffNote } from "./enabled";
 import { applyRestart, restartRefusals } from "./restart";
 import { checkVectorized, vectorizedDriver } from "./builtins/vectorizedCfd";
@@ -28,7 +37,7 @@ import {
   supportsStages,
   synthesizedModalStages,
 } from "./multistage";
-import { multistageMainKratosPy, multistageWrapperPy, stageClassOf, CONVERGENCE_ADAPTERS } from "./mainKratosTemplate";
+import { multistageMainKratosPy, withAnalysis, multistageWrapperPy, stageClassOf, CONVERGENCE_ADAPTERS } from "./mainKratosTemplate";
 import { MdpaModel, SubModelPart } from "../parser/types";
 import {
   Assignment,
@@ -59,6 +68,7 @@ import { caseEndTime, resolveStateTables } from "./caseTables";
 import { collectFieldSources, isFieldSourcedAssignment } from "./fieldSource";
 import { computePartMeasures } from "../parser/partMeasuresHost";
 import { parsePlyRows, plyZCoordinates } from "../parser/laminate";
+import { renamedParts, withKratosPartNames } from "./importedMesh";
 import { applyRemoteLoad, faceQuadrature, isRemoteLoad } from "./remoteLoad";
 import { applyCylinderLoad, cylinderLoadKind } from "./cylinderLoad";
 import { applyTotalLoad, isTotalLoad, LoadMeasure } from "./totalLoad";
@@ -150,6 +160,9 @@ export function domainProblems(
   return out;
 }
 
+/** A setting of the structure, which coupled cases keep behind the `s_` prefix. */
+const structureValue = (values: Record<string, JsonValue>, id: string): JsonValue | undefined => values[`s_${id}`] ?? values[id];
+
 /** Builds the plain-data hook context from model + state. */
 export function buildGenContext(
   runtime: ProblemtypeRuntime,
@@ -186,13 +199,20 @@ export function buildGenContext(
     skinModelParts,
     subModelParts: paths,
     output: state.output,
+    problemtypeId: decl.id,
+    loadConditionIds: decl.conditions.filter((c) => c.category === "loads").map((c) => c.id),
     ...(repair ? { constraintRepair: repair } : {}),
   };
   if (decl.collections && decl.collections.length > 0) {
     ctx.collections = resolveCollections(decl, state, decl.modelPartName);
   }
   // Measures are computed only when a load asks for a total force.
-  if (state.assignments.some(isTotalLoad)) ctx.partMeasures = computePartMeasures(model).parts;
+  if (state.assignments.some(isTotalLoad)) {
+    // On an axisymmetric body a line sweeps an area, and the total force acts on all of it.
+    const revolveAbout = domainSize === 2 && [values.elementBase, values.s_elementBase].some((v) => String(v).startsWith("Axisym")) ? "y" as const : undefined;
+    ctx.partMeasures = computePartMeasures(model, revolveAbout ? { revolveAbout } : {}).parts;
+    if (revolveAbout) ctx.revolvedMeasures = true;
+  }
   const remote = state.assignments.filter((a) => isRemoteLoad(a.conditionId) || cylinderLoadKind(a.conditionId));
   if (remote.length) ctx.remoteFaces = Object.fromEntries(remote.map((a) => [a.smpPath, faceQuadrature(model, a.smpPath)]));
   if (decl.domains && decl.domains.length > 0) {
@@ -299,7 +319,7 @@ export function buildMaterials(
     // A law restricted to one mesh dimension (`plane-strain` laws, the 2D beam
     // law) means nothing on a mesh of the other size.
     // A plane stress law is also what a thin shell takes, in a 3D case.
-    const onShell = law.id.endsWith("plane_stress") && PLANE_STRESS_SHELLS.includes(String(ctx.values.elementBase ?? ""));
+    const onShell = law.id.endsWith("plane_stress") && PLANE_STRESS_SHELLS.includes(String(structureValue(ctx.values, "elementBase") ?? ""));
     if (law.domainSize !== undefined && law.domainSize !== ctx.domainSize && !onShell) {
       problems.push(
         `"${m.smpPath}": material law "${law.name || law.id}" is written for a ${law.domainSize}D mesh, but this case is ${ctx.domainSize}D.`
@@ -322,8 +342,10 @@ export function buildMaterials(
     let lawName = law.name;
     try {
       writeSection(variables, m.values);
+      if (law.name.startsWith("SmallStrainJ2Plasticity")) saturateJ2(variables);
       if (law.name === "BeamConstitutiveLaw" && (law.id === "beam_2d" || law.id === "beam_3d")) {
-        lawName = beamLaw(String(ctx.values.elementBase), ctx.domainSize, variables, m.values, ctx.values.solverType !== "static");
+        lawName = beamLaw(String(structureValue(ctx.values, "elementBase")), ctx.domainSize, variables, m.values, structureValue(ctx.values, "solverType") !== "static");
+        if (usesPlanarBeams(ctx.problemtypeId ?? "structural", ctx.values, ctx.domainSize)) completePlanarSection(variables);
         if (ctx.values.portal && m.smpPath === "Braces") {
           lawName = "TrussConstitutiveLaw";
           for (const key of Object.keys(variables)) {
@@ -475,7 +497,7 @@ export async function buildProcesses(
     const cylinder = cylinderLoadKind(cond.id);
     if (cylinder) process = applyCylinderLoad(cylinder, process, a, ctx.remoteFaces?.[a.smpPath], warnings);
     if (isTotalLoad(a)) {
-      const applied = applyTotalLoad(process, a, ctx.partMeasures);
+      const applied = applyTotalLoad(process, a, ctx.partMeasures, ctx.revolvedMeasures);
       process = applied.process;
       loadMeasures?.push(applied.record);
     }
@@ -552,6 +574,9 @@ export async function generateCase(
 ): Promise<GeneratedCase> {
   const warnings: string[] = [];
   const decl = runtime.decl;
+  state = withKratosPartNames(model, state);
+  if (options.monitors) options = { ...options, monitors: withKratosPartNames(model, options.monitors) };
+  model = renamedParts(model);
   const off = switchedOffNote(state);
   if (off) warnings.push(off);
   state = enabledState(state);
@@ -592,7 +617,13 @@ export async function generateCase(
   // stages on the shared model part (see synthesizedModalStages): without a
   // preceding eigenvalue run the modal strategy has no modes to superpose.
   const synthesized = synthesizedModalStages(decl, state);
-  const effectiveState = synthesized
+  const buckling = isBuckling(decl.id, values);
+  // Frequencies under load compose three stages the same way: without the
+  // loads, the static solution, and with them.
+  const preload = hasEigenPreload(decl.id, values);
+  const effectiveState: CaseState = preload
+    ? { ...state, stages: preloadStages(decl) }
+    : synthesized
     ? {
         ...state,
         stages: synthesized.stages,
@@ -608,7 +639,12 @@ export async function generateCase(
     warnings.push(`Modal harmonic analysis composes an eigen_value pre-stage ("eigen", ${synthesized.eigenCount} mass-normalized eigenvalues) on the shared model part, so the modal strategy receives its eigenmodes.`);
   }
   const isMultistage = (effectiveState.stages?.length ?? 0) >= 2 && supportsStages(decl.id);
+  const restsOn = planRestsOn(model, ctx, state);
+  const regions = planDesignRegions(model, ctx);
+  const hinges = planMemberHinges(model, ctx, state);
+  warnings.push(...regions.notes, ...hinges.notes);
   const processes = await buildProcesses(runtime, ctx, state, warnings, loadMeasures);
+  if (hinges.ends.length > 0) processes.constraints_process_list.push(memberHingesProcess(hinges.ends, ctx.domainSize === 2 ? 2 : 3, ctx.modelPartName));
   // Collection problems come first and gate the hook: a validate hook may then
   // assume every ref resolves and every entry has a known type.
   const collectionIssues = collectionProblems(decl, state, ctx.subModelParts).map((p) => p.message);
@@ -620,6 +656,12 @@ export async function generateCase(
     ...periodicPairProblems(model, state.assignments),
     ...collectionIssues,
     ...(collectionIssues.length === 0 ? await runtime.validate(ctx) : []),
+    ...(buckling || preload ? stabilityProblems(ctx, state) : []),
+    ...restsOn.problems,
+    ...hinges.problems,
+    ...regions.problems,
+    ...dynamicProblems(values, state.assignments),
+    ...thickShellProblems(model, values, state.materials),
   ];
   if (missing.length > 0) {
     throw new Error(`The case is incomplete, so no case files were written:\n- ${missing.join("\n- ")}`);
@@ -679,18 +721,23 @@ export async function generateCase(
   warnings.push(...parallelApplied.warnings);
   const contactApplied = applyContact(parallelApplied.document, state);
   warnings.push(...contactApplied.warnings);
-  let projectParameters = isMultistage ? contactApplied.document : applyLoadSteps(contactApplied.document, values, warnings);
+  let projectParameters = isMultistage
+    ? contactApplied.document
+    : buckling
+      ? applyBuckling(contactApplied.document, ctx)
+      : applyLoadSteps(contactApplied.document, values, warnings);
   // Multi-stage cases write a project file (the orchestrator's shape) instead
   // of a single solver document (roadmap item 57); the branch runs after the
   // base gates, so the shared state is validated first. The wrapper module the
   // per-stage analysis classes come from joins the extra files below.
   const multistageFiles: { name: string; content: string }[] = [];
   if (isMultistage) {
-    projectParameters = await buildMultistagePrimary(runtime, model, effectiveState, ctx, mdpaStem, warnings, loadMeasures, multistageFiles);
+    projectParameters = await buildMultistagePrimary(runtime, model, effectiveState, ctx, mdpaStem, warnings, loadMeasures, multistageFiles, preload);
   }
 
   // One materials document per domain (a coupled case) or the single one.
   const extraFiles: { name: string; content: string }[] = [];
+  let lumped = lumpRotationalMass(projectParameters);
   if (!isMultistage && isolateFaceFlux(projectParameters, warnings)) extraFiles.push({ name: `${FACE_FLUX_MODULE}.py`, content: faceFluxProcessPy() });
   let materials: JsonObject;
   let materialsFileName = decl.materialsFileName;
@@ -716,6 +763,8 @@ export async function generateCase(
     materialsText = materialJson(materials, runtime);
   }
   extraFiles.push(...(await runtime.extraFiles(ctx, materials)));
+  if (hinges.ends.length > 0) extraFiles.push({ name: `${MEMBER_HINGES_MODULE}.py`, content: memberHingesPy() });
+  if (regions.used) extraFiles.push({ name: `${DESIGN_REGIONS_MODULE}.py`, content: designRegionsPy() });
   if (decl.id.replace(/_py$/, "") === "structural" && ctx.constraintRepair) {
     extraFiles.push({ name: `${CONSTRAINT_REPAIR_MODULE}.py`, content: constraintRepairProcessPy() });
   }
@@ -725,6 +774,7 @@ export async function generateCase(
   extraFiles.push(...tablesState.tables);
   // The per-stage analysis-stage wrapper of a multi-stage case (item 57).
   extraFiles.push(...multistageFiles);
+  if (buckling || preload) extraFiles.push(...bucklingFiles());
   // Solver-live monitors (roadmap item 17): the config and the small Python
   // module the driver imports only when the config exists. Monitors created
   // after generation are picked up on the next Generate/Run.
@@ -743,7 +793,13 @@ export async function generateCase(
   }
   const finalParameters = withAdditional.primary as JsonObject;
   if (ctx.values.portal) (finalParameters.solver_settings as JsonObject).move_mesh_flag = false;
-  const finalExtraFiles = withAdditional.extraFiles;
+  const finalExtraFiles = withAdditional.extraFiles.map((f) => {
+    const document = f.name.startsWith("ProjectParameters") ? parseJsonOrNull(f.content) : null;
+    if (!lumpRotationalMass(document)) return f;
+    lumped = true;
+    return { ...f, content: JSON.stringify(document, null, 4) + "\n" };
+  });
+  if (lumped) finalExtraFiles.push({ name: `${LUMPED_MASS_MODULE}.py`, content: lumpedMassProcessPy() });
   const collectionValues = Object.values(state.collections ?? {}).flatMap((entries) => entries.map((e) => e.values));
   const applications = requiredApplications(
     decl,
@@ -762,7 +818,31 @@ export async function generateCase(
   // The prelude checks the applications before the driver reads or writes anything.
   const mpiPrelude = state.parallel ? "import KratosMultiphysics.mpi  # distributed data communicator (MPI variant)\n" : "";
   const driverScript = vectorized ? vectorizedDriver : isMultistage ? multistageMainKratosPy(decl.primaryDocumentName ?? DEFAULT_PRIMARY_DOCUMENT) : await runtime.mainScript(ctx);
-  const mainScript = applicationCheckPy(applications) + mpiPrelude + portalDriver(driverScript, ctx);
+  const plainDriver = !vectorized && !isMultistage && !state.parallel && !buckling;
+  const cutSteps = plainDriver && cutsFailedSteps(projectParameters, values);
+  if (!cutSteps && wantsStepCuts(values)) {
+    warnings.push(
+      values.elementBase === "CrBeamElement"
+        ? "Failed load steps are not shortened: a corotational beam keeps the rotations of the failed step. Use more load steps instead."
+        : "Failed load steps are not shortened in contact, reduced-order, parallel or multi-stage cases. Use more load steps instead."
+    );
+  }
+  if (cutSteps) finalExtraFiles.push({ name: `${STEP_CUTS_MODULE}.py`, content: stepCutsPy() });
+  const steppedDriver = cutSteps ? withAnalysis(driverScript, STEP_CUTS_MODULE, "StepCutsAnalysis", "The same analysis; a load step that fails is solved again in shorter cuts.") : driverScript;
+  let restingDriver = steppedDriver;
+  if (restsOn.floors.length > 0) {
+    const base = cutSteps ? { module: STEP_CUTS_MODULE, name: "StepCutsAnalysis" } : { module: "KratosMultiphysics.StructuralMechanicsApplication.structural_mechanics_analysis", name: "StructuralMechanicsAnalysis" };
+    finalExtraFiles.push({ name: `${RESTS_ON_MODULE}.py`, content: restsOnPy(restsOnSettings(restsOn.floors, heldWithoutFloors(model, state, ctx.domainSize === 2 ? 2 : 3)), base) });
+    restingDriver = withAnalysis(driverScript, RESTS_ON_MODULE, "RestsOnAnalysis", "The same analysis, with supports that push but do not pull.");
+  }
+  const energies = decl.id === "structural" && wantsEnergy(values);
+  const energiesFit = plainDriver && (state.contact?.pairs.length ?? 0) === 0;
+  if (energies && !energiesFit) warnings.push("The energy balance is not recorded in contact, parallel or multi-stage cases.");
+  if (energies && energiesFit) {
+    finalExtraFiles.push({ name: `${ENERGY_MODULE}.py`, content: energyPy() });
+    restingDriver = withAnalysis(driverScript, ENERGY_MODULE, "EnergyAnalysis", "The same analysis; it records the energies of every step.");
+  }
+  const mainScript = applicationCheckPy(applications) + mpiPrelude + portalDriver(restingDriver, ctx);
 
   // Physics-based size advice (roadmap item 33): computed from the same
   // inputs case_validate reports; published into the handoff manifest by
@@ -784,7 +864,7 @@ export async function generateCase(
     if (m.lawId === DEM_CLUSTER_LAW && m.values.clusterShape === DEM_CLUSTER_CUSTOM) addRef(m.values.clusterFile);
   }
   for (const a of state.assignments) {
-    if (a.conditionId === "inlet" && a.values.clusterShape === DEM_CLUSTER_CUSTOM) addRef(a.values.clusterFile);
+    if (["inlet", "p_inlet"].includes(a.conditionId) && a.values.clusterShape === DEM_CLUSTER_CUSTOM) addRef(a.values.clusterFile);
   }
 
   return {
@@ -834,7 +914,8 @@ async function buildMultistagePrimary(
   mdpaStem: string,
   warnings: string[],
   loadMeasures: LoadMeasure[],
-  files: { name: string; content: string }[]
+  files: { name: string; content: string }[],
+  preload = false
 ): Promise<JsonObject> {
   const decl = runtime.decl;
   const partsIds = partsConditionIds(decl);
@@ -870,7 +951,7 @@ async function buildMultistagePrimary(
         ),
       };
     }
-    stageSettings[label] = doc;
+    stageSettings[label] = preload ? preloadStageDocument(doc, label, ctx) : doc;
   }
   if (ctx.partsModelParts.length === 0) {
     warnings.push("No SubModelPart assigned as Parts/body — the stages' solver settings may be incomplete.");
@@ -915,6 +996,7 @@ async function buildMultistagePrimary(
       stageClass: stageClassOf(decl.analysisStage.split(".").pop() ?? ""),
       adapter,
       labels,
+      ...(preload ? { afterSolve: PRELOAD_CHECK_PY, clears: PRELOAD_RESULTS } : {}),
     }),
   });
   return project;

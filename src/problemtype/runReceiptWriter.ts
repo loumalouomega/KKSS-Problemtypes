@@ -21,6 +21,13 @@ import { discoverOutputs } from "./outputDiscovery";
 import { PREPARATION_FILE, parsePreparationReport, type PreparationReport } from "./preparation";
 import { runFilePath } from "./caseFile";
 import { parseRunJson, type RunSidecar } from "./runFile";
+import { ELECTROSTATICS_RESULTS } from "./electrostatics";
+import { JOULE_RESULTS } from "./jouleHeating";
+import { ENERGY_RESULTS } from "./energyBalance";
+import { RESTS_ON_RESULTS } from "./restsOn";
+import { PARTICLE_CONTACT_RESULTS } from "./particleStructure";
+import { BUCKLING_RESULTS, PRELOAD_RESULTS } from "./stability";
+import { readAnalysisResults } from "./analysisResults";
 import { THREAD_RECEIPT } from "./threadControl";
 import { plotDirectorySource } from "../parser/plot/directoryInventory";
 import {
@@ -171,6 +178,15 @@ export async function collectExecutionArtifacts(
   add("convergence", path.join(path.dirname(receipt.meshPath), "kkss-convergence-v1.jsonl"));
   add("convergence", path.join(path.dirname(receipt.meshPath), "kkss-convergence-v2.jsonl"));
   add("preparation", path.join(path.dirname(receipt.meshPath), PREPARATION_FILE));
+  // Load factors, loaded frequencies, electrostatic results, currents, resting supports and energies, only while they belong to this case.
+  const results = readAnalysisResults(path.dirname(receipt.meshPath));
+  if (results?.buckling) add("stability", path.join(path.dirname(receipt.meshPath), BUCKLING_RESULTS));
+  if (results?.loadedFrequencies) add("stability", path.join(path.dirname(receipt.meshPath), PRELOAD_RESULTS));
+  if (results?.electrostatics) add("electrostatics", path.join(path.dirname(receipt.meshPath), ELECTROSTATICS_RESULTS));
+  if (results?.jouleHeating) add("jouleHeating", path.join(path.dirname(receipt.meshPath), JOULE_RESULTS));
+  if (results?.particleContact) add("particleContact", path.join(path.dirname(receipt.meshPath), PARTICLE_CONTACT_RESULTS));
+  if (results?.restsOn) add("restsOn", path.join(path.dirname(receipt.meshPath), RESTS_ON_RESULTS));
+  if (results?.energy) add("energy", path.join(path.dirname(receipt.meshPath), ENERGY_RESULTS));
   const outputs = discoverOutputs(path.dirname(receipt.meshPath));
   for (const file of outputs.results) add("result", file);
   for (const file of outputs.companions) add("result-companion", file);

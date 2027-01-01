@@ -9,6 +9,12 @@ export function loadStepsRequested(values: Record<string, JsonValue>): number {
   return values.solverType === "static" && values.analysisType === "non_linear" && typeof n === "number" && Number.isInteger(n) && n > 1 ? n : 0;
 }
 
+export const wantsStepCuts = (values: Record<string, JsonValue>): boolean => values.loadStepCuts === true && loadStepsRequested(values) > 0;
+
+/** Whether a load step that fails is solved again in shorter cuts (stepCutsDriver.ts). Contact and reduced-order cases run analyses of their own. */
+export const cutsFailedSteps = (document: JsonObject, values: Record<string, JsonValue>): boolean =>
+  wantsStepCuts(values) && values.elementBase !== "CrBeamElement" && document.analysis_stage === "KratosMultiphysics.StructuralMechanicsApplication.structural_mechanics_analysis";
+
 /** The settings in one record: a saved case groups them by section. */
 export const flatLoadValues = (values: Record<string, JsonValue>): Record<string, JsonValue> =>
   Object.assign({}, values, ...Object.values(values).filter((v) => v !== null && typeof v === "object" && !Array.isArray(v)));
@@ -57,23 +63,18 @@ export function loadShareReached(values: Record<string, JsonValue>, steps: reado
   return Math.round(share * 1e9) / 1e9;
 }
 
-/** The document with its loads ramped; unchanged when no load steps are asked for. */
-export function applyLoadSteps(document: JsonObject, values: Record<string, JsonValue>, warnings: string[]): JsonObject {
-  const steps = loadStepsRequested(values);
-  if (steps === 0) return document;
+/**
+ * The document with every load and prescribed movement multiplied by `share`, an
+ * expression of the time `t`. `left` names the entries that are not plain numbers
+ * and so keep their own course. With `functions`, a function of the position alone
+ * is multiplied too; one that already depends on time is still left.
+ */
+export function rampDocumentLoads(document: JsonObject, share: string, options: { functions?: boolean } = {}): { document: JsonObject; left: string[] } {
   const out = JSON.parse(JSON.stringify(document)) as JsonObject;
-  const problem = out.problem_data as { start_time?: number; end_time?: number };
-  const solver = out.solver_settings as JsonObject;
-  const start = problem.start_time ?? 0;
-  const span = (problem.end_time ?? 1) - start;
-  solver.time_stepping = { time_step: span / steps };
-  // Half a step short: adding the steps up can land just under the end, and
-  // Kratos would then take one more step, past the full load.
-  problem.end_time = start + span * (1 - 0.5 / steps);
-  const share = start === 0 && span === 1 ? "t" : `(t-${start})/${span}`;
   const left = new Set<string>();
   const ramp = (v: JsonValue, where: string): JsonValue => {
     if (typeof v === "number") return v === 0 ? v : `${v}*${share}`;
+    if (options.functions && typeof v === "string" && !/\bt\b/.test(v)) return `(${v})*${share}`;
     if (v !== null) left.add(where);
     return v;
   };
@@ -90,8 +91,24 @@ export function applyLoadSteps(document: JsonObject, values: Record<string, Json
       else if (isLoad) left.add(where);
     }
   }
+  return { document: out, left: [...left] };
+}
+
+/** The document with its loads ramped; unchanged when no load steps are asked for. */
+export function applyLoadSteps(document: JsonObject, values: Record<string, JsonValue>, warnings: string[]): JsonObject {
+  const steps = loadStepsRequested(values);
+  if (steps === 0) return document;
+  const problem = document.problem_data as { start_time?: number; end_time?: number };
+  const start = problem.start_time ?? 0;
+  const span = (problem.end_time ?? 1) - start;
+  const share = start === 0 && span === 1 ? "t" : `(t-${start})/${span}`;
+  const { document: out, left } = rampDocumentLoads(document, share);
+  (out.solver_settings as JsonObject).time_stepping = { time_step: span / steps };
+  // Half a step short: adding the steps up can land just under the end, and
+  // Kratos would then take one more step, past the full load.
+  (out.problem_data as { end_time?: number }).end_time = start + span * (1 - 0.5 / steps);
   warnings.push(`Load steps: loads rise in ${steps} equal steps; a result at time t carries the share ${share} of them.`);
-  if (left.size > 0) warnings.push(`Not ramped, because they are not plain numbers: ${[...left].join(", ")}.`);
+  if (left.length > 0) warnings.push(`Not ramped, because they are not plain numbers: ${left.join(", ")}.`);
   return out;
 }
 

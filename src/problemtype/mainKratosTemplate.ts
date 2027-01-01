@@ -860,6 +860,7 @@ export const CONVERGENCE_ADAPTERS: Record<string, string> = {
   convectionDiffusion: 'kkss.thermal-convergence', potentialFlow: 'kkss.potential-flow-convergence',
   shallowWater: 'kkss.shallow-water-convergence',
   buoyancy: 'kkss.buoyancy-convergence', conjugateHeatTransfer: 'kkss.cht-convergence',
+  jouleHeating: 'kkss.joule-convergence',
 };
 export const GENERIC_CONVERGENCE_ADAPTER = 'kkss.generic-convergence';
 /** Built-ins that run the same solver settings as another and so share its monitor adapter. */
@@ -885,11 +886,19 @@ function coupledMainScript(adapter: string, criterion: string): string {
     );
 }
 
+/** A standard driver that runs an analysis class of a module written beside the case. */
+export function withAnalysis(standard: string, module: string, analysis: string, why: string): string {
+  const line = "    analysis_stage_class = getattr(analysis_stage_module, analysis_stage_class_name)\n";
+  if (!standard.includes(line)) throw new Error("The driver does not select its analysis class where expected.");
+  return standard.replace(line, `${line}    # ${why}\n    from ${module} import ${analysis} as analysis_stage_class\n`);
+}
+
 export function monitoredMainScript(id: string): string {
   const problemtype = ADAPTER_ALIASES[id] ?? id;
   if (problemtype === 'structural') return STRUCTURAL_MAIN_KRATOS_PY;
   if (problemtype === 'buoyancy') return coupledMainScript(CONVERGENCE_ADAPTERS.buoyancy, 'fluid_thermal_solvers');
   if (problemtype === 'conjugateHeatTransfer') return coupledMainScript(CONVERGENCE_ADAPTERS.conjugateHeatTransfer, 'temperature_coupling');
+  if (problemtype === 'jouleHeating') return coupledMainScript(CONVERGENCE_ADAPTERS.jouleHeating, 'current_and_temperature');
   const adapter = CONVERGENCE_ADAPTERS[problemtype];
   if (!adapter) return MAIN_KRATOS_PY;
   const analysis = problemtype === 'potentialFlow'
@@ -1290,6 +1299,10 @@ export function multistageWrapperPy(options: {
   stageClass: string;
   adapter: string;
   labels: readonly string[];
+  /** Text of a `_kkss_after_solve(self, solver_result)` method, run after every solved step. */
+  afterSolve?: string;
+  /** A results file of an earlier run that must not outlive the start of this one. */
+  clears?: string;
 }): string {
   const { analysisStage, stageClass, adapter, labels } = options;
   const problemtype = Object.entries(CONVERGENCE_ADAPTERS).find(([, a]) => a === adapter)?.[0] ?? "structural";
@@ -1329,7 +1342,12 @@ class KKSSStopRequested(Exception):
     """Raised after a stage finalized when the launcher asked the run to stop."""
 
 
-_real_module = importlib.import_module(${JSON.stringify(analysisStage)})
+${options.clears ? `try:
+    os.remove(os.path.join(os.path.dirname(os.path.abspath(__file__)), ${JSON.stringify(options.clears)}))
+except FileNotFoundError:
+    pass
+
+` : ""}_real_module = importlib.import_module(${JSON.stringify(analysisStage)})
 _RealStage = getattr(_real_module, ${JSON.stringify(stageClass)})
 
 
@@ -1352,9 +1370,9 @@ class KKSSStageBase(_RealStage):
         settings = solver.settings
         analysis_type = ${analysis}
         convergence = solver_result if analysis_type == "non_linear" and isinstance(solver_result, bool) else None
-        self._kkss_write_convergence(convergence, solver_result if isinstance(solver_result, bool) else None)
+        self._kkss_write_convergence(convergence, solver_result if isinstance(solver_result, bool) else None)${options.afterSolve ? "\n        self._kkss_after_solve(solver_result)" : ""}
         return solver_result
-
+${options.afterSolve ?? ""}
     def KeepAdvancingSolutionLoop(self):
         if not super().KeepAdvancingSolutionLoop():
             return False

@@ -16,10 +16,17 @@ const DOFS_PER_NODE: Record<string, { d3: number; d2: number }> = {
   shallowWater: { d3: 3, d2: 3 },
 };
 
+/** Problemtypes whose Kratos solver takes the fastest direct solver when none is named. */
+const AUTOMATIC_IS_DIRECT = new Set(["structural"]);
+
 /** Direct solvers: factorisation memory grows much faster than the DOF count. */
 export const DIRECT_SOLVERS = ["LinearSolversApplication.sparse_lu", "skyline_lu_factorization", "sparse_lu"];
-/** A direct solver is flagged above this many DOFs in 3D. */
-export const DIRECT_SOLVER_DOF_LIMIT = 200_000;
+/**
+ * A direct solver is flagged above this many DOFs in 3D. A cube of quadratic
+ * tetrahedra with 146 000 took 5 GB and had not solved its first step after three
+ * minutes; AMGCL took two seconds a step.
+ */
+export const DIRECT_SOLVER_DOF_LIMIT = 100_000;
 
 export interface SolverAdvice {
   kind: "automatic" | "chosen";
@@ -49,11 +56,14 @@ export function adviseLinearSolver(
   const chosen = typeof values.linearSolver === "string" ? values.linearSolver : "automatic";
   const dofs = estimateDofs(problemtypeId, nodeCount, is3D);
   if (chosen === "automatic") {
+    const direct = AUTOMATIC_IS_DIRECT.has(problemtypeId);
     return {
       kind: "automatic",
-      why: "Automatic writes no linear_solver_settings, so Kratos uses the default solver of the selected strategy.",
+      why: direct
+        ? "Automatic writes no linear_solver_settings, so Kratos uses its fastest direct solver."
+        : "Automatic writes no linear_solver_settings, so Kratos uses the default solver of the selected strategy.",
       dofs,
-      direct: false,
+      direct,
     };
   }
   return {
@@ -87,7 +97,7 @@ export function solverFindings(advice: SolverAdvice | undefined, is3D: boolean):
     out.push({
       severity: "warning",
       code: "solver-direct-large",
-      message: `A direct solver (${advice.name}) on about ${advice.dofs.toLocaleString("en-US")} unknowns in 3D can need a lot of memory and time; consider an iterative solver (cg or bicgstab) or AMGCL.`,
+      message: `A direct solver (${advice.name ?? "the automatic choice"}) on about ${advice.dofs.toLocaleString("en-US")} unknowns in 3D can need a lot of memory and time; choose AMGCL, or cg or bicgstab.`,
     });
   }
   return out;

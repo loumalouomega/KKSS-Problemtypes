@@ -28,7 +28,8 @@ import type { PreparationHandoff } from "./problemtype/preparation";
 import { planRunWorkspace, runWorkspaceFolder, snapshotRunInputs, type RunInputSnapshot } from "./problemtype/runWorkspace";
 import { planCaseMesh } from "./problemtype/caseMesh";
 import { resolveFieldSources } from "./problemtype/fieldSourceResolve";
-import { preflightCase } from "./problemtype/preflight";
+import { preflightCase, type Finding } from "./problemtype/preflight";
+import { checkSolverDefaults } from "./problemtype/solverDefaults";
 import { rulePreflightStates } from "./rulePartsIO";
 import { publishRecommendedSize, readHandoff } from "./problemtype/handoffFile";
 import { handoffIdentity } from "./problemtype/handoff";
@@ -51,6 +52,7 @@ import { RunManager } from "./runManager";
 import { caseKeyFor, isLive, runRowDescription, runRowLabel, stopDialogCopy } from "./problemtype/runCore";
 import { STOP_SENTINEL_MS } from "./problemtype/runProcess";
 import { computeKratosEnv, defaultPythonPath, resolveKratosInstall } from "./problemtype/kratosEnv";
+import { readAnalysisResults, analysisResultRows } from "./problemtype/analysisResults";
 import { t } from "./parser/i18n/runtime";
 
 export type PtAction = "generate" | "run" | "stop" | "openResults" | "exportResults";
@@ -79,6 +81,8 @@ export class PtController {
   private preflightDebounce: ReturnType<typeof setTimeout> | undefined;
   /** Numbers each preflight run so a slow, superseded one can never overwrite a newer answer. */
   private preflightSeq = 0;
+  /** The last check of additional settings, by the documents it read. */
+  private settingsCheck: { key: string; findings: Promise<Finding[]> } | undefined;
   private disposed = false;
 
   private readonly subs: vscode.Disposable[] = [];
@@ -115,6 +119,7 @@ export class PtController {
     const record = this.runs.latestFor(this.caseKey);
     if (!record) return;
     const running = isLive(record);
+    const stability = running ? undefined : readAnalysisResults(record.caseDir);
     this.post({
       type: "ptStatus",
       kind: record.status,
@@ -124,6 +129,7 @@ export class PtController {
       step: record.progress?.stepLabel,
       files: record.progress?.fileCount,
       exitCode: record.exitCode,
+      results: stability ? analysisResultRows(stability).map((row) => row.label) : [],
     });
   }
 
@@ -460,7 +466,9 @@ export class PtController {
       // evaluated against this model. An empty rule is an error finding (the
       // case refuses to generate); a missing one only warns.
       const ruleStates = rulePreflightStates(model, this.fsPath);
+      let documents: { name: string; content: string }[] = [];
       const report = await preflightCase(runtime, model, restartCheck.state, this.stem, {
+        onParameters: (generated) => { documents = generated; },
         restartProblems: restartCheck.problems,
         isMdpaSource: meshExtname(this.fsPath) === ".mdpa",
         qualityMaxElements: 50_000,
@@ -485,7 +493,16 @@ export class PtController {
       } catch {
         handoffSuggestions = undefined;
       }
-      this.post({ type: "ptPreflight", active: true, counts: report.counts, findings: report.findings, ...(handoffSuggestions ? { handoffSuggestions } : {}) });
+      const show = (found: Finding[]): void => {
+        const findings = [...report.findings];
+        findings.splice(report.counts.error + report.counts.warning, 0, ...found);
+        this.post({ type: "ptPreflight", active: true, counts: { ...report.counts, warning: report.counts.warning + found.length }, findings, ...(handoffSuggestions ? { handoffSuggestions } : {}) });
+      };
+      show([]);
+      if (documents.length > 0 && Object.values(state.additionalSettings ?? {}).some((text) => text.trim() !== "")) {
+        const found = await this.settingsFindings(documents);
+        if (found.length > 0 && !this.disposed && seq === this.preflightSeq) show(found);
+      }
     } catch (err) {
       if (this.disposed || seq !== this.preflightSeq) return;
       const message = err instanceof Error ? err.message : String(err);
@@ -865,29 +882,8 @@ export class PtController {
       if (workspace) this.discardRunWorkspace(workspace);
       return;
     }
-    const python =
-      config.get<string>("pythonPath", "") || defaultPythonPath(process.platform);
-    // A configured install may be the folder itself or a source checkout whose
-    // build lives in bin/<config> — resolve to the dir carrying
-    // KratosMultiphysics/. An unrecognizable folder still runs (custom
-    // layouts), just with a warning.
-    let installPath = config.get<string>("installPath", "");
-    if (installPath) {
-      const resolution = resolveKratosInstall(installPath, fs.existsSync, process.platform);
-      if (resolution.root) {
-        installPath = resolution.root;
-      } else {
-        vscode.window.showWarningMessage(
-          t("kratos.installPath: {problem} Running with the folder as-is.", { problem: resolution.problem ?? "" })
-        );
-      }
-    }
-    const envDelta = computeKratosEnv({
-      platform: process.platform,
-      installPath,
-      extraEnv: config.get<Record<string, string>>("extraEnv", {}),
-      base: process.env,
-    });
+    const { python, envDelta, problem } = this.kratosEnvironment(config);
+    if (problem) vscode.window.showWarningMessage(t("kratos.installPath: {problem} Running with the folder as-is.", { problem }));
     const launchMode =
       config.get<string>("run.launchMode", "output") === "terminal" ? "terminal" : "output";
     await this.runs.start({
@@ -907,6 +903,45 @@ export class PtController {
       // A coupled problemtype may launch its own driver; absent means MainKratos.py.
       scriptName: this.state ? this.runtimeFor(this.state)?.decl.driverScriptName : undefined,
     });
+  }
+
+  /** The configured Python and the environment Kratos needs in it. */
+  private kratosEnvironment(config: vscode.WorkspaceConfiguration): { python: string; envDelta: Record<string, string>; problem?: string } {
+    // A configured install may be the folder itself or a source checkout whose
+    // build lives in bin/<config> — resolve to the dir carrying
+    // KratosMultiphysics/. An unrecognizable folder still runs (custom
+    // layouts), just with a warning.
+    let installPath = config.get<string>("installPath", "");
+    let problem: string | undefined;
+    if (installPath) {
+      const resolution = resolveKratosInstall(installPath, fs.existsSync, process.platform);
+      if (resolution.root) installPath = resolution.root;
+      else problem = resolution.problem ?? "";
+    }
+    const envDelta = computeKratosEnv({
+      platform: process.platform,
+      installPath,
+      extraEnv: config.get<Record<string, string>>("extraEnv", {}),
+      base: process.env,
+    });
+    return { python: config.get<string>("pythonPath", "") || defaultPythonPath(process.platform), envDelta, ...(problem === undefined ? {} : { problem }) };
+  }
+
+  /**
+   * What the installed Kratos says about hand-written solver settings. It takes
+   * seconds, so only cases that have some are checked, and only when the
+   * documents changed.
+   */
+  private async settingsFindings(documents: { name: string; content: string }[]): Promise<Finding[]> {
+    const { python, envDelta } = this.kratosEnvironment(vscode.workspace.getConfiguration("kratos", vscode.Uri.file(this.fsPath)));
+    const key = JSON.stringify([python, documents]);
+    if (this.settingsCheck?.key !== key) {
+      const report = (await this.runs.checkStart(this.fsPath, this.state?.problemtypeId)).allowed
+        ? checkSolverDefaults(python, envDelta, documents)
+        : Promise.resolve(undefined);
+      this.settingsCheck = { key, findings: report.then((r) => (r?.warnings ?? []).map((message) => ({ severity: "warning", code: "solver-default", message }))) };
+    }
+    return this.settingsCheck.findings;
   }
 
   /** Stops this case's active run, if it has one. */

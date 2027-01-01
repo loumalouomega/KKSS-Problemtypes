@@ -403,6 +403,7 @@ export const dem = defineProblemtype(
         },
         dropUnnamedBlocks: true,
         nodalRadiusFromElemental: true,
+        nodalVectors: [{ variable: "VELOCITY", field: "initialVelocity" }],
       },
       {
         id: "clustersMesh",
@@ -473,7 +474,9 @@ export const dem = defineProblemtype(
         label: "Particles",
         list: "list_other_processes",
         target: "volume",
-        fields: [],
+        fields: [
+          { id: "initialVelocity", label: "Initial velocity [m/s]", type: "vector3", default: [0, 0, 0], unit: "m/s", help: "The velocity of every particle of the part at the start. Zero keeps what the mesh carries." },
+        ],
         processTemplate: {},
         noProcess: true,
         help: "Marks a SubModelPart holding the DEM spheres (seed it with the particle seeding operation); assign a sphere material to it. Written to the <stem>DEM.mdpa file.",

@@ -666,6 +666,11 @@
         "category": "%category.KratosMdpa%"
       },
       {
+        "command": "kratos.mdpa.editConstraints",
+        "title": "%command.kratos.mdpa.editConstraints.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
         "command": "kratos.mdpa.beamDesigner",
         "title": "%command.kratos.mdpa.beamDesigner.title%",
         "category": "%category.KratosMdpa%"
@@ -741,6 +746,11 @@
         "category": "%category.KratosMdpa%"
       },
       {
+        "command": "kratos.mdpa.crackIntensity",
+        "title": "%command.kratos.mdpa.crackIntensity.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
         "command": "kratos.mdpa.sectionResultant",
         "title": "%command.kratos.mdpa.sectionResultant.title%",
         "category": "%category.KratosMdpa%"
@@ -783,6 +793,11 @@
       {
         "command": "kratos.mdpa.exportReport",
         "title": "%command.kratos.mdpa.exportReport.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
+        "command": "kratos.mdpa.shapeCut",
+        "title": "%command.kratos.mdpa.shapeCut.title%",
         "category": "%category.KratosMdpa%"
       },
       {
@@ -920,6 +935,11 @@
       {
         "command": "kratos.runs.plotConvergence",
         "title": "%command.kratos.runs.plotConvergence.title%",
+        "category": "%category.KratosRuns%"
+      },
+      {
+        "command": "kratos.runs.plotEnergy",
+        "title": "%command.kratos.runs.plotEnergy.title%",
         "category": "%category.KratosRuns%"
       },
       {
@@ -1364,6 +1384,10 @@
           "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\./"
         },
         {
+          "command": "kratos.runs.plotEnergy",
+          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\./"
+        },
+        {
           "command": "kratos.runs.plotOptimization",
           "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\./"
         },
@@ -1476,6 +1500,10 @@
         },
         {
           "command": "kratos.runs.plotConvergence",
+          "when": "false"
+        },
+        {
+          "command": "kratos.runs.plotEnergy",
           "when": "false"
         },
         {

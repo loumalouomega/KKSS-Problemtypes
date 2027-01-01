@@ -37,7 +37,9 @@ import type {
   JsonObject,
   ProblemtypeDeclaration,
 } from "../types";
-import { structural, STRUCTURAL_ELEMENT_NAMES } from "./structural";
+import { STRUCTURAL_PROBLEM_SECTION, structural, STRUCTURAL_ELEMENT_NAMES } from "./structural";
+import { monitoredMainScript, withAnalysis } from "../mainKratosTemplate";
+import { THERMAL_COPY_MODULE, thermalCopyPy } from "../thermalCopyDriver";
 import { convectionDiffusion } from "./convectionDiffusion";
 import { prefixFields, prefixLawRules, unprefixValues } from "./common";
 
@@ -51,16 +53,16 @@ const THERMAL_PARTS = `${T}parts`;
 /** Fields the top-level problem section owns once (the structural clock). */
 const SHARED_TIME = ["startTime", "timeStep", "endTime", "echoLevel", "timeStepTable"];
 
-const STRUCT_SECTION = structural.decl.sections[0];
+const STRUCT_SECTION = STRUCTURAL_PROBLEM_SECTION;
 const THERMAL_SECTION = convectionDiffusion.decl.sections[0];
 
 const structFields: FieldSpec[] = prefixFields(
-  STRUCT_SECTION.fields.filter((f) => !SHARED_TIME.includes(f.id) && f.id !== "loadSteps" && f.group !== "time"),
+  STRUCT_SECTION.fields.filter((f) => !SHARED_TIME.includes(f.id) && !f.id.startsWith("loadStep") && f.group !== "time"),
   S
 );
 /** Upstream test shape: stationary, non-linear thermal (the CD defaults are transient/linear). */
 const thermalFields: FieldSpec[] = prefixFields(
-  THERMAL_SECTION.fields.filter((f) => !SHARED_TIME.includes(f.id) && f.id !== "loadSteps" && f.group !== "time"),
+  THERMAL_SECTION.fields.filter((f) => !SHARED_TIME.includes(f.id) && !f.id.startsWith("loadStep") && f.group !== "time"),
   T
 ).map((f) =>
   f.id === `${T}solverType`
@@ -79,7 +81,7 @@ const regroup = (groups: FieldGroupSpec[] | undefined, prefix: string, owner: st
 // domain owns TEMPERATURE (initial/fixed), and the coupled solver merges the
 // variable onto the shared nodes itself.
 const structConditions: ConditionSpec[] = structural.decl.conditions
-  .filter((c) => c.id !== "temperature" && c.id !== "rollerXY" && c.id !== "keepFlat")
+  .filter((c) => c.id !== "temperature" && !["rollerXY", "keepFlat", "restsOn", "memberHinges"].includes(c.id))
   .map((c) => ({
     ...c,
     id: S + c.id,
@@ -188,6 +190,8 @@ const stripPrefix = (assignments: Assignment[], prefix: string): Assignment[] =>
 const THERMAL_LAW_NAME = /^Thermal/;
 
 export const thermoMechanical = defineProblemtype(decl, {
+  mainScript: () =>
+    withAnalysis(monitoredMainScript("thermoMechanical"), THERMAL_COPY_MODULE, "ThermalCopyAnalysis", "The same analysis, with a thermal copy of the mesh that Kratos integrates correctly."),
   buildProcess: (cond, a, ctx) =>
     cond.id.startsWith(S)
       ? structural.buildProcess(own(cond, S, structural.decl.conditions), a, ctx)
@@ -227,7 +231,10 @@ export const thermoMechanical = defineProblemtype(decl, {
   },
   postProcess: async (pp, ctx) =>
     ctx.domains?.thermal ? convectionDiffusion.postProcess(pp, { ...ctx.domains.thermal, domains: ctx.domains }) : pp,
-  extraFiles: async (ctx) => (ctx.domains?.thermal ? convectionDiffusion.extraFiles(ctx.domains.thermal, {}) : []),
+  extraFiles: async (ctx) => [
+    ...(ctx.domains?.thermal ? await convectionDiffusion.extraFiles(ctx.domains.thermal, {}) : []),
+    { name: `${THERMAL_COPY_MODULE}.py`, content: thermalCopyPy() },
+  ],
   validate: (ctx: GenContext) => {
     const problems: string[] = [];
     const structCtx = ctx.domains?.structure;

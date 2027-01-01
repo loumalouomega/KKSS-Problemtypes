@@ -43,7 +43,7 @@ import type {
   ResolvedCollectionEntry,
   VisibleRule,
 } from "../types";
-import { structural } from "./structural";
+import { STRUCTURAL_PROBLEM_SECTION, structural } from "./structural";
 import { convectionDiffusion } from "./convectionDiffusion";
 import { classicFluid as fluid } from "./fluid";
 import { potentialFlow } from "./potentialFlow";
@@ -432,19 +432,21 @@ export function romSamples(v: Record<string, JsonValue>, located: LocatedParamet
 export function romProblemtype(base: ProblemtypeRuntime, opts: RomOptions): ProblemtypeRuntime {
   const decl: ProblemtypeDeclaration = {
     ...base.decl,
+    // The reduced-order solvers do not take the constraints that tie split nodes.
+    caseMeshSplitMaterials: undefined,
     id: opts.id,
     name: opts.name,
     description: `Reduced-order model (POD-Galerkin ROM and HROM) of ${base.decl.name}, trained over sampled case values (RomApplication)`,
     icon: "ptRom",
     family: "reduced",
     driverScriptName: "MainKratosROM.py",
-    conditions: base.decl.conditions.filter(c => c.id !== "rollerXY" && c.id !== "keepFlat"),
+    conditions: base.decl.conditions.filter(c => !["rollerXY", "keepFlat", "restsOn", "memberHinges"].includes(c.id)),
     applications: [...(base.decl.applications ?? []), "RomApplication"],
     // ANN training imports TensorFlow in the run Python (item 77 slice 3);
     // inference and RBF training need only numpy.
     pythonDependencies: [{ application: "tensorflow", when: { field: "typeOfDecoder", equals: "ann_enhanced" } }],
     sections: [
-      ...base.decl.sections,
+      ...(base === structural ? [STRUCTURAL_PROBLEM_SECTION] : base.decl.sections),
       {
         id: "rom",
         label: "Reduced-order model",

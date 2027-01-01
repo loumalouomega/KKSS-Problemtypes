@@ -38,7 +38,7 @@ import { gridRowsToText, isTableValue, tableRowsForGrid, tableValueProblem } fro
 import { sampleKratosFunction } from "../src/problemtype/caseExpressions";
 import { isFieldSourceValue } from "../src/problemtype/fieldSource";
 import { supportsStages, stageLabel, stageChoices } from "../src/problemtype/multistage";
-import { applyHandoffSuggestions, type HandoffSuggestionsReport } from "../src/problemtype/handoffSuggestions";
+import { applyHandoffSuggestions, suggestionsOf, type HandoffSuggestionsReport } from "../src/problemtype/handoffSuggestions";
 
 /** The resolved form a generated case writes: Kratos' `{name: "csv_table", filename, …}`. */
 function isCsvTableValue(v: JsonValue | undefined): boolean {
@@ -536,6 +536,8 @@ export function setProblemtypeStatus(status: {
   running?: boolean;
   step?: string;
   exitCode?: number | null;
+  /** What the run found, one line per analysis. */
+  results?: string[];
 }): void {
   const box = el("pt-status");
   if (!box) return;
@@ -562,6 +564,7 @@ export function setProblemtypeStatus(status: {
   } else {
     box.textContent = "";
   }
+  for (const line of status.results ?? []) box.append(document.createElement("br"), line);
   setRunButtonMode(status.running === true);
 }
 
@@ -3281,6 +3284,8 @@ let preflightOpen = true;
 let lastPreflight: { counts: Record<string, number>; findings: PreflightFinding[] } | undefined;
 /** Handoff banner Review list open state (roadmap item 72). */
 let handoffReviewOpen = false;
+/** The chosen analysis of a CAD source file that holds several. */
+let handoffAnalysis: string | undefined;
 let lastHandoff: HandoffSuggestionsReport | undefined;
 
 /** Lets the host page decide what "show me that part" means (frame its outline layer). */
@@ -3433,7 +3438,9 @@ export function setProblemtypePreflight(msg: {
     if (lastPreflight) setProblemtypePreflight({ active: true, ...lastPreflight, ...(lastHandoff ? { handoffSuggestions: lastHandoff } : {}) });
   });
   const children: HTMLElement[] = [head];
-  const handoff = msg.handoffSuggestions ?? lastHandoff;
+  const handoffAll = msg.handoffSuggestions ?? lastHandoff;
+  const analyses = handoffAll?.analyses;
+  const handoff = handoffAll && analyses && handoffAnalysis && analyses.includes(handoffAnalysis) ? { ...suggestionsOf(handoffAll, handoffAnalysis), analyses } : handoffAll;
   if (handoff && (handoff.suggestions.length > 0 || handoff.unusedRoles.length > 0)) {
     children.push(buildHandoffBanner(handoff));
     if (handoffReviewOpen) children.push(buildHandoffReview(handoff));
@@ -3479,13 +3486,26 @@ function buildHandoffBanner(report: HandoffSuggestionsReport): HTMLElement {
   const text = document.createElement("span");
   text.className = "pt-handoff-text";
   const n = report.suggestions.length;
-  text.textContent = n > 0 ? `${n} assignment${n === 1 ? "" : "s"} suggested by the CAD model` : "CAD model roles need review";
+  const undecided = !!report.analyses && !report.analyses.includes(handoffAnalysis ?? "");
+  text.textContent = undecided ? `The CAD file holds ${report.analyses!.length} analyses. Choose the one to use` : n > 0 ? `${n} assignment${n === 1 ? "" : "s"} suggested by the CAD model` : "CAD model roles need review";
   banner.appendChild(text);
-  if (n > 0) {
+  if (report.analyses) {
+    const pick = document.createElement("select");
+    pick.className = "pt-handoff-analysis";
+    pick.setAttribute("aria-label", t("Analysis of the CAD file"));
+    pick.add(new Option(t("Choose…"), "", undecided, undecided));
+    for (const a of report.analyses) pick.add(new Option(a, a, false, a === handoffAnalysis));
+    pick.addEventListener("change", () => {
+      handoffAnalysis = pick.value || undefined;
+      if (lastPreflight) setProblemtypePreflight({ active: true, ...lastPreflight, ...(lastHandoff ? { handoffSuggestions: lastHandoff } : {}) });
+    });
+    banner.appendChild(pick);
+  }
+  if (n > 0 && !undecided) {
     const apply = document.createElement("button");
     apply.type = "button";
     apply.className = "pt-handoff-apply";
-    apply.textContent = t("Apply");
+    apply.textContent = t("Apply all");
     apply.title = t("Apply all suggested assignments (ordinary assignments afterwards)");
     apply.addEventListener("click", () => {
       const decl = currentDecl();
@@ -3521,12 +3541,30 @@ function buildHandoffReview(report: HandoffSuggestionsReport): HTMLElement {
     if (s.kind === "material" && s.densityMismatch) extra = ` (density mismatch: manifest ${s.densityMismatch.manifest} vs preset ${s.densityMismatch.preset})`;
     desc.textContent = `${s.description}${extra}`;
     row.appendChild(desc);
+    if (report.analyses && !report.analyses.includes(handoffAnalysis ?? "")) {
+      if (s.analysis) desc.textContent = `${s.analysis}: ${desc.textContent}`;
+      list.appendChild(row);
+      continue;
+    }
+    const one = document.createElement("button");
+    one.type = "button";
+    one.className = "pt-handoff-apply";
+    one.textContent = t("Apply");
+    one.title = t("Apply this suggestion only");
+    one.addEventListener("click", () => {
+      const decl = currentDecl();
+      if (!decl || !state) return;
+      state = applyHandoffSuggestions(state, decl, { ...report, suggestions: [s] }).state;
+      scheduleSend();
+      render();
+    });
+    row.appendChild(one);
     list.appendChild(row);
   }
   for (const u of report.unusedRoles) {
     const row = document.createElement("div");
     row.className = "pt-handoff-row unused";
-    row.textContent = `Unused role "${u.role}" on ${u.part}: ${u.reason}`;
+    row.textContent = u.stated ? `Not carried over: "${u.role}" on ${u.part}. ${u.reason}` : `Unused role "${u.role}" on ${u.part}: ${u.reason}`;
     list.appendChild(row);
   }
   return list;

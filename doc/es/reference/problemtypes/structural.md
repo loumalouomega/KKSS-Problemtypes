@@ -5,7 +5,7 @@
 Generado desde la `ProblemtypeDeclaration` incorporada; ejecute `npm run docs:reference` tras cambiarla.
 
 <!-- BEGIN GENERATED: problemtype-structural -->
-**Mecánica estructural** (`structural`) — Mecánica estática / dinámica / de autovalores / armónica de sólidos, vigas, cerchas, láminas, membranas y masas/muelles (StructuralMechanicsApplication)
+**Mecánica estructural** (`structural`) — Static / dynamic / eigenvalue / buckling / harmonic solid, beam, truss, shell, membrane and mass/spring mechanics (StructuralMechanicsApplication)
 
 - Etapa de análisis: `KratosMultiphysics.StructuralMechanicsApplication.structural_mechanics_analysis`
 - Model part raíz: `Structure`
@@ -18,7 +18,7 @@ Generado desde la `ProblemtypeDeclaration` incorporada; ejecute `npm run docs:re
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
-| `solverType` | Análisis | enum | `"static"` |  | static, dynamic, eigen_value, harmonic_analysis |
+| `solverType` | Análisis | enum | `"static"` |  | static, dynamic, eigen_value, buckling, harmonic_analysis |
 | `analysisType` | Linealidad | enum | `"linear"` |  | linear, non_linear |
 | `elementBase` | Formulación del elemento | enum | `"SmallDisplacementElement"` |  | SmallDisplacementElement, SmallDisplacementBbarElement, SmallDisplacementMixedVolumetricStrainElement, SmallDisplacementMixedVolumetricStrainOssElement, SmallDisplacementMixedVolumetricStrainOssNonLinearElement, SmallDisplacementMixedStrainElement, TotalLagrangianElement, UpdatedLagrangianElement, TotalLagrangianMixedVolumetricStrainElement, TotalLagrangianQ1P0MixedElement, AxisymSmallDisplacementElement, AxisymTotalLagrangianElement, AxisymUpdatedLagrangianElement, SolidShellElementSprism, NonLinearTimoshenkoBeamElement, LinearTimoshenkoBeamElement, LinearTimoshenkoCurvedBeamElement, CrBeamElement, CrLinearBeamElement, LinearTrussElement, TotalLagrangianTrussElement, TrussElement, TrussLinearElement, CableElement, ShellThinElementCorotational, ShellThickElementCorotational, ShellThinElement, MITCThickShellElement, MITCThickShellCorotationalElement, CSDSG3ThickShellLinearElement, CSDSG3ThickShellCorotationalElement, MembraneElement, NodalConcentratedElement, NodalConcentratedDampedElement, LineMassElement, SurfaceMassElement, BushingElement, SpringDamperElement |
 | `schemeType` | Esquema | enum | `"bossak"` |  | newmark, bossak |
@@ -32,6 +32,7 @@ Generado desde la `ProblemtypeDeclaration` incorporada; ejecute `npm run docs:re
 | `endTime` | Tiempo final | number | `1` | s |  |
 | `timeStepTable` | Tabla de pasos temporales | number | `0` | s |  |
 | `loadSteps` | Load steps | int | `0` |  |  |
+| `loadStepCuts` | Acortar los pasos de carga fallidos | bool | `false` |  |  |
 | `convergenceCriterion` | Criterio de convergencia | enum | `"residual_criterion"` |  | residual_criterion, displacement_criterion, and_criterion, or_criterion |
 | `residualRelTol` | Tol. rel. residual | number | `0.0001` |  |  |
 | `residualAbsTol` | Tol. abs. residual | number | `1e-9` |  |  |
@@ -42,6 +43,8 @@ Generado desde la `ProblemtypeDeclaration` incorporada; ejecute `npm run docs:re
 | `useOldStiffness` | Usar la rigidez vieja en la primera iteración | bool | `false` |  |  |
 | `rayleighAlpha` | Rayleigh α (masa) | number | `0` |  |  |
 | `rayleighBeta` | Rayleigh β (rigidez) | number | `0` |  |  |
+| `energyBalance` | Record the energy balance | bool | `false` |  |  |
+| `eigenPreload` | Include the effect of the loads | bool | `false` |  |  |
 | `eigenCount` | Número de autovalores | int | `5` |  |  |
 | `eigenMaxIteration` | Iter. máx. | int | `1000` |  |  |
 | `eigenTolerance` | Tolerancia | number | `0.000001` |  |  |
@@ -166,6 +169,24 @@ Lista: `loads_process_list` — marca un SubModelPart, no emite ningún proceso
 ### Keep flat (`keepFlat`)
 
 Lista: `constraints_process_list` — marca un SubModelPart, no emite ningún proceso
+
+### Rests on (`restsOn`)
+
+Lista: `constraints_process_list` — marca un SubModelPart, no emite ningún proceso
+
+| Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
+| --- | --- | --- | --- | --- | --- |
+| `floorSide` | Side the floor is on | enum | `"auto"` |  | auto, -X, +X, -Y, +Y, -Z, +Z |
+| `gap` | Gap at the start [m] | number | `0` | m |  |
+
+### Hinged ends (`memberHinges`)
+
+Lista: `constraints_process_list` — marca un SubModelPart, no emite ningún proceso
+
+| Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
+| --- | --- | --- | --- | --- | --- |
+| `ends` | Which ends | enum | `"both"` |  | both, low, high |
+| `axes` | Turns about | enum | `"both"` |  | both, y, z |
 
 ### Roller support (XY) (`rollerXY`)
 
@@ -608,7 +629,7 @@ Ley constitutiva: `SmallStrainIsotropicPlasticityFactory`, 2D solo
 
 ### plasticity_kin_3d
 
-Ley constitutiva: `SmallStrainKinematicPlasticityFactory`, 3D solo
+Ley constitutiva: `SmallStrainKinematicPlasticity3DVonMisesVonMises`, 3D solo
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
@@ -625,7 +646,7 @@ Ley constitutiva: `SmallStrainKinematicPlasticityFactory`, 3D solo
 
 ### plasticity_kin_plane_stress
 
-Ley constitutiva: `SmallStrainKinematicPlasticityFactory`, 2D solo
+Ley constitutiva: `SmallStrainKinematicPlasticityPlaneStressVonMisesVonMises`, 2D solo
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
@@ -717,10 +738,9 @@ Ley constitutiva: `SmallStrainJ2Plasticity3DLaw`, 3D solo
 | `YOUNG_MODULUS` | Módulo de Young [Pa] | number | `210000000000` | Pa |  |
 | `POISSON_RATIO` | Coeficiente de Poisson | number | `0.29` |  |  |
 | `YIELD_STRESS` | Tensión de fluencia [Pa] | number | `5500000` | Pa |  |
-| `REFERENCE_HARDENING_MODULUS` | Módulo de endurecimiento de referencia | number | `1` |  |  |
-| `ISOTROPIC_HARDENING_MODULUS` | Módulo de endurecimiento isotrópico | number | `0.12924` |  |  |
-| `INFINITY_HARDENING_MODULUS` | Módulo de endurecimiento por saturación | number | `0` |  |  |
-| `HARDENING_EXPONENT` | Exponente de endurecimiento | number | `1` |  |  |
+| `ISOTROPIC_HARDENING_MODULUS` | Módulo de endurecimiento lineal [Pa] | number | `0.12924` | Pa |  |
+| `EXPONENTIAL_SATURATION_YIELD_STRESS` | Tensión de saturación [Pa] (0: ninguna) | number | `0` | Pa |  |
+| `HARDENING_EXPONENT` | Exponente de saturación | number | `1` |  |  |
 
 ### plasticity_j2_plane_strain
 
@@ -732,14 +752,13 @@ Ley constitutiva: `SmallStrainJ2PlasticityPlaneStrain2DLaw`, 2D solo
 | `YOUNG_MODULUS` | Módulo de Young [Pa] | number | `210000000000` | Pa |  |
 | `POISSON_RATIO` | Coeficiente de Poisson | number | `0.29` |  |  |
 | `YIELD_STRESS` | Tensión de fluencia [Pa] | number | `5500000` | Pa |  |
-| `REFERENCE_HARDENING_MODULUS` | Módulo de endurecimiento de referencia | number | `1` |  |  |
-| `ISOTROPIC_HARDENING_MODULUS` | Módulo de endurecimiento isotrópico | number | `0.12924` |  |  |
-| `INFINITY_HARDENING_MODULUS` | Módulo de endurecimiento por saturación | number | `0` |  |  |
-| `HARDENING_EXPONENT` | Exponente de endurecimiento | number | `1` |  |  |
+| `ISOTROPIC_HARDENING_MODULUS` | Módulo de endurecimiento lineal [Pa] | number | `0.12924` | Pa |  |
+| `EXPONENTIAL_SATURATION_YIELD_STRESS` | Tensión de saturación [Pa] (0: ninguna) | number | `0` | Pa |  |
+| `HARDENING_EXPONENT` | Exponente de saturación | number | `1` |  |  |
 
 ### damage_iso_3d
 
-Ley constitutiva: `SmallStrainIsotropicDamageFactory`, 3D solo
+Ley constitutiva: `SmallStrainIsotropicDamage3DVonMises`, 3D solo
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
@@ -752,7 +771,7 @@ Ley constitutiva: `SmallStrainIsotropicDamageFactory`, 3D solo
 
 ### damage_iso_plane_strain
 
-Ley constitutiva: `SmallStrainIsotropicDamageFactory`, 2D solo
+Ley constitutiva: `SmallStrainIsotropicDamagePlaneStrainVonMises`, 2D solo
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
@@ -765,7 +784,7 @@ Ley constitutiva: `SmallStrainIsotropicDamageFactory`, 2D solo
 
 ### damage_iso_plane_stress
 
-Ley constitutiva: `SmallStrainIsotropicDamageFactory`, 2D solo
+Ley constitutiva: `SmallStrainIsotropicDamagePlaneStressVonMises`, 2D solo
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
@@ -789,6 +808,7 @@ Ley constitutiva: `AssociativePlasticDamageModel3DVonMises`, 3D solo
 | `YIELD_STRESS` | Tensión de fluencia [Pa] | number | `1000000` | Pa |  |
 | `FRACTURE_ENERGY` | Energía de fractura [J/m²] | number | `100` | J/m² |  |
 | `HARDENING_CURVE` | Curva de endurecimiento | int | `0` |  |  |
+| `PLASTIC_DAMAGE_PROPORTION` | Parte de daño (0 a 1) | number | `0.5` |  |  |
 
 ### viscous_maxwell_3d
 

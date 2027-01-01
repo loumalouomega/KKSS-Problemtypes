@@ -51,4 +51,4 @@ cd KKSS-Examples
 node ../KKSS-Problemtypes/scripts/verify-settings.mjs
 ```
 
-The audit takes no arguments. It looks for the standard primary, CFD, CSM and CoSim parameter files under `benchmarks`, `examples`, `experimental` and `native`. It skips symbolic links. Each JSON line on standard output describes one document. The summary on standard error counts sections, including those Kratos could not check. The command exits unsuccessfully if it finds warnings or checks no solver sections.
+The audit takes no arguments. It looks for the standard primary, CFD, CSM and CoSim parameter files under `benchmarks`, `examples`, `experimental` and `native`. It skips symbolic links. Each JSON line on standard output describes one document. The summary on standard error counts sections, including those Kratos could not check. It then plants a misspelt key in every checked section and expects a warning for each; `missed` counts those without one. The command exits unsuccessfully if it finds warnings, misses a planted key or checks no solver sections. With Kratos 10.4.3 it reports two true warnings, for `mesh_id` in the unmodified upstream beam eigenvalue case.

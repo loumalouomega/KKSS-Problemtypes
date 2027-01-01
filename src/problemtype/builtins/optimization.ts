@@ -20,6 +20,7 @@
  * are not checked against a solver run here.
  */
 
+import { EMPTY_PARTS, SOLID_PARTS, withDesignRegions } from "../designRegions";
 import { asBool, asNum, asStr, defaultCaseState, defineProblemtype } from "../api";
 import { buildProcesses, buildSolverDocument } from "../generate";
 import { OPTIMIZATION_STOP_MODULE, OPTIMIZATION_STOP_PY, optimizationMainKratosPy } from "../mainKratosTemplate";
@@ -33,7 +34,7 @@ import type {
   ResolvedCollectionEntry,
   VisibleRule,
 } from "../types";
-import { structural } from "./structural";
+import { STRUCTURAL_PROBLEM_SECTION, structural } from "./structural";
 
 export const OPTIMIZATION_DOCUMENT = "optimization_parameters.json";
 export const PRIMAL_DOCUMENT = "primal_parameters.json";
@@ -334,6 +335,8 @@ export const OPTIMIZATION_COLLECTIONS: CollectionSpec[] = [
         fields: [
           { id: "densities", label: "Densities", type: "numberList", default: [0.0, 7850.0] },
           { id: "youngModuli", label: "Young moduli", type: "numberList", default: [2.1e6, 2.1e11] },
+          { id: SOLID_PARTS, label: "Keep solid", type: "smpList", help: "Parts of the design region that always keep the heaviest material, such as the rims of bolt holes." },
+          { id: EMPTY_PARTS, label: "Keep empty", type: "smpList", help: "Parts of the design region that always keep the lightest material, such as the room a tool needs." },
           ...filterFields.filter((f) => !f.id.startsWith("damp") && f.id !== "dampedParts"),
           ...projectionFields("density", "Density", 1),
           ...projectionFields("young", "Young modulus", 3),
@@ -501,7 +504,7 @@ function controlDocument(e: ResolvedCollectionEntry, root: string, domainSize: n
   }
   const densities = numList(v.densities);
   const moduli = numList(v.youngModuli);
-  return {
+  return withDesignRegions({
     name: e.name,
     type: "material.simp_control",
     settings: {
@@ -514,7 +517,7 @@ function controlDocument(e: ResolvedCollectionEntry, root: string, domainSize: n
       filter_settings: filterSettings(v, root),
       list_of_materials: densities.map((density, i) => ({ density, young_modulus: moduli[i] ?? 0 })),
     },
-  };
+  }, v, (part) => dotted(root, part));
 }
 
 function constraintDocument(e: ResolvedCollectionEntry, algorithm: string): JsonObject {
@@ -524,7 +527,9 @@ function constraintDocument(e: ResolvedCollectionEntry, algorithm: string): Json
   if (RGP_ALGORITHMS.includes(algorithm)) {
     return { ...base, buffer_factor: asNum(v.bufferFactor, 2.0), max_w_c: asNum(v.maxWc, 10.0), tolerance: asNum(v.tolerance, 1e-3) };
   }
-  return { ...base, scaling: asNum(v.scaling, 1.0), violation_scaling: asNum(v.violationScaling, 1.0) };
+  // Gradient projection knows no strict relations; the relaxed ones take all five.
+  const strict: Record<string, string> = { "<": "<=", ">": ">=" };
+  return { ...base, type: strict[String(base.type)] ?? base.type, scaling: asNum(v.scaling, 1.0), violation_scaling: asNum(v.violationScaling, 1.0) };
 }
 
 function convergenceSettings(v: Record<string, JsonValue>): JsonObject {
@@ -544,11 +549,14 @@ function convergenceSettings(v: Record<string, JsonValue>): JsonObject {
       tolerance: asNum(v.convTolerance, 1e-6),
     },
   };
-  if (type !== "none" && settings[type]) {
-    conv.type = type;
-    conv.settings = settings[type];
+  const chosen = type !== "none" && settings[type] ? { type, settings: settings[type] } : undefined;
+  if (CONSTRAINED_ALGORITHMS.includes(asStr(v.algorithmType, "algorithm_steepest_descent"))) {
+    // The projection algorithms split the criterion in two. Left out, the
+    // constraint part ends the run as soon as every limit holds, which an
+    // "initial value" limit does before the first step (Kratos 10.4.3).
+    return { ...conv, objective_conv_settings: chosen ?? {}, constraint_conv_settings: chosen ? {} : "none" };
   }
-  return conv;
+  return { ...conv, ...chosen };
 }
 
 /** `algorithm_settings`: the algorithm, its line search and convergence, the objective, constraints and controls. */
@@ -728,7 +736,7 @@ export function optimizationProblems(ctx: GenContext): string[] {
 
 const decl: ProblemtypeDeclaration = {
   ...structural.decl,
-  conditions: structural.decl.conditions.filter(c => c.id !== "rollerXY" && c.id !== "keepFlat"),
+  conditions: structural.decl.conditions.filter(c => !["rollerXY", "keepFlat", "restsOn", "memberHinges"].includes(c.id)),
   id: "optimization",
   name: "Structural Optimization",
   description: "Gradient-based structural optimization: material, thickness, shape and SIMP topology controls (OptimizationApplication)",
@@ -743,7 +751,7 @@ const decl: ProblemtypeDeclaration = {
     { application: "MeshMovingApplication", when: { field: "meshMotion", equals: "mesh_moving_analysis" } },
   ],
   sections: [
-    ...structural.decl.sections.map((s) => (s.id === "problem" ? { ...s, label: "Primal analysis" } : s)),
+    { ...STRUCTURAL_PROBLEM_SECTION, label: "Primal analysis" },
     {
       id: "algorithm",
       label: "Optimization",
@@ -776,6 +784,9 @@ export const optimization = defineProblemtype(decl, {
     const settings = primal.solver_settings as JsonObject;
     // The optimizer imports the mesh (model_parts) and the primal works on it.
     settings.model_import_settings = { input_type: "use_input_model_part" };
+    // Kratos moves the mesh after every solve unless told not to, and the
+    // responses would then weigh and derive the deformed shape.
+    settings.move_mesh_flag = false;
     // The optimizer's own VTU output replaces the per-solve vtk output, which
     // every iteration would otherwise overwrite.
     primal.output_processes = {};

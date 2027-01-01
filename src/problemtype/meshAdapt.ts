@@ -15,7 +15,7 @@
  * Pure module: no vscode / DOM / vtk.js imports so it stays Node-testable.
  */
 
-import { EntityBlock, MdpaModel } from "../parser/types";
+import { EntityBlock, MdpaModel, SubModelPart } from "../parser/types";
 import { ResolvedMeshKind, ResolvedMeshNaming } from "./types";
 import { meshShapeKey, meshShapeList, meshTargetName } from "./meshNaming";
 
@@ -41,6 +41,42 @@ export interface MeshAdaptResult {
   warnings: string[];
   /** Non-empty when a block cannot be named; the caller refuses generation then. */
   problems: MeshAdaptProblem[];
+}
+
+/** VTK's straight and quadratic edge. */
+const LINE_CELLS = new Set([3, 21]);
+
+/**
+ * What edges beside the faces of a 3D mesh become, by the name its faces get.
+ * Kratos has no `SurfaceLoadCondition3D2N`: a run stops when it reads the mesh.
+ * Heat and flow act on faces only, so their edges are left out (null); the
+ * solver would turn them into face conditions and crash.
+ */
+const EDGE_BASE: Record<string, string | null> = {
+  SurfaceLoadCondition: "LineLoadCondition",
+  SmallDisplacementSurfaceLoadCondition: "SmallDisplacementLineLoadCondition",
+  SurfaceCondition: null,
+  WallCondition: null,
+};
+
+const isEdgeBlock = (block: EntityBlock): boolean =>
+  block.kind === "Conditions" && (block.stride === 2 || LINE_CELLS.has(block.vtkCellType ?? 0) || /^Line.*N$/.test(block.name));
+
+/** The model without the edge conditions `kind` has no use for. Their nodes stay in the parts. */
+function withoutEdges(model: MdpaModel, kind: ResolvedMeshKind | undefined): { model: MdpaModel; dropped: number } {
+  const edges = EDGE_BASE[kind?.base ?? ""] === null ? model.blocks.filter(isEdgeBlock) : [];
+  if (edges.length === 0) return { model, dropped: 0 };
+  const nodesOf = new Map<number, Int32Array>();
+  for (const b of edges) for (let i = 0; i < b.count; i++) nodesOf.set(b.entityIds[i], b.connectivity.subarray(i * b.stride, (i + 1) * b.stride));
+  const strip = (part: SubModelPart): SubModelPart => {
+    const children = part.children.map(strip);
+    const gone = part.conditionIds.filter((id) => nodesOf.has(id));
+    if (gone.length === 0) return { ...part, children };
+    const nodeIds = new Set(part.nodeIds);
+    for (const id of gone) for (const n of nodesOf.get(id)!) nodeIds.add(n);
+    return { ...part, children, nodeIds: Int32Array.from(nodeIds), conditionIds: part.conditionIds.filter((id) => !nodesOf.has(id)) };
+  };
+  return { model: { ...model, blocks: model.blocks.filter((b) => !edges.includes(b)), subModelParts: model.subModelParts.map(strip) }, dropped: nodesOf.size };
 }
 
 function missingShapeProblem(block: EntityBlock, kind: ResolvedMeshKind, domainSize: 2 | 3): MeshAdaptProblem {
@@ -71,13 +107,17 @@ function missingShapeProblem(block: EntityBlock, kind: ResolvedMeshKind, domainS
  * `Begin <kind> <name>` blocks, and our parser merges them on re-parse.
  */
 export function adaptMeshNames(
-  model: MdpaModel,
+  source: MdpaModel,
   naming: ResolvedMeshNaming,
   domainSize: 2 | 3
 ): MeshAdaptResult {
   const renames: BlockRename[] = [];
   const warnings: string[] = [];
   const problems: MeshAdaptProblem[] = [];
+  const { model, dropped } = domainSize === 3 ? withoutEdges(source, naming.conditions) : { model: source, dropped: 0 };
+  if (dropped > 0) {
+    warnings.push(`${dropped} edge condition(s) left out of the case mesh: this analysis acts on faces and volumes in 3D. Their nodes stay in their parts.`);
+  }
   const blocks: EntityBlock[] = model.blocks.map((block) => {
     const kind = block.kind === "Elements" ? naming.elements : block.kind === "Conditions" ? naming.conditions : undefined;
     if (!kind) return block;
@@ -89,7 +129,8 @@ export function adaptMeshNames(
       );
       return block;
     }
-    const target = meshTargetName(kind, domainSize, block.stride);
+    const edge = domainSize === 3 && isEdgeBlock(block) ? EDGE_BASE[kind.base ?? ""] : undefined;
+    const target = meshTargetName(edge ? { ...kind, base: edge } : kind, domainSize, block.stride);
     if (target === undefined) {
       problems.push(missingShapeProblem(block, kind, domainSize));
       return block;

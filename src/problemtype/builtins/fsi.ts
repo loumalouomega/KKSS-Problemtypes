@@ -36,7 +36,7 @@ import type {
   ProblemtypeDeclaration,
 } from "../types";
 import { classicFluid as fluid, FLUID_NOT_BOUNDARY } from "./fluid";
-import { structural, STRUCTURAL_ELEMENT_NAMES } from "./structural";
+import { STRUCTURAL_PROBLEM_SECTION, structural, STRUCTURAL_ELEMENT_NAMES } from "./structural";
 import { prefixFields, prefixLawRules, unprefixValues, vectorConstraint } from "./common";
 import { validateFluidTimeStepping } from "../timeStepEstimate";
 
@@ -47,9 +47,9 @@ const STRUCT_PARTS = `${S}parts`;
 
 /** The Fluid problemtype's field the structure also reads: shared start/end time live at top level. */
 const FLUID_SECTION = fluid.decl.sections[0];
-const STRUCT_SECTION = structural.decl.sections[0];
+const STRUCT_SECTION = STRUCTURAL_PROBLEM_SECTION;
 const FLUID_OMIT = ["startTime", "endTime"];
-const STRUCT_OMIT = ["startTime", "timeStep", "endTime", "loadSteps"];
+const STRUCT_OMIT = ["startTime", "timeStep", "endTime", "loadSteps", "loadStepCuts"];
 
 const fluidFields = prefixFields(FLUID_SECTION.fields.filter((f) => !FLUID_OMIT.includes(f.id)), F);
 const structFields = prefixFields(STRUCT_SECTION.fields.filter((f) => !STRUCT_OMIT.includes(f.id) && f.group !== "time"), S);
@@ -134,7 +134,7 @@ const fluidConditions: ConditionSpec[] = fluid.decl.conditions
   label: c.id === "parts" ? "Fluid body" : c.label,
   list: c.id === "parts" ? "list_other_processes" : fluidList(c),
 }));
-const structConditions: ConditionSpec[] = structural.decl.conditions.filter(c => c.id !== "rollerXY" && c.id !== "keepFlat").map((c) => ({
+const structConditions: ConditionSpec[] = structural.decl.conditions.filter(c => !["rollerXY", "keepFlat", "restsOn", "memberHinges"].includes(c.id)).map((c) => ({
   ...c,
   id: S + c.id,
   label: c.id === "parts" ? "Structure body" : c.label,

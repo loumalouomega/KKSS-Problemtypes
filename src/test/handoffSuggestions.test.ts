@@ -9,11 +9,13 @@ import { writeMdpa } from "../parser/writers/mdpaWriter";
 import type { MdpaModel } from "../parser/types";
 import { BUILTIN_PROBLEMTYPES } from "../problemtype/builtins";
 import { parseHandoff } from "../problemtype/handoff";
+import { settingsForStated } from "../problemtype/handoffStated";
 import { readHandoff } from "../problemtype/handoffFile";
 import { preflightCase } from "../problemtype/preflight";
 import {
   applyHandoffSuggestions,
   suggestHandoffAssignments,
+  suggestionsOf,
 } from "../problemtype/handoffSuggestions";
 import { defaultCaseState } from "../problemtype/api";
 
@@ -285,4 +287,85 @@ test("manifest Part names resolve to the sanitized MDPA SubModelPart path", asyn
   const report = suggestHandoffAssignments(remapped, decl, model, defaultCaseState(decl));
   const wall = report.suggestions.find((s) => s.kind === "condition" && s.role === "wall" && s.part === "Far_field");
   assert.ok(wall, JSON.stringify(report.suggestions));
+});
+
+test("stated conditions of a CAD source become settings with their values, and say why when they cannot", () => {
+  const structural = getBuiltinProblemtype("structural")!, thermal = getBuiltinProblemtype("convectionDiffusion")!;
+  const m = { dim: 2, nodeCount: 9, lengthUnit: "m" };
+  const q = (name: string, value: number | string | [number, number, number], unit?: string) => ({ name, value, ...(unit ? { unit } : {}) });
+  const force = { kind: "force", values: [q("total force", 250, "N"), q("direction", [0, -2e-16, -1])] };
+  assert.deepEqual(settingsForStated(force, m, structural), { conditionId: "surfaceLoad", values: { modulus: 250, direction: [0, 0, -1], loadMode: "total" } });
+  assert.deepEqual(settingsForStated(force, { ...m, dim: 1 }, structural), { conditionId: "lineLoad", values: { modulus: 250, direction: [0, 0, -1], loadMode: "total" } });
+  // A total force on four points is shared, as FreeCAD does.
+  assert.deepEqual(settingsForStated(force, { ...m, dim: 0, nodeCount: 4 }, structural), { conditionId: "pointLoad", values: { modulus: 62.5, direction: [0, 0, -1] }, note: "250 N shared by 4 points." });
+  const pressure = (acts: string) => ({ kind: "pressure", values: [q("pressure", 0.2, "MPa"), q("acts", acts)] });
+  assert.deepEqual(settingsForStated(pressure("into the face"), m, structural), { conditionId: "surfacePressure", values: { value: 200000 } });
+  assert.deepEqual(settingsForStated(pressure("away from the face"), m, structural), { conditionId: "surfacePressure", values: { value: -200000 } });
+  // A direction the source leaves free stays free.
+  const lift = { kind: "displacement", values: [q("displacement z", -2.5, "mm")] };
+  assert.deepEqual(settingsForStated(lift, m, structural), { conditionId: "displacement", values: { value: [null, null, -0.0025], constrained: true } });
+  assert.deepEqual(settingsForStated({ kind: "temperature", values: [q("temperature", 373, "K")] }, m, thermal), { conditionId: "temperature", values: { value: 373 } });
+  assert.deepEqual(settingsForStated({ kind: "heat exchange", values: [q("film coefficient", 25, "W/(m²·K)"), q("ambient temperature", 300, "K")] }, m, thermal),
+    { conditionId: "thermalFace", values: { ambientTemperature: 300, addConvection: true, convectionCoefficient: 25 } });
+  assert.equal((settingsForStated(force, m, getBuiltinProblemtype("thermoMechanical")!) as { conditionId: string }).conditionId, "s_surfaceLoad");
+
+  const why = (c: Parameters<typeof settingsForStated>[0], target = m, decl = structural) => (settingsForStated(c, target, decl) as { reason: string }).reason;
+  assert.match(why(force, { ...m, lengthUnit: "mm" }), /exported in mm.*needs a mesh in metres/);
+  assert.match(why(force, m, thermal), /no condition for "force"/);
+  assert.match(why({ kind: "displacement", values: [q("displacement x", "0.006*t")] }), /is a formula/);
+  assert.match(why({ kind: "contact", values: [] }), /contact pair/);
+  assert.match(why({ kind: "tie", values: [] }), /no condition for "tie"/);
+  // An initial temperature for expansion is not a fixed temperature.
+  assert.match(why({ kind: "temperature", values: [q("temperature", 373, "K")] }), /no condition/);
+});
+
+test("a CAD file with several analyses asks which one to use", () => {
+  const stated = (kind: string, analysis: string) => ({ kind, values: kind === "force" ? [{ name: "total force", value: 9, unit: "N" }, { name: "direction", value: [0, 0, -1] }] : [], analysis });
+  const part = (name: string, s: object) => ({ name, status: "resolved", groups: [{ dim: 2 }], stated: s });
+  const manifest = parseHandoff(JSON.stringify({
+    version: 1, kind: "cad-preview-handoff", source: { path: "a.FCStd", format: "fcstd", sha256: "x" }, outputs: [], unit: { unit: "m", scaleFactor: 0.001 },
+    parts: [part("FixA", stated("fixed support", "Solid")), part("PullA", stated("force", "Solid")), part("FixB", stated("fixed support", "Shell")), part("GlueB", stated("tie", "Shell"))],
+  }))!;
+  const base = makeFluidMesh(), decl = getBuiltinProblemtype("structural")!;
+  const model: MdpaModel = { ...base, is3D: true, subModelParts: manifest.parts.map((p) => ({ ...base.subModelParts[0], name: p.name, path: p.name, elementIds: Int32Array.from([]), conditionIds: Int32Array.from([10]) })) };
+  const report = suggestHandoffAssignments(manifest, decl, model, defaultCaseState(decl));
+  assert.deepEqual(report.analyses, ["Solid", "Shell"]);
+  const parts = (r: typeof report) => [r.suggestions.map((s) => s.part), r.unusedRoles.map((u) => u.part)];
+  assert.deepEqual(parts(suggestionsOf(report, "Solid")), [["FixA", "PullA"], []]);
+  assert.deepEqual(parts(suggestionsOf(report, "Shell")), [["FixB"], ["GlueB"]]);
+  // Once the case holds a condition of one, the others stop being offered.
+  const { state } = applyHandoffSuggestions(defaultCaseState(decl), decl, { ...report, suggestions: [report.suggestions[0]] });
+  const next = suggestHandoffAssignments(manifest, decl, model, state);
+  assert.equal(next.analyses, undefined);
+  assert.deepEqual(parts(next), [["PullA"], []]);
+});
+
+test("a FreeCAD set-up in the handoff suggests its loads and its own material values", () => {
+  const manifest = parseHandoff(JSON.stringify({
+    version: 1, kind: "cad-preview-handoff", source: { path: "a.FCStd", format: "fcstd", sha256: "x" }, outputs: [], unit: { unit: "m", scaleFactor: 0.001 },
+    parts: [
+      { name: "Plate", status: "resolved", groups: [{ dim: 3 }], material: { name: "Steel", density: 7.9, card: { Name: "Steel", Density: "7900 kg/m^3", YoungsModulus: "123456 MPa", PoissonRatio: "0.31", YieldStrength: "300 MPa" } } },
+      { name: "Pull", status: "resolved", groups: [{ dim: 2 }], role: "loaded", stated: { kind: "force", values: [{ name: "total force", value: 250, unit: "N" }, { name: "direction", value: [0, 0, 1] }, { bad: 1 }] } },
+      { name: "Glue", status: "resolved", groups: [{ dim: 2 }], role: "interface", stated: { kind: "tie", values: [] } },
+      { name: "Odd", status: "resolved", groups: [{ dim: 2 }], stated: "force" },
+    ],
+  }))!;
+  assert.equal(manifest.parts[3].stated, undefined);
+  const base = makeFluidMesh();
+  const solid: MdpaModel = { ...base, is3D: true, subModelParts: [
+    { ...base.subModelParts[0], name: "Plate", path: "Plate" },
+    ...["Pull", "Glue", "Odd"].map((name) => ({ ...base.subModelParts[0], name, path: name, elementIds: Int32Array.from([]), conditionIds: Int32Array.from([10]) })),
+  ] };
+  const decl = getBuiltinProblemtype("structural")!;
+  const report = suggestHandoffAssignments(manifest, decl, solid, defaultCaseState(decl));
+  const material = report.suggestions.find((s) => s.kind === "material")!;
+  // The author's numbers, not the nearest catalogue steel.
+  assert.deepEqual([material.part, material.values.YOUNG_MODULUS, material.values.POISSON_RATIO, material.values.DENSITY], ["Plate", 123456e6, 0.31, 7900]);
+  const load = report.suggestions.find((s) => s.kind === "condition" && s.part === "Pull")!;
+  assert.equal(load.description, 'Assign Surface load to "Pull" (force: total force 250 N, direction (0, 0, 1)).');
+  assert.deepEqual(load.values, { modulus: 250, direction: [0, 0, 1], loadMode: "total" });
+  assert.deepEqual(report.unusedRoles, [{ part: "Glue", role: "tie", stated: true, reason: 'Problemtype "structural" has no condition for "tie".' }]);
+  // One at a time.
+  const { state } = applyHandoffSuggestions(defaultCaseState(decl), decl, { ...report, suggestions: [load] });
+  assert.deepEqual([state.assignments.length, state.materials.length], [1, 0]);
 });

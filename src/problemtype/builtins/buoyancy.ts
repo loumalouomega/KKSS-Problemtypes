@@ -75,6 +75,8 @@ const decl: ProblemtypeDeclaration = {
   applications: ["FluidDynamicsApplication"],
   modelPartName: MODEL_PART,
   materialsFileName: "FluidMaterials.json",
+  // The thermal copy of the mesh uses the diffusion elements (simplexCaseMesh.ts).
+  caseMeshSimplices: true,
   sections: [
     {
       id: "problem",

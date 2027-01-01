@@ -3,7 +3,7 @@
 Generated from the built-in `ProblemtypeDeclaration`; run `npm run docs:reference` after changing it.
 
 <!-- BEGIN GENERATED: problemtype-structural -->
-**Structural Mechanics** (`structural`) — Static / dynamic / eigenvalue / harmonic solid, beam, truss, shell, membrane and mass/spring mechanics (StructuralMechanicsApplication)
+**Structural Mechanics** (`structural`) — Static / dynamic / eigenvalue / buckling / harmonic solid, beam, truss, shell, membrane and mass/spring mechanics (StructuralMechanicsApplication)
 
 - Analysis stage: `KratosMultiphysics.StructuralMechanicsApplication.structural_mechanics_analysis`
 - Root model part: `Structure`
@@ -16,7 +16,7 @@ Generated from the built-in `ProblemtypeDeclaration`; run `npm run docs:referenc
 
 | Field | Label | Type | Default | Unit | Choices |
 | --- | --- | --- | --- | --- | --- |
-| `solverType` | Analysis | enum | `"static"` |  | static, dynamic, eigen_value, harmonic_analysis |
+| `solverType` | Analysis | enum | `"static"` |  | static, dynamic, eigen_value, buckling, harmonic_analysis |
 | `analysisType` | Linearity | enum | `"linear"` |  | linear, non_linear |
 | `elementBase` | Element formulation | enum | `"SmallDisplacementElement"` |  | SmallDisplacementElement, SmallDisplacementBbarElement, SmallDisplacementMixedVolumetricStrainElement, SmallDisplacementMixedVolumetricStrainOssElement, SmallDisplacementMixedVolumetricStrainOssNonLinearElement, SmallDisplacementMixedStrainElement, TotalLagrangianElement, UpdatedLagrangianElement, TotalLagrangianMixedVolumetricStrainElement, TotalLagrangianQ1P0MixedElement, AxisymSmallDisplacementElement, AxisymTotalLagrangianElement, AxisymUpdatedLagrangianElement, SolidShellElementSprism, NonLinearTimoshenkoBeamElement, LinearTimoshenkoBeamElement, LinearTimoshenkoCurvedBeamElement, CrBeamElement, CrLinearBeamElement, LinearTrussElement, TotalLagrangianTrussElement, TrussElement, TrussLinearElement, CableElement, ShellThinElementCorotational, ShellThickElementCorotational, ShellThinElement, MITCThickShellElement, MITCThickShellCorotationalElement, CSDSG3ThickShellLinearElement, CSDSG3ThickShellCorotationalElement, MembraneElement, NodalConcentratedElement, NodalConcentratedDampedElement, LineMassElement, SurfaceMassElement, BushingElement, SpringDamperElement |
 | `schemeType` | Scheme | enum | `"bossak"` |  | newmark, bossak |
@@ -30,6 +30,7 @@ Generated from the built-in `ProblemtypeDeclaration`; run `npm run docs:referenc
 | `endTime` | End time | number | `1` | s |  |
 | `timeStepTable` | Time-step table | number | `0` | s |  |
 | `loadSteps` | Load steps | int | `0` |  |  |
+| `loadStepCuts` | Shorten failed load steps | bool | `false` |  |  |
 | `convergenceCriterion` | Convergence criterion | enum | `"residual_criterion"` |  | residual_criterion, displacement_criterion, and_criterion, or_criterion |
 | `residualRelTol` | Residual rel. tol. | number | `0.0001` |  |  |
 | `residualAbsTol` | Residual abs. tol. | number | `1e-9` |  |  |
@@ -40,6 +41,8 @@ Generated from the built-in `ProblemtypeDeclaration`; run `npm run docs:referenc
 | `useOldStiffness` | Use old stiffness in first iteration | bool | `false` |  |  |
 | `rayleighAlpha` | Rayleigh α (mass) | number | `0` |  |  |
 | `rayleighBeta` | Rayleigh β (stiffness) | number | `0` |  |  |
+| `energyBalance` | Record the energy balance | bool | `false` |  |  |
+| `eigenPreload` | Include the effect of the loads | bool | `false` |  |  |
 | `eigenCount` | Number of eigenvalues | int | `5` |  |  |
 | `eigenMaxIteration` | Max iterations | int | `1000` |  |  |
 | `eigenTolerance` | Tolerance | number | `0.000001` |  |  |
@@ -164,6 +167,24 @@ List: `loads_process_list` — marks a SubModelPart, emits no process
 ### Keep flat (`keepFlat`)
 
 List: `constraints_process_list` — marks a SubModelPart, emits no process
+
+### Rests on (`restsOn`)
+
+List: `constraints_process_list` — marks a SubModelPart, emits no process
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `floorSide` | Side the floor is on | enum | `"auto"` |  | auto, -X, +X, -Y, +Y, -Z, +Z |
+| `gap` | Gap at the start [m] | number | `0` | m |  |
+
+### Hinged ends (`memberHinges`)
+
+List: `constraints_process_list` — marks a SubModelPart, emits no process
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `ends` | Which ends | enum | `"both"` |  | both, low, high |
+| `axes` | Turns about | enum | `"both"` |  | both, y, z |
 
 ### Roller support (XY) (`rollerXY`)
 
@@ -606,7 +627,7 @@ Constitutive law: `SmallStrainIsotropicPlasticityFactory`, 2D only
 
 ### plasticity_kin_3d
 
-Constitutive law: `SmallStrainKinematicPlasticityFactory`, 3D only
+Constitutive law: `SmallStrainKinematicPlasticity3DVonMisesVonMises`, 3D only
 
 | Field | Label | Type | Default | Unit | Choices |
 | --- | --- | --- | --- | --- | --- |
@@ -623,7 +644,7 @@ Constitutive law: `SmallStrainKinematicPlasticityFactory`, 3D only
 
 ### plasticity_kin_plane_stress
 
-Constitutive law: `SmallStrainKinematicPlasticityFactory`, 2D only
+Constitutive law: `SmallStrainKinematicPlasticityPlaneStressVonMisesVonMises`, 2D only
 
 | Field | Label | Type | Default | Unit | Choices |
 | --- | --- | --- | --- | --- | --- |
@@ -715,10 +736,9 @@ Constitutive law: `SmallStrainJ2Plasticity3DLaw`, 3D only
 | `YOUNG_MODULUS` | Young modulus [Pa] | number | `210000000000` | Pa |  |
 | `POISSON_RATIO` | Poisson ratio | number | `0.29` |  |  |
 | `YIELD_STRESS` | Yield stress [Pa] | number | `5500000` | Pa |  |
-| `REFERENCE_HARDENING_MODULUS` | Reference hardening modulus | number | `1` |  |  |
-| `ISOTROPIC_HARDENING_MODULUS` | Isotropic hardening modulus | number | `0.12924` |  |  |
-| `INFINITY_HARDENING_MODULUS` | Saturation hardening modulus | number | `0` |  |  |
-| `HARDENING_EXPONENT` | Hardening exponent | number | `1` |  |  |
+| `ISOTROPIC_HARDENING_MODULUS` | Linear hardening modulus [Pa] | number | `0.12924` | Pa |  |
+| `EXPONENTIAL_SATURATION_YIELD_STRESS` | Saturation stress [Pa] (0: none) | number | `0` | Pa |  |
+| `HARDENING_EXPONENT` | Saturation exponent | number | `1` |  |  |
 
 ### plasticity_j2_plane_strain
 
@@ -730,14 +750,13 @@ Constitutive law: `SmallStrainJ2PlasticityPlaneStrain2DLaw`, 2D only
 | `YOUNG_MODULUS` | Young modulus [Pa] | number | `210000000000` | Pa |  |
 | `POISSON_RATIO` | Poisson ratio | number | `0.29` |  |  |
 | `YIELD_STRESS` | Yield stress [Pa] | number | `5500000` | Pa |  |
-| `REFERENCE_HARDENING_MODULUS` | Reference hardening modulus | number | `1` |  |  |
-| `ISOTROPIC_HARDENING_MODULUS` | Isotropic hardening modulus | number | `0.12924` |  |  |
-| `INFINITY_HARDENING_MODULUS` | Saturation hardening modulus | number | `0` |  |  |
-| `HARDENING_EXPONENT` | Hardening exponent | number | `1` |  |  |
+| `ISOTROPIC_HARDENING_MODULUS` | Linear hardening modulus [Pa] | number | `0.12924` | Pa |  |
+| `EXPONENTIAL_SATURATION_YIELD_STRESS` | Saturation stress [Pa] (0: none) | number | `0` | Pa |  |
+| `HARDENING_EXPONENT` | Saturation exponent | number | `1` |  |  |
 
 ### damage_iso_3d
 
-Constitutive law: `SmallStrainIsotropicDamageFactory`, 3D only
+Constitutive law: `SmallStrainIsotropicDamage3DVonMises`, 3D only
 
 | Field | Label | Type | Default | Unit | Choices |
 | --- | --- | --- | --- | --- | --- |
@@ -750,7 +769,7 @@ Constitutive law: `SmallStrainIsotropicDamageFactory`, 3D only
 
 ### damage_iso_plane_strain
 
-Constitutive law: `SmallStrainIsotropicDamageFactory`, 2D only
+Constitutive law: `SmallStrainIsotropicDamagePlaneStrainVonMises`, 2D only
 
 | Field | Label | Type | Default | Unit | Choices |
 | --- | --- | --- | --- | --- | --- |
@@ -763,7 +782,7 @@ Constitutive law: `SmallStrainIsotropicDamageFactory`, 2D only
 
 ### damage_iso_plane_stress
 
-Constitutive law: `SmallStrainIsotropicDamageFactory`, 2D only
+Constitutive law: `SmallStrainIsotropicDamagePlaneStressVonMises`, 2D only
 
 | Field | Label | Type | Default | Unit | Choices |
 | --- | --- | --- | --- | --- | --- |
@@ -787,6 +806,7 @@ Constitutive law: `AssociativePlasticDamageModel3DVonMises`, 3D only
 | `YIELD_STRESS` | Yield stress [Pa] | number | `1000000` | Pa |  |
 | `FRACTURE_ENERGY` | Fracture energy [J/m²] | number | `100` | J/m² |  |
 | `HARDENING_CURVE` | Hardening curve | int | `0` |  |  |
+| `PLASTIC_DAMAGE_PROPORTION` | Share of damage (0 to 1) | number | `0.5` |  |  |
 
 ### viscous_maxwell_3d
 

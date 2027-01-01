@@ -97,7 +97,31 @@ Cuando una malla se exportó desde CAD-Preview, la exportación deja `<mesh>.han
 
 Cuando el manifiesto lleva pistas de rol y material, el formulario Problemtype muestra una pancarta de sugerencias de entrega junto a la tarjeta de preflight. **Review** lista cada asignación de condición/material sugerida y cada rol no mapeable con su motivo; **Apply** escribe las asignaciones y el material ordinarios del caso (eligiendo el preset de catálogo por nombre base de material y densidad más cercana tras convertir g/cm³ de CAD a kg/m³), y nada se aplica hasta ese clic. La pista de material de una Parte de frontera apunta a la Parte de volumen de cálculo, los nombres saneados de SubModelPart de MDPA (por ejemplo `Far field` → `Far_field`) resuelven a la parte real, y tras un Apply el preflight queda limpio mientras un rol no mapeado como `far-field` sigue listado, nunca descartado.
 
+**Una preparación de simulación de FreeCAD** llega con sus valores. CAD-Preview guarda en una Parte cada carga, apoyo y ficha de material del documento, y la pancarta los convierte en condiciones del problemtype elegido:
+
+| En FreeCAD | Sugerencia aquí |
+|---|---|
+| Fixed | Displacement sujeto a cero |
+| Displacement | Displacement, con las direcciones libres sin sujetar |
+| Force | Carga de superficie o de línea con la fuerza total; en puntos, la fuerza repartida entre ellos |
+| Pressure | Presión de superficie, negativa cuando tira |
+| Temperatura, flujo de calor, convección, radiación, temperatura inicial | La condición térmica del mismo significado, en un problemtype térmico |
+| Ficha de material | Un material con los valores de la propia ficha, no el más cercano del catálogo |
+
+**Apply** las toma todas, o una a una desde **Review**. Review también lista lo que no se trasladó y por qué: pares de contacto y de unión, fórmulas, giros y todo aquello para lo que el problemtype no tiene condición. Un archivo con varios análisis pregunta cuál usar, y no se puede aplicar nada hasta elegirlo; el asistente también debe preguntárselo. Exporte la malla en metros; no se sugieren cargas en una malla con otra unidad. Cinco ejemplos del propio FreeCAD preparados así y resueltos con Kratos coinciden con su solver CalculiX: el desplazamiento máximo de tres voladizos dentro del 0,3 %, una pieza curva a presión dentro del 0,5 % y una caja a presión dentro del 2,5 % con la malla más gruesa de FreeCAD. La viga sólida de `FEMExample.FCStd`, que viene con FreeCAD, se mueve de 87,95 a 88,35 mm en tres mallas; el archivo guarda 87,94 mm.
+
 Generar un caso desde tal malla registra la identidad de la exportación en `kkss-preparation-v1.json` (`handoff: {source, sourceRevision, replay}` —solo nombres y hashes de contenido, nunca una ruta—), para que la cadena documento CAD → malla exportada → malla del caso permanezca comprobable tras que el proyecto se mueva. Cuando aplica una regla de física (roadmap item 33: la regla de pared fluida desde la velocidad de referencia y el material asignado), la generación publica también su tamaño de elemento recomendado de vuelta en el manifiesto (`recommendedElementSize` + `recommendedSizeRule`, fusionado —toda otra clave preservada—). Sin manifiesto, sin publicación: el archivo es el recibo de CAD-Preview y nunca se fabrica ni se sobrescribe.
+
+## Mallas de otros programas
+
+Un caso puede partir de una malla MED, Gmsh, Abaqus o UNV. **Generar** escribe al lado una malla del caso y no cambia tu archivo. En la malla del caso:
+
+- Las caras de un sólido, y los bordes de un modelo plano, pasan a ser condiciones, para que las cargas actúen sobre ellas. Las caras con material propio, en un grupo sin sólidos, siguen siendo elementos.
+- Cada grupo lista sus nodos. Un apoyo los necesita.
+- Los espacios en los nombres de grupo pasan a guiones bajos, porque Kratos no los lee. Se rechazan dos grupos que acabarían con el mismo nombre.
+- Los datos que solo usa el otro programa, como `med_num` o `gmsh_physical`, se omiten. Un aviso los enumera.
+
+Una malla `.mdpa` no se cambia así.
 
 ## Progreso
 

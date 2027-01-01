@@ -18,7 +18,10 @@ import { evaluateParameters, kratosFunctionPlan, resolveFieldExpression } from "
 import { interpolateRows, isTableValue, parseTableText } from "../problemtype/caseTables";
 import { parseSizeExpr } from "../parser/sizeExpr";
 import { rollerNormal } from "../problemtype/rollerNormal";
-import { isRemoteLoad } from "../problemtype/remoteLoad";
+import { MEMBER_HINGES, hingedEnds } from "../problemtype/memberHinges";
+import { RESTS_ON, floorOf } from "../problemtype/restsOn";
+import { faceQuadrature, isRemoteLoad } from "../problemtype/remoteLoad";
+import { cylinderLoadKind, cylinderPreview } from "../problemtype/cylinderLoad";
 
 export interface ConditionGlyphData {
   /** Support marker positions (xyz per marker). */
@@ -173,6 +176,19 @@ export function conditionGlyphs(
       continue;
     }
 
+    // Bearing, gear and belt loads: the fitted axis with the force through its middle.
+    const drive = cylinderLoadKind(cond.id);
+    if (drive) {
+      const drawn = cylinderPreview(drive, a, faceQuadrature(model, a.smpPath), model.bounds);
+      if (typeof drawn === "string") notes.push(`${label}: ${drawn}.`);
+      else {
+        links.push(...drawn.axis[0], ...drawn.axis[1]);
+        remotePoints.push(...drawn.centre);
+        if (drawn.force) pushArrow(drawn.force.at as [number, number, number], drawn.force.vector as [number, number, number]);
+      }
+      continue;
+    }
+
     if ((cond.category ?? derivedCategory(cond)) === "constraints" && isFixed) {
       const pts = partNodePositions(model, a.smpPath, MAX_SUPPORTS_PER_ASSIGNMENT);
       if (!pts) {
@@ -201,6 +217,37 @@ export function conditionGlyphs(
           links.push(...bars);
         } catch (error) {
           notes.push(String(error));
+        }
+      }
+      continue;
+    }
+    // A floor that only pushes: a bar from each node towards the floor, as long as the gap at least.
+    if (cond.id === RESTS_ON) {
+      const pts = partNodePositions(model, a.smpPath, MAX_SUPPORTS_PER_ASSIGNMENT);
+      const { min, max } = model.bounds;
+      const floor = floorOf(model, a, max[2] === min[2] ? 2 : 3);
+      if (!pts) notes.push(`${label}: the part has no nodes in this mesh — nothing drawn.`);
+      else if (typeof floor === "string") notes.push(`${label}: ${floor}`);
+      else {
+        const reach = floor.sign * Math.max(floor.gap, 0.05 * Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]));
+        for (let i = 0; i < pts.length; i += 3) {
+          const at = [pts[i], pts[i + 1], pts[i + 2]];
+          links.push(...at, ...at.map((v, axis) => (axis === floor.axis ? v + reach : v)));
+        }
+        supports.push(...pts);
+      }
+      continue;
+    }
+    // The ends that turn freely, so they can be checked before the run.
+    if (cond.id === MEMBER_HINGES) {
+      const ends = hingedEnds(model, a, model.is3D ? 3 : 2);
+      if (typeof ends === "string") notes.push(`${label}: ${ends}`);
+      else {
+        const row = new Map<number, number>();
+        model.nodeIds.forEach((id, i) => row.set(id, i));
+        for (const node of new Set(ends.map((e) => e.node))) {
+          const i = 3 * row.get(node)!;
+          supports.push(model.coords[i], model.coords[i + 1], model.coords[i + 2]);
         }
       }
       continue;

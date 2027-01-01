@@ -15,6 +15,8 @@
 //     singular values, HROM ids/weights, restored materials/assignments and
 //     rom_data under the expected folder; and a cooperative stop of a long
 //     optimization and ROM run that finalizes cleanly and reads stopped/partial.
+//   - item 156: a topology run keeps a solid ring and an empty box, reaches its
+//     mass limit and is not ended by a limit that holds from the start.
 //
 // Usage:
 //   node scripts/verify-optimization-rom/run.mjs --python /path/to/opt-python \
@@ -1311,6 +1313,122 @@ async function verify18(run, ctx) {
   return checks;
 }
 
+// A plane cantilever, 0.6 x 0.2 m, with a hole; "Ring" is the material around it, "Box" a room to keep free.
+function holedCantilever() {
+  const nx = 60, ny = 20, h = 0.01;
+  const id = (i, j) => 1 + i + (nx + 1) * j;
+  const parts = { Design: [], Ring: [], Box: [] };
+  const elements = [];
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const x = h * (i + 0.5), y = h * (j + 0.5), r = Math.hypot(x - 0.3, y - 0.1);
+    if (r < 0.03) continue;
+    elements.push([id(i, j), id(i + 1, j), id(i + 1, j + 1), id(i, j + 1)]);
+    parts.Design.push(elements.length);
+    if (r < 0.05) parts.Ring.push(elements.length);
+    if (x > 0.42 && x < 0.5 && y < 0.06) parts.Box.push(elements.length);
+  }
+  const used = [...new Set(elements.flat())].sort((a, b) => a - b);
+  const loads = [ny / 2 - 1, ny / 2].map((j) => [id(nx, j), id(nx, j + 1)]);
+  const list = (name, ids) => [`Begin SubModelPart${name}`, ...ids, `End SubModelPart${name}`];
+  const part = (name, nodes, elems, conds) => [`Begin SubModelPart ${name}`, ...list("Nodes", nodes), ...list("Elements", elems), ...list("Conditions", conds), "End SubModelPart"];
+  const text = [
+    "Begin Properties 0", "End Properties", "Begin Nodes",
+    ...used.map((n) => `${n} ${h * ((n - 1) % (nx + 1))} ${h * Math.floor((n - 1) / (nx + 1))} 0`),
+    "End Nodes", "Begin Elements Element2D4N", ...elements.map((n, i) => `${i + 1} 0 ${n.join(" ")}`), "End Elements",
+    "Begin Conditions LineLoadCondition2D2N", ...loads.map((n, i) => `${i + 1} 0 ${n.join(" ")}`), "End Conditions",
+    ...Object.entries(parts).flatMap(([name, ids]) => part(name, [...new Set(ids.flatMap((e) => elements[e - 1]))], ids, [])),
+    ...part("Support", Array.from({ length: ny + 1 }, (_, j) => id(0, j)), [], []),
+    ...part("Load", [...new Set(loads.flat())], [], [1, 2]),
+    "",
+  ].join("\n");
+  return { text, parts };
+}
+
+// The right half of the MBB beam: 60 x 20 unit squares, symmetry on the left, a roller at the lower right corner.
+function halfMbbBeam() {
+  const nx = 60, ny = 20, range = (n) => Array.from({ length: n }, (_, i) => i);
+  const id = (i, j) => 1 + i + (nx + 1) * j;
+  const elements = range(nx * ny).map((e) => { const i = e % nx, j = Math.floor(e / nx); return [id(i, j), id(i + 1, j), id(i + 1, j + 1), id(i, j + 1)]; });
+  const nodes = range((nx + 1) * (ny + 1));
+  const list = (name, ids) => [`Begin SubModelPart${name}`, ...ids, `End SubModelPart${name}`];
+  const part = (name, ns, es, cs) => [`Begin SubModelPart ${name}`, ...list("Nodes", ns), ...list("Elements", es), ...list("Conditions", cs), "End SubModelPart"];
+  return [
+    "Begin Properties 0", "End Properties", "Begin Nodes", ...nodes.map((k) => `${k + 1} ${k % (nx + 1)} ${Math.floor(k / (nx + 1))} 0`), "End Nodes",
+    "Begin Elements Element2D4N", ...elements.map((n, i) => `${i + 1} 0 ${n.join(" ")}`), "End Elements",
+    "Begin Conditions PointCondition2D1N", `1 0 ${id(0, ny)}`, "End Conditions",
+    ...part("Beam", nodes.map((k) => k + 1), elements.map((_, i) => i + 1), []),
+    ...part("Symmetry", range(ny + 1).map((j) => id(0, j)), [], []), ...part("Roller", [id(nx, 0)], [], []), ...part("Load", [id(0, ny)], [], [1]), "",
+  ].join("\n");
+}
+
+async function verify156(run, ctx) {
+  const checks = [];
+  const add = (name, pass, detail) => { checks.push({ name, pass, detail }); if (!pass) console.log(`FAIL ${name}\n${JSON.stringify(detail)}`); };
+  const { text, parts } = holedCantilever();
+  const { OPTIMIZATION_COLLECTIONS } = out("problemtype/builtins/optimization.js");
+  const { newEntry } = out("problemtype/collections.js");
+  const { parseOptimizationSummary } = out("problemtype/optimization/summaryLog.js");
+  const TARGET = 458.4; // half of the plate's mass
+  const state = (regions, algorithm = {}, density = 3925, limit = { refMode: "initial" }) => {
+    const s = optControlState("simp", "topology", ["Design"], { filterType: "explicit_filter", filterRadius: 0.02, densities: [0, 7850], youngModuli: [2.1e5, 2.1e11], ...regions },
+      { objectiveResponse: "strain_energy", algorithmType: "algorithm_relaxed_gradient_projection", maxIter: 40, initStep: 0.05, ...algorithm },
+      { assignments: [
+        { conditionId: "parts", smpPath: "Design", values: {} },
+        { conditionId: "displacement", smpPath: "Support", values: { value: [0, 0, 0], constrained: true } },
+        { conditionId: "lineLoad", smpPath: "Load", values: { modulus: 1e6, direction: [0, -1, 0] } },
+      ] },
+      { smpPath: "Design", lawId: "linear_elastic_plane_stress", values: { DENSITY: density, YOUNG_MODULUS: 2.1e11, POISSON_RATIO: 0.3, THICKNESS: 1 } });
+    const mass = newEntry(OPTIMIZATION_COLLECTIONS.find((c) => c.id === "constraints"), "limit", "volume");
+    Object.assign(mass.values, { response: "mass", relation: "<=", ...limit });
+    s.collections = { ...s.collections, constraints: [mass] };
+    return s;
+  };
+  const solve = async (label, s) => {
+    const res = await run(label, text, s, "optimization", ctx.main.python, ctx.main.extra);
+    const summary = parseOptimizationSummary(fs.readFileSync(path.join(res.dir, "summary.csv"), "utf8"));
+    const last = summary.rows[summary.rows.length - 1];
+    const value = (row, name) => Number(row.cells[summary.columns.indexOf(`${name}:value`)]);
+    const vtu = fs.readFileSync(path.join(res.dir, "Optimization_Results", "Structure_0", `Structure.Design_elements_${last.step}.vtu`), "utf8");
+    const density = /Name="DENSITY"[^>]*>([^<]*)</.exec(vtu)[1].trim().split(/\s+/).map((x) => Number(x) / 7850);
+    const range = (name) => { const d = parts[name].map((e) => density[e - 1]); return [Math.min(...d), Math.max(...d)]; };
+    return { steps: last.step, energy: [value(summary.rows[0], "strain_energy"), value(last, "strain_energy")], mass: value(last, "mass"), ring: range("Ring"), box: range("Box") };
+  };
+  const regions = { solidParts: ["Ring"], emptyParts: ["Box"] };
+
+  const free = await solve("free", state({}));
+  add("without regions the ring is thinned and the box is used, so the check means something", free.ring[0] < 0.5 && free.box[1] > 0.5, free);
+  add("a limit that holds from the start does not end the run", free.steps === 40 && free.energy[1] < 0.5 * free.energy[0], free);
+
+  const held = await solve("held", state(regions));
+  add("after 40 iterations the ring is full and the box empty", held.ring[0] > 0.99 && held.box[1] < 1e-6, held);
+  add("the mass reaches its limit within 5% and the part gets stiffer", held.mass <= TARGET * 1.002 && held.mass > 0.95 * TARGET && held.energy[1] < 0.5 * held.energy[0], held);
+  add("holding regions costs stiffness", held.energy[1] > free.energy[1], { free: free.energy[1], held: held.energy[1] });
+
+  const full = await solve("full", state(regions, {}, 7850, { refMode: "value", refValue: TARGET }));
+  add("a full part is brought down to a fixed mass", full.ring[0] > 0.99 && full.box[1] < 1e-6 && full.mass <= TARGET * 1.002 && full.mass > 0.95 * TARGET, full);
+
+  // Andreassen et al. (2011), doi 10.1007/s00158-010-0594-7: the half MBB beam with F = E = 1.
+  // Their compliance is F u, twice the strain energy.
+  const beam = state({ filterRadius: 1.8, densities: [0, 1], youngModuli: [1e-9, 1] }, { maxIter: 200 }, 0.5, { refMode: "value", refValue: 600 });
+  beam.collections.controls[0].parts = ["Beam"];
+  const held2 = (smpPath, value) => ({ conditionId: "displacement", smpPath, values: { value, constrained: true } });
+  beam.assignments = [
+    { conditionId: "parts", smpPath: "Beam", values: {} }, held2("Symmetry", [0, null, null]), held2("Roller", [null, 0, null]),
+    { conditionId: "pointLoad", smpPath: "Load", values: { modulus: 1, direction: [0, -1, 0] } },
+  ];
+  beam.materials = [{ smpPath: "Beam", lawId: "linear_elastic_plane_stress", values: { DENSITY: 0.5, YOUNG_MODULUS: 1, POISSON_RATIO: 0.3, THICKNESS: 1 } }];
+  const res = await run("mbb", halfMbbBeam(), beam, "optimization", ctx.main.python, ctx.main.extra);
+  const mbb = parseOptimizationSummary(fs.readFileSync(path.join(res.dir, "summary.csv"), "utf8"));
+  const at = (row, name) => Number(row.cells[mbb.columns.indexOf(`${name}:value`)]);
+  const compliance = [2 * at(mbb.rows[0], "strain_energy"), 2 * at(mbb.rows[mbb.rows.length - 1], "strain_energy")];
+  add("the even start of the MBB beam has the compliance 1007.02 of the 99-line code", Math.abs(compliance[0] / 1007.0221 - 1) < 1e-4, compliance);
+  add("the optimised MBB beam is within 3% of the published 189.14, at half the mass", Math.abs(compliance[1] / 189.14 - 1) < 0.03 && Math.abs(at(mbb.rows[mbb.rows.length - 1], "mass") / 600 - 1) < 0.005, compliance);
+
+  const early = await solve("criterion", state(regions, { convCriterion: "avg_abs_improvement_conv_criterion", convTolerance: 1e-2, maxIter: 80 }));
+  add("a chosen criterion ends the run early, with the limit held", early.steps > 5 && early.steps < 80 && early.mass <= TARGET * 1.002, early);
+  return checks;
+}
+
 async function main() {
   let opts;
   try {
@@ -1320,14 +1438,14 @@ async function main() {
     process.exitCode = 2;
     return;
   }
-  if (!["all", "18", "77"].includes(opts.item)) {
-    console.error(`unknown --item "${opts.item}" (expected 18, 77 or all)`);
+  if (!["all", "18", "77", "156"].includes(opts.item)) {
+    console.error(`unknown --item "${opts.item}" (expected 18, 77, 156 or all)`);
     process.exitCode = 2;
     return;
   }
   if (opts.help) {
     console.log(
-      "verify-optimization-rom: run the optimization and ROM acceptance cases (former roadmap items 77 and 18) through caseRun; --item 18|77 runs one slice."
+      "verify-optimization-rom: run the optimization and ROM acceptance cases (former roadmap items 77 and 18) through caseRun; --item 18|77|156 runs one slice."
     );
     return;
   }
@@ -1338,6 +1456,7 @@ async function main() {
     console.log(
       "18\toptimization/ROM: 4 controls and 4 ROM physics through caseRun, stop/finalize checks, design fields, restored materials, HROM and singular values"
     );
+    console.log("156\toptimization: a cantilever keeps a solid ring and an empty box and reaches its mass limit");
     return;
   }
   const root = opts.outDir
@@ -1365,10 +1484,11 @@ async function main() {
     ...opts.romEnv,
   };
   const requiredOptApps =
-    opts.item === "18"
+    ["18", "156"].includes(opts.item)
       ? ["OptimizationApplication", "StructuralMechanicsApplication"]
       : ["OptimizationApplication", "MeshMovingApplication", "StructuralMechanicsApplication"];
   const requiredRomApps =
+    opts.item === "156" ? [] :
     opts.item === "77"
       ? ["RomApplication", "StructuralMechanicsApplication"]
       : [
@@ -1456,6 +1576,19 @@ async function main() {
     } catch (e) {
       result = { item: "77", status: "fail", error: e instanceof Error ? e.message : String(e), checks: [] };
       console.log(`77: FAIL — ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
+    }
+    results.push(result);
+  }
+  if (opts.item === "all" || opts.item === "156") {
+    let result;
+    try {
+      const checks = await verify156(run, ctx18);
+      const passed = checks.every((c) => c.pass);
+      result = { item: "156", status: passed ? "pass" : "fail", checks };
+      console.log(`156: ${passed ? "PASS" : "FAIL"} (${checks.filter((c) => c.pass).length}/${checks.length} checks)`);
+    } catch (e) {
+      result = { item: "156", status: "fail", error: e instanceof Error ? e.message : String(e), checks: [] };
+      console.log(`156: FAIL — ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
     }
     results.push(result);
   }

@@ -1,4 +1,6 @@
 /** Output-process adapters shared by app and MCP. Never scan arbitrary folders. */
+import { ELECTROSTATICS_MODULE } from './electrostatics';
+import { JOULE_MODULE } from './jouleHeating';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { meshCompanionNames } from '../parser/meshFileParser';
@@ -196,6 +198,8 @@ export function discoverOutputs(directory: string): OutputDiscovery {
       if (!safe(folder)) return out;
       specs.push({ folder, pattern: new RegExp(`^${escaped}(?:_[^/\\\\]*)?\\.post\\.bin$`, 'i') });
     }
+    // Particles coupled to a structure: the structure writes its own files.
+    if (fs.existsSync(path.join(root, 'ProjectParametersCoSim.json'))) destination('vtk_output', '', 'vtk|vtu|vtp|pvtu|pvtp|pvd', false);
   // A multi-stage project (roadmap item 57) holds each stage's output processes
   // in `stages.<name>.stage_settings`; every stage writes its own folder, whose
   // name carries the stage label. It has no top-level output_processes.
@@ -225,7 +229,7 @@ export function discoverOutputs(directory: string): OutputDiscovery {
       if (!object(entry)) continue;
       const module = String(entry.python_module ?? 'unknown');
       const p = object(entry.Parameters) ? entry.Parameters : {};
-      if (module === 'vtk_output_process' || module === 'mpm_vtk_output_process') destination(p.save_output_files_in_folder === false ? '.' : p.output_path, 'vtk_output', 'vtk|vtu|vtp|pvtu|pvtp|pvd', false);
+      if (module === 'vtk_output_process' || module === 'mpm_vtk_output_process' || module === ELECTROSTATICS_MODULE || module === JOULE_MODULE) destination(p.save_output_files_in_folder === false ? '.' : p.output_path, 'vtk_output', 'vtk|vtu|vtp|pvtu|pvtp|pvd', false);
       else if (module === 'gid_output_process' || module === 'distributed_gid_output_process') destination(p.output_name, 'kratos', 'post\\.res|post\\.bin|post\\.msh', true);
       else if (['single_mesh_temporal_output_process', 'multiple_mesh_temporal_output_process', 'single_mesh_xdmf_output_process', 'single_mesh_primal_output_process'].includes(module) && /HDF5Application/.test(String(entry.kratos_module))) {
         const io = object(p.file_settings) ? p.file_settings : p;

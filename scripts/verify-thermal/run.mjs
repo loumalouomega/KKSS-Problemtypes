@@ -23,11 +23,25 @@
 //       carry ΔT / (L₁/k₁A + R/A + L₂/k₂A) within 1 %; the R = 0 conforming
 //       perfect-contact case reproduces linear conduction to round-off; R = 0
 //       as a layer is refused by name.
+//   128 Electrostatics: concentric spheres match 4πε·ab/(b−a) within 2 % and
+//       improve on refinement; two dielectrics in series, a body charge in part
+//       of a slab and a face charge match their closed forms; the stored energy
+//       is ½CV²; touching electrodes at different voltages are refused; and no
+//       result still carries a thermal name.
+//   135 Resistive heating: FreeCAD's insulated wire reaches 351.09 K after 50 s;
+//       a wire with held ends is σV²/8k warmer in the middle; a cooled wire whose
+//       resistance grows with temperature settles at the hand balance, for a given
+//       current and for a given voltage; a current no cooling can balance and a
+//       terminal on an insulator are refused with the reason.
+//   160 Coupled thermal cases conduct correctly through hexahedra and through
+//       layers of 50 : 1: thermo-mechanical (steady), buoyancy (still fluid) and
+//       conjugate heat transfer (two-material wall). The last needs FSIApplication
+//       and MappingApplication.
 //
 // Usage:
 //   node scripts/verify-thermal/run.mjs [--python /usr/bin/python3]
 //       [--install ~/src/Kratos/bin/Release] [--timeout 180]
-//       [--out /tmp/verify-thermal] [--item 57,58,68,108,109] [--list]
+//       [--out /tmp/verify-thermal] [--item 57,58,68,108,109,128,135,160] [--list]
 //
 // Environment: KRATOS_PYTHON and KRATOS_INSTALL override the flags.
 // Requires KratosMultiphysics with StructuralMechanicsApplication,
@@ -51,6 +65,9 @@ const ITEMS = [
   { id: "68", describe: "one-way free/clamped thermal bar closed forms and the two-way staggered shared-mesh solve" },
   { id: "108", describe: "still-air plate matches the hand correlations with/without radiation and tilted 90°" },
   { id: "109", describe: "thermal contact layer carries series conduction and R=0 is the perfect-contact limit" },
+  { id: "128", describe: "electrostatics: concentric spheres, layered capacitor, body and face charges, refusals and names" },
+  { id: "135", describe: "resistive heating: insulated, end-cooled and side-cooled wires, temperature-dependent resistance, refusals" },
+  { id: "160", describe: "coupled thermal cases: layers of different conductivity and hexahedral meshes conduct correctly" },
 ];
 
 function args(argv) {
@@ -365,31 +382,30 @@ function boxBarMesh({ L = 1, h = 0.1, nx = 4 } = {}) {
   return lines.join("\n");
 }
 
-/** One hexahedron plate with six outward-oriented quad face conditions. */
-function hexPlateMesh(Lx, Ly, Lz) {
-  const nodes = [
-    [0, 0, 0], [Lx, 0, 0], [Lx, Ly, 0], [0, Ly, 0],
-    [0, 0, Lz], [Lx, 0, Lz], [Lx, Ly, Lz], [0, Ly, Lz],
-  ];
-  const faces = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
-  const lines = [
-    "Begin Properties 0", "End Properties", "Begin Nodes",
-    ...nodes.map((p, i) => `${i + 1} ${p.join(" ")}`),
-    "End Nodes", "Begin Elements Element3D8N", "1 0 1 2 3 4 5 6 7 8", "End Elements",
-    "Begin Conditions SurfaceCondition3D4N",
-    ...faces.map((f, i) => `${i + 1} 0 ${f.map((k) => k + 1).join(" ")}`),
-    "End Conditions",
-  ];
-  const ids = [1, 2, 3, 4, 5, 6, 7, 8];
-  const part = (name, conds) =>
-    [`Begin SubModelPart ${name}`, "  Begin SubModelPartNodes", ...ids.map((x) => `  ${x}`), "  End SubModelPartNodes",
-      ...(conds ? ["  Begin SubModelPartConditions", ...conds.map((x) => `  ${x}`), "  End SubModelPartConditions"] : []), "End SubModelPart"].join("\n");
-  lines.push(
-    ["Begin SubModelPart Parts", "  Begin SubModelPartNodes", ...ids.map((x) => `  ${x}`), "  End SubModelPartNodes",
-      "  Begin SubModelPartElements", "  1", "  End SubModelPartElements", "End SubModelPart"].join("\n"),
-    part("Faces", [1, 2, 3, 4, 5, 6])
-  );
-  return { text: lines.join("\n"), volume: Lx * Ly * Lz, area: 2 * (Lx * Ly + Ly * Lz + Lx * Lz) };
+/** A plate of `cells` hexahedra per direction with outward-oriented quad conditions on its six faces. */
+function hexPlateMesh(Lx, Ly, Lz, cells = [1, 1, 1]) {
+  const L = [Lx, Ly, Lz], [nx, ny, nz] = cells;
+  const id = (i, j, k) => (k * (ny + 1) + j) * (nx + 1) + i + 1;
+  const nodes = [], elements = [], faces = [];
+  for (let k = 0; k <= nz; k++) for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) nodes.push([i, j, k].map((v, d) => (L[d] * v) / cells[d]));
+  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const c = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]].map(([a, b, d]) => id(i + a, j + b, k + d));
+    elements.push(c);
+    const onBoundary = [k === 0, k === nz - 1, j === 0, i === nx - 1, j === ny - 1, i === 0];
+    [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]].forEach((f, side) => {
+      if (onBoundary[side]) faces.push(f.map((n) => c[n]));
+    });
+  }
+  const all = nodes.map((_, i) => i + 1);
+  const text = [
+    "Begin Properties 0", "End Properties", "Begin Nodes", ...nodes.map((p, i) => `${i + 1} ${p.join(" ")}`), "End Nodes",
+    "Begin Elements Element3D8N", ...elements.map((e, i) => `${i + 1} 0 ${e.join(" ")}`), "End Elements",
+    "Begin Conditions SurfaceCondition3D4N", ...faces.map((f, i) => `${i + 1} 0 ${f.join(" ")}`), "End Conditions",
+    smp("Parts", all, elements.map((_, i) => i + 1)),
+    ["Begin SubModelPart Faces", "  Begin SubModelPartNodes", ...all.map((x) => `  ${x}`), "  End SubModelPartNodes",
+      "  Begin SubModelPartConditions", ...faces.map((_, i) => `  ${i + 1}`), "  End SubModelPartConditions", "End SubModelPart"].join("\n"),
+  ].join("\n");
+  return { text, volume: Lx * Ly * Lz, area: 2 * (Lx * Ly + Ly * Lz + Lx * Lz) };
 }
 
 /**
@@ -943,10 +959,12 @@ async function verify108(run) {
     { label: "vertical-radiation", dims: [0.1, 0.1, 0.002], orientation: "vertical", radiation: true },
     { label: "flat-no-radiation", dims: [0.1, 0.002, 0.1], orientation: "flat", radiation: false },
     { label: "flat-radiation", dims: [0.1, 0.002, 0.1], orientation: "flat", radiation: true },
+    { label: "vertical-refined", dims: [0.1, 0.1, 0.002], cells: [8, 8, 1], orientation: "vertical", radiation: false },
+    { label: "flat-refined", dims: [0.1, 0.002, 0.1], cells: [8, 1, 8], orientation: "flat", radiation: false },
   ];
   const handByKey = {};
   for (const c of cases) {
-    const info = hexPlateMesh(...c.dims);
+    const info = hexPlateMesh(...c.dims, c.cells);
     const r = await run(`108-${c.label}`, info.text, plateState(info, { radiation: c.radiation }));
     const model = (await readVtkFrames(r.dir)).at(-1).model;
     const T = nodalField(model, "TEMPERATURE");
@@ -965,7 +983,9 @@ async function verify108(run) {
       switchOk = Math.abs(hand.h - verticalHand.h) > 1 && Math.abs(hand.T - verticalHand.T) > 1;
     }
     add(
-      c.orientation === "flat"
+      c.cells
+        ? `the ${c.orientation} plate gives the same result on a mesh of 8 × 8 cells`
+        : c.orientation === "flat"
         ? `the plate tilted 90° (${c.radiation ? "with" : "without"} radiation) reads the horizontal correlations`
         : `the vertical plate ${c.radiation ? "with" : "without"} radiation matches the hand calculation of the correlations`,
       dT <= 0.1 && dh <= 0.1 && switchOk,
@@ -1077,6 +1097,21 @@ async function verify109(run) {
     }
   );
 
+  // Two materials that share their interface nodes. Kratos reads the conductivity at the
+  // nodes, so without nodes of their own the layer beside the interface would mix the two.
+  const series = contactLayerState({ layer: false });
+  series.materials[1] = { ...series.materials[1], values: { ...series.materials[1].values, CONDUCTIVITY: 1 } };
+  const twoMaterials = await run("109-two-materials", mesh, series);
+  const twoModel = (await readVtkFrames(twoMaterials.dir)).at(-1).model;
+  const twoT = nodalField(twoModel, "TEMPERATURE"), twoCoords = nodeCoords(twoModel);
+  const qSeries = deltaT / (1 / k + 1);
+  let seriesError = 0;
+  twoT.ids.forEach((id, row) => {
+    const [x] = twoCoords.get(id);
+    seriesError = Math.max(seriesError, Math.abs(twoT.values[row] - (x <= 1 ? 300 + (qSeries / k) * x : 400 - qSeries * (2 - x))));
+  });
+  add("two touching materials (50 : 1) follow the exact piecewise linear profile", seriesError < 1e-3, { maxTemperatureError: seriesError });
+
   // R = 0 is the perfect-contact limit: two blocks sharing their interface nodes
   // (no layer assignment) reproduce the linear conduction profile to output
   // precision.
@@ -1115,6 +1150,346 @@ async function verify109(run) {
     /resistance must be greater than zero/.test(refusal),
     { refusal: refusal.split("\n")[0] }
   );
+  return checks;
+}
+
+/**
+ * Tetrahedra between copies of one triangulated layer: `levels` holds the coordinates
+ * of the layer's nodes at each level, `faces` its triangles. Every prism is cut along
+ * the sorted node numbers, so neighbours conform. Returns the nodes and the elements
+ * (rows of 0-based nodes, one prism level after the other).
+ */
+function extrude(levels, faces) {
+  const m = levels[0].length, nodes = levels.flat(), elements = [];
+  for (let l = 0; l < levels.length - 1; l++) for (const f of faces) {
+    const [p, q, r] = [...f].sort((x, y) => x - y).map((x) => x + l * m);
+    for (const t of [[p, q, r, r + m], [p, q, q + m, r + m], [p, p + m, q + m, r + m]]) {
+      const [o, u, v, w] = t.map((k) => nodes[k]);
+      const [e, g, h] = [u, v, w].map((x) => x.map((c, d) => c - o[d]));
+      const volume = e[0] * (g[1] * h[2] - g[2] * h[1]) - e[1] * (g[0] * h[2] - g[2] * h[0]) + e[2] * (g[0] * h[1] - g[1] * h[0]);
+      elements.push(volume > 0 ? t : [t[0], t[2], t[1], t[3]]);
+    }
+  }
+  return { nodes, elements };
+}
+
+const upTo = (n, from = 0) => Array.from({ length: n }, (_, i) => i + from + 1);
+const meshText = ({ nodes, elements }, rest) => [
+  "Begin Properties 0", "End Properties", "Begin Nodes", ...nodes.map((p, i) => `${i + 1} ${p.join(" ")}`), "End Nodes",
+  "Begin Elements Element3D4N", ...elements.map((t, i) => `${i + 1} 0 ${t.map((k) => k + 1).join(" ")}`), "End Elements", ...rest,
+].join("\n");
+
+/** The gap between two concentric spheres: a refined octahedron in `layers` graded shells. */
+function sphereGapMesh(a, b, n, layers) {
+  const points = [], index = new Map(), faces = [];
+  const node = (i, j, k) => {
+    const key = `${i},${j},${k}`;
+    if (!index.has(key)) {
+      const r = Math.hypot(i, j, k);
+      index.set(key, points.push([i / r, j / r, k / r]) - 1);
+    }
+    return index.get(key);
+  };
+  for (const sx of [1, -1]) for (const sy of [1, -1]) for (const sz of [1, -1]) {
+    const at = (i, j) => node(sx * i, sy * j, sz * (n - i - j));
+    for (let i = 0; i < n; i++) for (let j = 0; j < n - i; j++) {
+      faces.push([at(i, j), at(i + 1, j), at(i, j + 1)]);
+      if (i + j < n - 1) faces.push([at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)]);
+    }
+  }
+  const m = points.length;
+  const mesh = extrude(Array.from({ length: layers + 1 }, (_, l) => points.map((p) => p.map((x) => x * a * (b / a) ** (l / layers)))), faces);
+  return meshText(mesh, [smp("Gap", upTo(mesh.nodes.length), upTo(mesh.elements.length)), smp("Inner", upTo(m)), smp("Outer", upTo(m, layers * m))]);
+}
+
+/** A 1 m² slab along x of thickness `L` in `n` layers: parts A (first half) and B, faces X0 and XL. */
+function slabMesh(L, n) {
+  const faces = [[0, 1, 2], [0, 2, 3]];
+  const mesh = extrude(Array.from({ length: n + 1 }, (_, i) => [[0, 0], [1, 0], [1, 1], [0, 1]].map(([y, z]) => [(L * i) / n, y, z])), faces);
+  const side = (level) => faces.map((f) => f.map((k) => 4 * level + k + 1));
+  const part = (name, level, conditions) => [`Begin SubModelPart ${name}`, "Begin SubModelPartNodes", ...upTo(4, 4 * level), "End SubModelPartNodes", "Begin SubModelPartConditions", ...conditions, "End SubModelPartConditions", "End SubModelPart"].join("\n");
+  return meshText(mesh, [
+    "Begin Conditions SurfaceCondition3D3N", ...[...side(0).map((f) => f.reverse()), ...side(n)].map((f, i) => `${i + 1} 0 ${f.join(" ")}`), "End Conditions",
+    smp("A", upTo(4 * (n / 2 + 1)), upTo(3 * n)), smp("B", upTo(4 * (n / 2 + 1), 2 * n), upTo(3 * n, 3 * n)),
+    part("X0", 0, [1, 2]), part("XL", n, [3, 4]),
+  ]);
+}
+
+async function verify128(run) {
+  const { checks, add } = passChecks();
+  const { electrostatics } = out("problemtype/builtins/electrostatics.js");
+  const { defaultCaseState } = out("problemtype/api.js");
+  const { ELECTROSTATICS_RESULTS, VACUUM_PERMITTIVITY: e0, parseElectrostatics } = out("problemtype/electrostatics.js");
+  const solve = async (label, mesh, permittivity, assignments) => {
+    const state = defaultCaseState(electrostatics.decl);
+    state.assignments = [...Object.keys(permittivity).map((p) => ["parts", p, {}]), ...assignments].map(([conditionId, smpPath, values]) => ({ conditionId, smpPath, values }));
+    state.materials = Object.entries(permittivity).map(([smpPath, value]) => ({ smpPath, lawId: "dielectric", values: { RELATIVE_PERMITTIVITY: value } }));
+    const { dir } = await run(label, mesh, state);
+    return { dir, ...parseElectrostatics(fs.readFileSync(path.join(dir, ELECTROSTATICS_RESULTS), "utf8")) };
+  };
+  const off = (value, exact) => Math.abs(value / exact - 1);
+  const electrode = (part, voltage) => ["electrode", part, { voltage }];
+
+  const exact = (4 * Math.PI * e0 * 0.1 * 0.2) / 0.1;
+  const errors = [];
+  let spheres;
+  for (const [n, layers] of [[6, 5], [12, 10]]) {
+    spheres = await solve(`electro-spheres-${n}`, sphereGapMesh(0.1, 0.2, n, layers), { Gap: 1 }, [electrode("Inner", 10), electrode("Outer", 0)]);
+    errors.push(off(spheres.capacitances[0].value, exact));
+  }
+  add("concentric spheres match 4πε·ab/(b−a) within 2 % and improve on refinement", errors[1] < 0.02 && errors[1] < errors[0], { exact, errors });
+  add("the stored energy is ½CV² and the charge CV", off(spheres.energy, 50 * spheres.capacitances[0].value) < 1e-6 && off(spheres.electrodes[0].charge, 10 * spheres.capacitances[0].value) < 1e-6, { energy: spheres.energy });
+  add("the largest field is at the inner sphere, near V·ab/(b−a)/a²", off(spheres.maxField.value, 200) < 0.1 && Math.hypot(...spheres.maxField.at) < 0.11, spheres.maxField);
+
+  const [frame] = await readVtkFrames(spheres.dir);
+  const names = frame.model.fields.map((f) => f.variable).sort();
+  add("one result frame with electrical names only", vtkSteps(spheres.dir).length === 1 && names.join() === "ELECTRIC_ENERGY_DENSITY,ELECTRIC_FIELD,ELECTRIC_POTENTIAL", { names });
+
+  const slab = slabMesh(0.2, 4);
+  const layered = await solve("electro-layers", slab, { A: 2, B: 5 }, [electrode("X0", 100), electrode("XL", 0)]);
+  const series = e0 / (0.1 / 2 + 0.1 / 5);
+  add("two dielectrics in series give ε₀A/(d₁/ε₁+d₂/ε₂)", off(layered.capacitances[0].value, series) < 1e-6 && off(layered.energy, 0.5 * series * 1e4) < 1e-6, { value: layered.capacitances[0].value, series });
+
+  const conductor = await solve("electro-solid-electrode", slab, { A: 2, B: 5 }, [electrode("A", 100), electrode("XL", 0)]);
+  add("a meshed conductor holds its voltage up to the next material", off(conductor.capacitances[0].value, (5 * e0) / 0.1) < 1e-6 && off(conductor.electrodes[0].charge, 500 * e0 / 0.1) < 1e-6, conductor.electrodes);
+
+  const charged = await solve("electro-body-charge", slabMesh(0.2, 40), { A: 1, B: 1 }, [electrode("X0", 0), electrode("XL", 0), ["bodyCharge", "A", { value: 1e-6 }]]);
+  // ρ in the first half between grounded plates: three quarters of the image charge sits on the nearer one.
+  add("a body charge keeps its total and splits 3 : 1 between grounded plates", off(charged.freeCharge, 1e-7) < 1e-6 && off(charged.electrodes[0].charge, -0.75e-7) < 0.01, { free: charged.freeCharge, plates: charged.electrodes });
+
+  const face = await solve("electro-face-charge", slab, { A: 1, B: 1 }, [electrode("X0", 0), ["surfaceCharge", "XL", { value: 1e-9 }]]);
+  add("a face charge gives the field σ/ε₀", off(face.maxField.value, 1e-9 / e0) < 1e-6 && off(face.electrodes[0].charge, -1e-9) < 1e-6 && face.capacitances.length === 0, { field: face.maxField.value });
+
+  let refusal = "";
+  try {
+    await solve("electro-touching", slab, { A: 1, B: 1 }, [electrode("X0", 0), electrode("A", 5), electrode("XL", 0)]);
+  } catch (e) {
+    refusal = e instanceof Error ? e.message : String(e);
+  }
+  add("electrodes that touch at different voltages are refused by name", /"X0" and "A" touch each other/.test(refusal), { refusal: refusal.split("\n").filter((l) => /touch/.test(l)).pop() });
+  const cube = await solve("electro-hexahedron", hexPlateMesh(1, 1, 1).text.replace(/$/, `\n${smp("Low", [1, 2, 3, 4])}\n${smp("High", [5, 6, 7, 8])}`), { Parts: 1 }, [electrode("Low", 0), electrode("High", 1)]);
+  add("a hexahedron is cut into tetrahedra and gives ε₀A/d", off(cube.capacitances[0].value, e0) < 1e-6, { value: cube.capacitances[0].value });
+  return checks;
+}
+
+/** A straight round wire along z with parts Wire, Bottom (z = 0), Top and Side. */
+function wireMesh(radius, length, rings, layers) {
+  const points = [[0, 0]], faces = [];
+  const first = (r) => 1 + 3 * r * (r - 1);
+  for (let r = 1; r <= rings; r++) for (let i = 0; i < 6 * r; i++) {
+    const a = (2 * Math.PI * i) / (6 * r);
+    points.push([(radius * r * Math.cos(a)) / rings, (radius * r * Math.sin(a)) / rings]);
+  }
+  const at = (r, i) => (r === 0 ? 0 : first(r) + (i % (6 * r)));
+  for (let r = 1; r <= rings; r++) for (let s = 0; s < 6; s++) for (let i = 0; i < r; i++) {
+    faces.push([at(r, s * r + i), at(r, s * r + i + 1), at(r - 1, s * (r - 1) + i)]);
+    if (i < r - 1) faces.push([at(r, s * r + i + 1), at(r - 1, s * (r - 1) + i + 1), at(r - 1, s * (r - 1) + i)]);
+  }
+  const m = points.length;
+  const mesh = extrude(Array.from({ length: layers + 1 }, (_, l) => points.map(([x, y]) => [x, y, (length * l) / layers])), faces);
+  const sides = [];
+  for (let l = 0; l < layers; l++) for (let i = 0; i < 6 * rings; i++) {
+    const [a, b, c, d] = [at(rings, i), at(rings, i + 1)].flatMap((p) => [p + l * m, p + (l + 1) * m]);
+    sides.push(...(at(rings, i) < at(rings, i + 1) ? [[a, c, d], [a, d, b]] : [[a, c, b], [c, d, b]]));
+  }
+  const area = 3 * rings * radius ** 2 * Math.sin((2 * Math.PI) / (6 * rings));
+  const text = meshText(mesh, [
+    "Begin Conditions SurfaceCondition3D3N", ...sides.map((f, i) => `${i + 1} 0 ${f.map((k) => k + 1).join(" ")}`), "End Conditions",
+    smp("Wire", upTo(mesh.nodes.length), upTo(mesh.elements.length)), smp("Bottom", upTo(m)), smp("Top", upTo(m, layers * m)),
+    ["Begin SubModelPart Side", "Begin SubModelPartNodes", ...new Set(sides.flat().map((k) => k + 1)), "End SubModelPartNodes", "Begin SubModelPartConditions", ...upTo(sides.length), "End SubModelPartConditions", "End SubModelPart"].join("\n"),
+  ]);
+  return { text, area, perimeter: 12 * rings * radius * Math.sin(Math.PI / (6 * rings)) };
+}
+
+async function verify135(run) {
+  const { checks, add } = passChecks();
+  const { jouleHeating } = out("problemtype/builtins/jouleHeating.js");
+  const { defaultCaseState } = out("problemtype/api.js");
+  const { JOULE_RESULTS, jouleResistance, parseJoule } = out("problemtype/jouleHeating.js");
+  const steel = { DENSITY: 7850, CONDUCTIVITY: 16, SPECIFIC_HEAT: 490, ELECTRICAL_CONDUCTIVITY: 1.45e6 };
+  const solve = async (label, mesh, problem, materials, assignments) => {
+    const state = defaultCaseState(jouleHeating.decl);
+    Object.assign(state.values.problem, problem);
+    state.assignments = [...Object.keys(materials).map((p) => ["parts", p, {}]), ...assignments].map(([conditionId, smpPath, values]) => ({ conditionId, smpPath, values }));
+    state.materials = Object.entries(materials).map(([smpPath, values]) => ({ smpPath, lawId: "thermal", values }));
+    const { dir } = await run(label, mesh, state);
+    return { dir, ...parseJoule(fs.readFileSync(path.join(dir, JOULE_RESULTS), "utf8")) };
+  };
+  const refusal = async (...args) => {
+    try {
+      await solve(...args);
+      return "";
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e);
+    }
+  };
+  const off = (value, exact) => Math.abs(value / exact - 1);
+  const volt = (part, voltage) => ["terminal", part, { drive: "voltage", voltage }];
+  const amp = (part, current) => ["terminal", part, { drive: "current", current }];
+  const start = (part, value = 300) => ["initialTemperature", part, { value }];
+  const temperatures = async (dir) => nodalField((await readVtkFrames(dir)).at(-1).model, "TEMPERATURE").values;
+
+  // The insulated wire of FreeCAD's Joule heating example: 2387324 A/m² for 50 s gives 351.09 K.
+  const wire = wireMesh(0.002, 0.06, 4, 30);
+  const density = 2387324;
+  const rise = (density ** 2 / steel.ELECTRICAL_CONDUCTIVITY) * 50 / (steel.DENSITY * steel.SPECIFIC_HEAT);
+  const heated = await solve("joule-wire", wire.text, { timeStep: 5, endTime: 50 }, { Wire: steel }, [start("Wire"), volt("Bottom", 0), amp("Top", density * wire.area)]);
+  const T = await temperatures(heated.dir);
+  add("an insulated wire warms by J²t/(σρc), FreeCAD's 351.09 K after 50 s", off(rise, 51.09) < 1e-3 && T.every((v) => Math.abs(v - 300 - rise) < 0.01), { exact: 300 + rise, min: Math.min(...T), max: Math.max(...T) });
+  const R = 0.06 / (steel.ELECTRICAL_CONDUCTIVITY * wire.area);
+  add("the resistance is L/(σA), the heat V·I, and the energy heat times time", off(jouleResistance(heated), R) < 1e-6 && off(heated.power, heated.terminals[1].voltage * heated.terminals[1].current) < 1e-9 && off(heated.energy, heated.power * 50) < 1e-9, { resistance: jouleResistance(heated), R, power: heated.power });
+  const frame = (await readVtkFrames(heated.dir)).at(-1).model;
+  const names = [...new Set(frame.fields.map((f) => f.variable))].sort((a, b) => a.localeCompare(b));
+  add("results carry electrical names", ["CURRENT_DENSITY", "ELECTRIC_POTENTIAL", "JOULE_HEAT", "TEMPERATURE"].every((n) => names.includes(n)) && !names.some((n) => /GRADIENT|PROJECTED|NODAL_AREA/.test(n)), { names });
+
+  // Steady, ends held at 300 K: the middle is σV²/(8k) warmer, whatever the length.
+  const volts = 0.02, middle = (steel.ELECTRICAL_CONDUCTIVITY * volts ** 2) / (8 * steel.CONDUCTIVITY);
+  const ends = [["temperature", "Bottom", { value: 300 }], ["temperature", "Top", { value: 300 }], volt("Bottom", 0), volt("Top", volts)];
+  const held = await solve("joule-held", wire.text, { solverType: "stationary" }, { Wire: steel }, ends);
+  add("a wire with cooled ends is σV²/8k warmer in the middle", off(held.maxTemperature.value - 300, middle) < 0.01 && Math.abs(held.maxTemperature.at[2] - 0.03) < 0.0021, { exact: middle, found: held.maxTemperature });
+
+  // Cooled sides and a resistance that grows with temperature: lumped balance h·S·θ = I²R(1+αθ).
+  const copper = { DENSITY: 8960, CONDUCTIVITY: 390, SPECIFIC_HEAT: 385, ELECTRICAL_CONDUCTIVITY: 5.8e7, RESISTANCE_TEMPERATURE_COEFFICIENT: 0.0039 };
+  const h = 20, I = 60, Rc = 0.06 / (copper.ELECTRICAL_CONDUCTIVITY * wire.area), hS = h * wire.perimeter * 0.06;
+  const cooled = ["thermalFace", "Side", { ambientTemperature: 293.15, addConvection: true, convectionCoefficient: h }];
+  const lumped = (I ** 2 * Rc) / (hS - 0.0039 * I ** 2 * Rc);
+  const warm = await solve("joule-feedback", wire.text, { solverType: "stationary" }, { Wire: copper }, [cooled, volt("Bottom", 0), amp("Top", I)]);
+  add("a resistance that grows with temperature settles at the lumped balance", off(warm.maxTemperature.value - 293.15, lumped) < 0.005, { exact: lumped, found: warm.maxTemperature.value - 293.15, constant: (I ** 2 * Rc) / hS });
+  // Fixed voltage, where more temperature means less heat.
+  const U = 0.01, a = 0.0039 * hS, theta = (-hS + Math.sqrt(hS ** 2 + (4 * a * U ** 2) / Rc)) / (2 * a);
+  const limited = await solve("joule-fixed-voltage", wire.text, { solverType: "stationary" }, { Wire: copper }, [cooled, volt("Bottom", 0), volt("Top", U)]);
+  add("at a fixed voltage the same wire limits its own heat", off(limited.maxTemperature.value - 293.15, theta) < 0.005, { exact: theta, found: limited.maxTemperature.value - 293.15 });
+  const runaway = await refusal("joule-runaway", wire.text, { solverType: "stationary" }, { Wire: copper }, [cooled, volt("Bottom", 0), amp("Top", 400)]);
+  add("a current no cooling can balance is refused with the reason", /carry away|without limit/.test(runaway), { runaway: runaway.split("\n").filter((l) => /NoResult/.test(l)).pop() });
+
+  // Two conductors in series, the second in an insulating half, and a source that varies in time.
+  const slab = slabMesh(0.2, 4), lead = { DENSITY: 1, CONDUCTIVITY: 1, SPECIFIC_HEAT: 1, ELECTRICAL_CONDUCTIVITY: 2 };
+  const series = await solve("joule-series", slab, { timeStep: 0.125, endTime: 1 }, { A: lead, B: { ...lead, ELECTRICAL_CONDUCTIVITY: 6 } }, [start("A"), start("B"), volt("X0", "2*t"), volt("XL", 0)]);
+  const Rs = 0.1 / 2 + 0.1 / 6;
+  add("two conductors in series share the voltage, and the energy of a rising one is ∫V²/R", off(jouleResistance(series), Rs) < 1e-6 && off(series.power, 4 / Rs) < 1e-6 && off(series.energy, (4 / 3 / Rs) * (1 + 0.5 * 0.125 ** 2)) < 1e-6, { resistance: jouleResistance(series), Rs, energy: series.energy });
+  const square = ["Begin Properties 0", "End Properties", "Begin Nodes", "1 0 0 0", "2 1 0 0", "3 1 1 0", "4 0 1 0", "End Nodes",
+    "Begin Elements Element2D4N", "1 0 1 2 3 4", "End Elements", smp("Plate", upTo(4), [1]), smp("Left", [1, 4]), smp("Right", [2, 3])].join("\n");
+  const plate = await solve("joule-2d", square, { solverType: "stationary" }, { Plate: lead }, [["temperature", "Left", { value: 300 }], amp("Left", 3), volt("Right", 0)]);
+  add("a 2D plate gives resistance and heat per metre of depth", plate.perDepth && off(jouleResistance(plate), 0.5) < 1e-6 && off(plate.power, 4.5) < 1e-6, { resistance: jouleResistance(plate), power: plate.power });
+  const apart = ["Begin Properties 0", "End Properties", "Begin Nodes", "1 0 0 0", "2 1 0 0", "3 1 1 0", "4 0 1 0", "5 2 0 0", "6 3 0 0", "7 3 1 0", "8 2 1 0", "End Nodes",
+    "Begin Elements Element2D4N", "1 0 1 2 3 4", "2 0 5 6 7 8", "End Elements", smp("Plates", upTo(8), [1, 2]), smp("Left", [1, 4]), smp("Right", [6, 7])].join("\n");
+  const open = await refusal("joule-gap", apart, { solverType: "stationary" }, { Plates: lead }, [["temperature", "Plates", { value: 300 }], volt("Left", 1), volt("Right", 0)]);
+  add("an open circuit is refused by name", /No current can flow through the terminal "Left"/.test(open), {});
+  const half = await refusal("joule-insulator", slab, {}, { A: lead, B: { ...lead, ELECTRICAL_CONDUCTIVITY: 0 } }, [start("A"), start("B"), volt("X0", 1), volt("XL", 0)]);
+  add("a terminal on an insulator is refused by name", /"XL" does not touch a conducting body/.test(half), {});
+  return checks;
+}
+
+/**
+ * A 1 × 0.5 × 0.5 bar per named part along x, of n × m × m hexahedra each. Has the face
+ * parts X0 and XL, the nodes of the lateral faces of each part ("ASides") and one part of quadrilaterals per
+ * interface, e.g. "A_B".
+ */
+function layeredBar(names, n, m) {
+  const nx = n * names.length, id = (i, j, k) => (i * (m + 1) + j) * (m + 1) + k + 1;
+  const nodes = [], elements = names.map(() => []), sides = names.map(() => new Set());
+  for (let i = 0; i <= nx; i++) for (let j = 0; j <= m; j++) for (let k = 0; k <= m; k++) {
+    nodes.push([i / n, (0.5 * j) / m, (0.5 * k) / m]);
+    if (j % m === 0 || k % m === 0) for (const p of [Math.ceil(i / n) - 1, Math.floor(i / n)]) sides[p]?.add(id(i, j, k));
+  }
+  for (let i = 0; i < nx; i++) for (let j = 0; j < m; j++) for (let k = 0; k < m; k++)
+    elements[Math.floor(i / n)].push([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]].map(([a, b, c]) => id(i + a, j + b, k + c)));
+  const layer = (i) => Array.from({ length: (m + 1) ** 2 }, (_, q) => id(i, Math.floor(q / (m + 1)), q % (m + 1)));
+  const quads = names.slice(1).map((_, p) => {
+    const out = [];
+    for (let j = 0; j < m; j++) for (let k = 0; k < m; k++) out.push([[0, 0], [1, 0], [1, 1], [0, 1]].map(([b, c]) => id((p + 1) * n, j + b, k + c)));
+    return out;
+  });
+  let e = 0, q = 0;
+  return [
+    "Begin Properties 0", "End Properties", "Begin Nodes", ...nodes.map((p, i) => `${i + 1} ${p.join(" ")}`), "End Nodes",
+    "Begin Elements Element3D8N", ...elements.flat().map((c, i) => `${i + 1} 0 ${c.join(" ")}`), "End Elements",
+    ...(quads.length ? ["Begin Conditions SurfaceCondition3D4N", ...quads.flat().map((c, i) => `${i + 1} 0 ${c.join(" ")}`), "End Conditions"] : []),
+    ...names.map((name, p) => smp(name, [...new Set(elements[p].flat())], elements[p].map(() => ++e))),
+    ...quads.map((cs, p) => ["Begin SubModelPart " + names[p] + "_" + names[p + 1], "Begin SubModelPartNodes", ...layer((p + 1) * n), "End SubModelPartNodes", "Begin SubModelPartConditions", ...cs.map(() => ++q), "End SubModelPartConditions", "End SubModelPart"].join("\n")),
+    smp("X0", layer(0)), smp("XL", layer(nx)), ...names.map((name, p) => smp(`${name}Sides`, [...sides[p]])),
+  ].join("\n");
+}
+
+/** The largest difference to steady conduction through 1 m layers in series between 300 and 400 K, over the last result files. */
+async function seriesError(dir, conductivities) {
+  const flux = 100 / conductivities.reduce((sum, k) => sum + 1 / k, 0);
+  const exact = (x) => conductivities.reduce((T, k, i) => T + (flux / k) * Math.min(1, Math.max(0, x - i)), 300);
+  const steps = vtkSteps(dir), last = Math.max(...steps.map((s) => s.step));
+  let error = 0, nodes = 0;
+  for (const { file } of steps.filter((s) => s.step === last)) {
+    const model = await readVtkFile(path.join(dir, "vtk_output", file));
+    const T = nodalField(model, "TEMPERATURE"), at = nodeCoords(model);
+    T?.ids.forEach((id, i) => {
+      nodes += 1;
+      error = Math.max(error, Math.abs(T.values[i] - exact(at.get(id)[0])));
+    });
+  }
+  if (nodes === 0) throw new Error("no temperatures were written");
+  return error;
+}
+
+async function verify160(run) {
+  const { checks, add } = passChecks();
+  const { conjugateHeatTransfer } = out("problemtype/builtins/conjugateHeatTransfer.js");
+  const { buoyancy } = out("problemtype/builtins/buoyancy.js");
+  const { defaultCaseState } = out("problemtype/api.js");
+  const thermal = (CONDUCTIVITY) => ({ DENSITY: 1, CONDUCTIVITY, SPECIFIC_HEAT: 1 });
+  const fluid = (CONDUCTIVITY) => ({ DENSITY: 1, DYNAMIC_VISCOSITY: 1, CONDUCTIVITY, SPECIFIC_HEAT: 1 });
+  const assign = (state, rows) => (state.assignments = rows.map(([conditionId, smpPath, values = {}]) => ({ conditionId, smpPath, values })));
+  const measure = async (label, mesh, state, conductivities) => {
+    try {
+      return await seriesError((await run(label, mesh, state)).dir, conductivities);
+    } catch (e) {
+      return e instanceof Error ? e.message.slice(0, 300) : String(e);
+    }
+  };
+  const good = (value, limit) => typeof value === "number" && value < limit;
+
+  const structure = (parts, conductivities) => {
+    const state = twoWayState();
+    assign(state, [
+      ...parts.flatMap((p) => [["s_parts", p], ["t_parts", p]]),
+      ["s_displacement", "X0", { value: [0, 0, 0], constrained: [true, true, true] }],
+      ["t_temperature", "X0", { value: 300 }], ["t_temperature", "XL", { value: 400 }],
+    ]);
+    const [solid, heat] = state.materials;
+    state.materials = parts.flatMap((smpPath, i) => [{ ...solid, smpPath }, { ...heat, smpPath, values: thermal(conductivities[i]) }]);
+    return state;
+  };
+  const one = await measure("160-structure-hexahedra", layeredBar(["A"], 6, 4), structure(["A"], [5]), [5]);
+  add("thermo-mechanical: a steady hexahedral mesh conducts correctly", good(one, 0.01), { maxError: one });
+  const two = await measure("160-structure-layers", layeredBar(["A", "B"], 3, 2), structure(["A", "B"], [50, 1]), [50, 1]);
+  add("thermo-mechanical: two layers of 50 : 1 follow the exact profile", good(two, 0.01), { maxError: two });
+
+  // One side of the interface is held at a temperature; the other must follow.
+  const held = structure(["A", "B"], [50, 1]);
+  held.assignments = held.assignments.filter((a) => a.conditionId !== "t_temperature").concat(["ASides", "XL"].map((smpPath) => ({ conditionId: "t_temperature", smpPath, values: { value: 350 } })));
+  const heldRun = await run("160-structure-held", layeredBar(["A", "B"], 3, 2), held);
+  const heldT = nodalField((await readVtkFrames(heldRun.dir)).at(-1).model, "TEMPERATURE").values;
+  add("thermo-mechanical: a temperature fixed up to an interface holds on both sides", heldT.every((v) => Math.abs(v - 350) < 1e-3), { min: Math.min(...heldT), max: Math.max(...heldT) });
+
+  const still = (decl, extra) => {
+    const state = defaultCaseState(decl);
+    Object.assign(state.values.problem, { timeStep: 0.1, endTime: 4, gravityVector: [0, 0, 0] }, extra);
+    return state;
+  };
+  const cavity = still(buoyancy.decl);
+  const noSlip = buoyancy.decl.conditions.find((c) => /noSlip/i.test(c.id)).id;
+  assign(cavity, [["parts", "A"], [noSlip, "X0"], [noSlip, "XL"], [noSlip, "ASides"], ["t_initialTemperature", "A", { value: 300 }], ["t_temperature", "X0", { value: 300 }], ["t_temperature", "XL", { value: 400 }]]);
+  cavity.materials = [{ smpPath: "A", lawId: buoyancy.decl.materialLaws[0].id, values: fluid(1) }];
+  const fluidOnly = await measure("160-buoyancy-hexahedra", layeredBar(["A"], 4, 3), cavity, [1]);
+  add("buoyancy: still fluid on hexahedra conducts correctly", good(fluidOnly, 0.05), { maxError: fluidOnly });
+
+  const coupled = still(conjugateHeatTransfer.decl, { timeStep: 0.25, endTime: 15, chtMaxIteration: 50, chtTolerance: 1e-8 });
+  assign(coupled, [
+    ["parts", "F"], [noSlip, "X0"], [noSlip, "F_A"], [noSlip, "FSides"], ["t_initialTemperature", "F", { value: 300 }], ["t_temperature", "X0", { value: 300 }], ["fluidThermalInterface", "F_A"],
+    ["s_parts", "A"], ["s_parts", "B"], ["s_initialTemperature", "A", { value: 300 }], ["s_initialTemperature", "B", { value: 300 }], ["s_temperature", "XL", { value: 400 }], ["solidThermalInterface", "F_A"],
+  ]);
+  const laws = conjugateHeatTransfer.decl.materialLaws, solidLaw = laws.find((l) => l.domain === "solid").id;
+  coupled.materials = [{ smpPath: "F", lawId: laws.find((l) => l.domain === "fluid").id, values: fluid(1) }, { smpPath: "A", lawId: solidLaw, values: thermal(50) }, { smpPath: "B", lawId: solidLaw, values: thermal(1) }];
+  const wall = await measure("160-conjugate-layers", layeredBar(["F", "A", "B"], 3, 2), coupled, [1, 50, 1]);
+  add("conjugate heat transfer: a two-material wall beside still fluid follows the exact profile", good(wall, 0.2), { maxError: wall });
   return checks;
 }
 
@@ -1167,7 +1542,7 @@ async function main() {
     process.exitCode = 2;
     return;
   }
-  const runners = { "57": verify57, "58": verify58, "68": verify68, "108": verify108, "109": verify109 };
+  const runners = { "57": verify57, "58": verify58, "68": verify68, "108": verify108, "109": verify109, "128": verify128, "135": verify135, "160": verify160 };
   const run = makeRunner({ ...opts, python }, root);
   const results = [];
   for (const id of wanted) {

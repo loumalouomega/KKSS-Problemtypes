@@ -21,8 +21,9 @@ import { defineProblemtype, asNum, asStr, asBool, dottedModelPart, resolveProces
 import { structuralMainKratosPy } from "../mainKratosTemplate";
 import { stepTableTimeStepping } from "../stepTable";
 import { isTableValue, parseTableText } from "../caseTables";
-import { Assignment, ConditionSpec, FieldSpec, GenContext, JsonObject, JsonValue, MeshNamingEntry, VisibleRule } from "../types";
+import { Assignment, ConditionSpec, FieldSpec, GenContext, JsonObject, JsonValue, MeshNamingEntry, SectionSpec, VisibleRule } from "../types";
 import { siblingPathFor } from "../emitLoadConditions";
+import { withStabilityAnalyses } from "../stability";
 import {
   INITIAL,
   broadcastConstrained,
@@ -113,12 +114,25 @@ export const STRUCTURAL_SHELL_FORMULATIONS: ReadonlySet<string> = new Set(
 const forFormulations = (...values: string[]): VisibleRule => ({ field: "elementBase", oneOf: values });
 
 /**
+ * Solid elements each group of laws really works with. Every other pair either
+ * crashes Kratos 10.4.3 or finishes with a wrong force: checked with one element
+ * of each kind held at a known shear, `verify-structural --item laws`.
+ */
+const solidsWithout = (...left: string[]): string[] => ofKind("solid").filter((f) => !left.includes(f));
+const MIXED_VOLUMETRIC = ["SmallDisplacementMixedVolumetricStrainElement", "SmallDisplacementMixedVolumetricStrainOssElement", "SmallDisplacementMixedVolumetricStrainOssNonLinearElement"];
+/** In 2D the B-bar element passes four strains and only one law takes them; Q1P0 is 50 to 100 % off. */
+const NOT_IN_2D = ["SmallDisplacementBbarElement", "TotalLagrangianQ1P0MixedElement"];
+const NOT_HYPERELASTIC = ["SmallDisplacementMixedStrainElement"];
+const NOT_FINITE_PLASTIC = [...NOT_HYPERELASTIC, ...MIXED_VOLUMETRIC, "TotalLagrangianMixedVolumetricStrainElement"];
+const NOT_J2 = ["TotalLagrangianElement", "UpdatedLagrangianElement", "TotalLagrangianQ1P0MixedElement"];
+
+/**
  * Which shell element takes which law family, checked by solving a plate with
  * each pair: the first group condenses the thickness itself and takes plane
  * stress laws; the second takes a shell (8-strain) cross-section law.
  */
 export const PLANE_STRESS_SHELLS = ["ShellThinElement", "ShellThinElementCorotational", "ShellThickElementCorotational"];
-const SECTION_SHELLS = ["MITCThickShellElement", "MITCThickShellCorotationalElement", "CSDSG3ThickShellLinearElement", "CSDSG3ThickShellCorotationalElement"];
+const SECTION_SHELLS = ["ShellThickElementCorotational", "MITCThickShellElement", "MITCThickShellCorotationalElement", "CSDSG3ThickShellLinearElement", "CSDSG3ThickShellCorotationalElement"];
 
 /** An exact-name `{dim: {nodes: name}}` table for a family whose names are `<value>{dim}D{nodes}N`. */
 const shapesOf = (value: string, dim2: number[], dim3: number[]): MeshNamingEntry => {
@@ -228,7 +242,7 @@ const nodalConstant = (id: string, label: string, unit?: string): FieldSpec => (
 // plastic-damage and viscous laws.
 const YIELD_STRESS = { id: "YIELD_STRESS", label: "Yield stress [Pa]", type: "number" as const, default: 1.0e6, unit: "Pa" };
 const FRACTURE_ENERGY = { id: "FRACTURE_ENERGY", label: "Fracture energy [J/m²]", type: "number" as const, default: 100, unit: "J/m²" };
-const HARDENING_CURVE = { id: "HARDENING_CURVE", label: "Hardening curve", type: "int" as const, default: 0 };
+const HARDENING_CURVE = { id: "HARDENING_CURVE", label: "Hardening curve", type: "int" as const, default: 0, help: "0: softens along a line. 1: softens exponentially. 2: hardens up to the peak stress, then softens. 3: keeps the yield stress." };
 const MAXIMUM_STRESS_POSITION = { id: "MAXIMUM_STRESS_POSITION", label: "Peak stress position", type: "number" as const, default: 0.3 };
 const MAXIMUM_STRESS = { id: "MAXIMUM_STRESS", label: "Peak stress [Pa]", type: "number" as const, default: 2.0e6, unit: "Pa" };
 const KINEMATIC_HARDENING_TYPE = { id: "KINEMATIC_HARDENING_TYPE", label: "Kinematic hardening type", type: "int" as const, default: 0 };
@@ -236,18 +250,26 @@ const KINEMATIC_PLASTICITY_PARAMETERS = {
   id: "KINEMATIC_PLASTICITY_PARAMETERS", label: "Kinematic hardening parameters",
   type: "vector3" as const, default: [1.0e9, 0.0, 0.0],
 };
-const SOFTENING_TYPE = { id: "SOFTENING_TYPE", label: "Softening type", type: "int" as const, default: 0 };
-const REFERENCE_HARDENING_MODULUS = { id: "REFERENCE_HARDENING_MODULUS", label: "Reference hardening modulus", type: "number" as const, default: 1.0 };
-const ISOTROPIC_HARDENING_MODULUS = { id: "ISOTROPIC_HARDENING_MODULUS", label: "Isotropic hardening modulus", type: "number" as const, default: 0.12924 };
-const INFINITY_HARDENING_MODULUS = { id: "INFINITY_HARDENING_MODULUS", label: "Saturation hardening modulus", type: "number" as const, default: 0.0 };
-const HARDENING_EXPONENT = { id: "HARDENING_EXPONENT", label: "Hardening exponent", type: "number" as const, default: 1.0 };
+const SOFTENING_TYPE = { id: "SOFTENING_TYPE", label: "Softening type", type: "int" as const, default: 0, help: "0: along a line. 1: exponential." };
+const ISOTROPIC_HARDENING_MODULUS = { id: "ISOTROPIC_HARDENING_MODULUS", label: "Linear hardening modulus [Pa]", type: "number" as const, default: 0.12924, unit: "Pa" };
+const EXPONENTIAL_SATURATION_YIELD_STRESS = { id: "EXPONENTIAL_SATURATION_YIELD_STRESS", label: "Saturation stress [Pa] (0: none)", type: "number" as const, default: 0, unit: "Pa" };
+const HARDENING_EXPONENT = { id: "HARDENING_EXPONENT", label: "Saturation exponent", type: "number" as const, default: 1.0 };
+const PLASTIC_DAMAGE_PROPORTION = {
+  id: "PLASTIC_DAMAGE_PROPORTION", label: "Share of damage (0 to 1)", type: "number" as const, default: 0.5, min: 0, max: 1,
+  help: "How much of the lost energy damages the material. 0: only plastic, unloads with the full stiffness. 1: only damage, unloads towards zero strain.",
+};
 const VISCOUS_PARAMETER = { id: "VISCOUS_PARAMETER", label: "Viscous parameter", type: "number" as const, default: 0.15 };
 const DELAY_TIME = { id: "DELAY_TIME", label: "Delay time [s]", type: "number" as const, default: 100, unit: "s" };
 const PLASTIC = [DENSITY, YOUNG, POISSON, YIELD_STRESS, FRACTURE_ENERGY, HARDENING_CURVE, MAXIMUM_STRESS_POSITION, MAXIMUM_STRESS];
 const KINEMATIC = [...PLASTIC, KINEMATIC_HARDENING_TYPE, KINEMATIC_PLASTICITY_PARAMETERS];
 const DAMAGE = [DENSITY, YOUNG, POISSON, YIELD_STRESS, FRACTURE_ENERGY, SOFTENING_TYPE];
-const J2 = [DENSITY, YOUNG, POISSON, { ...YIELD_STRESS, default: 5.5e6 }, REFERENCE_HARDENING_MODULUS, ISOTROPIC_HARDENING_MODULUS, INFINITY_HARDENING_MODULUS, HARDENING_EXPONENT];
-/** A factory row's fixed block keys: the VonMises yield surface and plastic potential GiD curates. */
+const J2 = [DENSITY, YOUNG, POISSON, { ...YIELD_STRESS, default: 5.5e6 }, ISOTROPIC_HARDENING_MODULUS, EXPONENTIAL_SATURATION_YIELD_STRESS, HARDENING_EXPONENT];
+
+/**
+ * A factory row's fixed block keys: the VonMises yield surface and plastic potential GiD curates.
+ * The kinematic and damage laws are named directly: building them through their
+ * factories crashes Kratos 10.4.3.
+ */
 const vonMises = (law_type: string) => ({ law_type, yield_surface: "VonMises", plastic_potential: "VonMises" });
 
 const asVec3 = (v: JsonValue | undefined, dflt = [0, 0, 0]): number[] =>
@@ -318,11 +340,211 @@ function movingLoadProcess(cond: ConditionSpec, a: Assignment, ctx: GenContext):
   };
 }
 
+/** The problem data the coupled, reduced-order and optimization types share: without the stability analyses. */
+export const STRUCTURAL_PROBLEM_SECTION: SectionSpec = {
+  id: "problem",
+  label: "Problem data",
+  groups: [
+    { id: "analysis", label: "Analysis", icon: "ptSolver" },
+    { id: "time", label: "Time", icon: "ptTime" },
+    { id: "nonlinear", label: "Non-linear iteration", icon: "ptSolver" },
+    { id: "dynamic", label: "Dynamic damping", icon: "ptTime" },
+    { id: "eigen", label: "Eigenvalue solver", icon: "ptSolver" },
+    { id: "harmonic", label: "Harmonic analysis", icon: "ptSolver" },
+    { id: "linear", label: "Linear solver", icon: "ptSolver", collapsed: true },
+  ],
+  fields: [
+    {
+      id: "solverType",
+      label: "Analysis",
+      type: "enum",
+      default: "static",
+      group: "analysis",
+      options: [
+        { value: "static", label: "Static" },
+        { value: "dynamic", label: "Dynamic" },
+        { value: "eigen_value", label: "Eigenvalues" },
+        { value: "harmonic_analysis", label: "Harmonic" },
+      ],
+    },
+    {
+      id: "analysisType",
+      label: "Linearity",
+      type: "enum",
+      default: "linear",
+      group: "analysis",
+      visibleWhen: STATIC_DYNAMIC_HARMONIC,
+      options: [
+        { value: "linear", label: "Linear" },
+        { value: "non_linear", label: "Non-linear" },
+      ],
+    },
+    {
+      // Feeds meshNaming: the mdpa elements are renamed to this base
+      // (structural has no solver-side element replacement).
+      id: "elementBase",
+      label: "Element formulation",
+      type: "enum",
+      default: "SmallDisplacementElement",
+      group: "analysis",
+      options: FORMULATIONS.map(({ value, label }) => ({ value, label })),
+    },
+    {
+      id: "schemeType",
+      label: "Scheme",
+      type: "enum",
+      default: "bossak",
+      group: "analysis",
+      visibleWhen: [DYNAMIC, IMPLICIT],
+      options: [
+        { value: "newmark", label: "Newmark" },
+        { value: "bossak", label: "Bossak" },
+      ],
+      help: "Bossak damps high-frequency accelerations; Newmark does not.",
+    },
+    {
+      id: "timeIntegration",
+      label: "Time integration",
+      type: "enum",
+      default: "implicit",
+      group: "analysis",
+      visibleWhen: DYNAMIC,
+      options: [
+        { value: "implicit", label: "Implicit" },
+        { value: "explicit", label: "Explicit" },
+      ],
+      help: "Explicit advances with central differences and no system solve; the step must resolve the shortest wave transit.",
+    },
+    {
+      id: "explicitScheme",
+      label: "Explicit scheme",
+      type: "enum",
+      default: "central_differences",
+      group: "analysis",
+      visibleWhen: [DYNAMIC, EXPLICIT],
+      options: [
+        { value: "central_differences", label: "Central differences" },
+        { value: "multi_stage", label: "Multi-stage" },
+      ],
+    },
+    {
+      id: "harmonicType",
+      label: "Harmonic analysis",
+      type: "enum",
+      default: "modal",
+      group: "harmonic",
+      visibleWhen: HARMONIC,
+      options: [
+        { value: "modal", label: "Modal (superposition)" },
+        { value: "direct", label: "Direct (complex solve)" },
+      ],
+      help: "Modal superposes the eigenmodes for the steady-state response; direct solves the complex system at each frequency and needs a real load list.",
+    },
+    {
+      id: "harmonicDamping",
+      label: "Use effective material damping",
+      type: "bool",
+      default: false,
+      group: "harmonic",
+      visibleWhen: [HARMONIC, MODAL],
+    },
+    {
+      id: "harmonicAssembleDamping",
+      label: "Assemble damping matrix",
+      type: "bool",
+      default: false,
+      group: "harmonic",
+      visibleWhen: [HARMONIC, DIRECT],
+    },
+    { id: "startTime", label: "Start time", type: "number", default: 0, group: "time", unit: "s" },
+    { id: "timeStep", label: "Time step", type: "number", default: 0.1, group: "time", min: 0, unit: "s" },
+    { id: "endTime", label: "End time", type: "number", default: 1.0, group: "time", unit: "s" },
+    {
+      id: "timeStepTable",
+      label: "Time-step table",
+      type: "number",
+      default: 0,
+      group: "time",
+      visibleWhen: [DYNAMIC],
+      table: true,
+      solverTable: true,
+      unit: "s",
+      help: "Pairs of time and step (t,dt; …), written as the solver's time_step_table: the step shrinks (or grows) as the run passes each time. Replaces the fixed time step above while set — use that for a constant step. Rows must strictly increase in t with dt > 0.",
+    },
+    {
+      id: "loadSteps",
+      label: "Load steps",
+      type: "int",
+      default: 0,
+      min: 0,
+      group: "nonlinear",
+      visibleWhen: [NONLINEAR, { field: "solverType", equals: "static" }],
+      help: "Raise every load and prescribed movement from zero to its full value in this many equal steps, instead of all at once. 0 or 1 applies them at once.",
+    },
+    {
+      id: "loadStepCuts",
+      label: "Shorten failed load steps",
+      type: "bool",
+      default: false,
+      group: "nonlinear",
+      visibleWhen: [NONLINEAR, { field: "solverType", equals: "static" }],
+      help: "Solve a load step that does not converge again in shorter cuts, down to 1/64 of the step. If that fails too, the run stops and reports the share of the load it reached. Needs load steps of 2 or more.",
+    },
+    {
+      id: "convergenceCriterion",
+      label: "Convergence criterion",
+      type: "enum",
+      default: "residual_criterion",
+      group: "nonlinear",
+      visibleWhen: [NONLINEAR, NOT_EIGEN],
+      options: [
+        { value: "residual_criterion", label: "Residual" },
+        { value: "displacement_criterion", label: "Displacement" },
+        { value: "and_criterion", label: "Residual and displacement" },
+        { value: "or_criterion", label: "Residual or displacement" },
+      ],
+    },
+    { id: "residualRelTol", label: "Residual rel. tol.", type: "number", default: 1e-4, min: 0, group: "nonlinear", visibleWhen: [NONLINEAR, RESIDUAL] },
+    { id: "residualAbsTol", label: "Residual abs. tol.", type: "number", default: 1e-9, min: 0, group: "nonlinear", visibleWhen: [NONLINEAR, RESIDUAL] },
+    { id: "displacementRelTol", label: "Displacement rel. tol.", type: "number", default: 1e-4, min: 0, group: "nonlinear", visibleWhen: [NONLINEAR, DISPLACEMENT] },
+    { id: "displacementAbsTol", label: "Displacement abs. tol.", type: "number", default: 1e-9, min: 0, group: "nonlinear", visibleWhen: [NONLINEAR, DISPLACEMENT] },
+    { id: "maxIteration", label: "Max iterations", type: "int", default: 10, min: 1, group: "nonlinear", visibleWhen: NONLINEAR },
+    { id: "lineSearch", label: "Line search", type: "bool", default: false, group: "nonlinear", visibleWhen: NONLINEAR },
+    { id: "useOldStiffness", label: "Use old stiffness in first iteration", type: "bool", default: false, group: "nonlinear", visibleWhen: NONLINEAR },
+    { id: "rayleighAlpha", label: "Rayleigh α (mass)", type: "number", default: 0, min: 0, group: "dynamic", visibleWhen: RAYLEIGH_DAMPING },
+    { id: "rayleighBeta", label: "Rayleigh β (stiffness)", type: "number", default: 0, min: 0, group: "dynamic", visibleWhen: RAYLEIGH_DAMPING },
+    { id: "eigenCount", label: "Number of eigenvalues", type: "int", default: 5, min: 1, group: "eigen", visibleWhen: EIGEN },
+    { id: "eigenMaxIteration", label: "Max iterations", type: "int", default: 1000, min: 1, group: "eigen", visibleWhen: EIGEN },
+    { id: "eigenTolerance", label: "Tolerance", type: "number", default: 1e-6, min: 0, group: "eigen", visibleWhen: EIGEN },
+    {
+      id: "eigenSolver",
+      label: "Eigensolver",
+      type: "enum",
+      default: "eigen_eigensystem",
+      group: "eigen",
+      visibleWhen: EIGEN,
+      options: [
+        { value: "eigen_eigensystem", label: "Eigensystem (Spectra shift-invert)" },
+        { value: "spectra_sym_g_eigs_shift", label: "Spectra shift-invert" },
+        { value: "dense_eigensolver", label: "Dense" },
+        { value: "power_iteration_eigenvalue_solver", label: "Power iteration" },
+        { value: "power_iteration_highest_eigenvalue_solver", label: "Power iteration (highest)" },
+      ],
+      help: "All but the dense solver need LinearSolversApplication, which the driver then requires.",
+    },
+    { id: "eigenShift", label: "Shift σ (ω² units)", type: "number", default: 1000000, min: 0, group: "eigen", visibleWhen: { field: "eigenSolver", equals: "spectra_sym_g_eigs_shift" }, help: "Shift-invert shift for the Spectra shift solver, in eigenvalue (ω²) units. Keep it well below the first elastic eigenvalue; a free-free body needs σ > 0 because its stiffness is singular at σ = 0." },
+    { id: "eigenModalDecomposition", label: "Compute modal decomposition", type: "bool", default: false, group: "eigen", visibleWhen: EIGEN },
+    { id: "eigenNormalizeEigenvectors", label: "Normalize eigenvectors with mass matrix", type: "bool", default: false, group: "eigen", visibleWhen: EIGEN },
+    ...linearSolverFields("linear").map((f) => ({ ...f, visibleWhen: f.visibleWhen ? [NOT_EIGEN, f.visibleWhen as never] : NOT_EIGEN })),
+    { id: "echoLevel", label: "Echo level", type: "int", default: 1, min: 0, max: 3, advanced: true },
+  ],
+};
+
 export const structural = defineProblemtype(
   {
     id: "structural",
     name: "Structural Mechanics",
-    description: "Static / dynamic / eigenvalue / harmonic solid, beam, truss, shell, membrane and mass/spring mechanics (StructuralMechanicsApplication)",
+    description: "Static / dynamic / eigenvalue / buckling / harmonic solid, beam, truss, shell, membrane and mass/spring mechanics (StructuralMechanicsApplication)",
     icon: "ptStructural",
     family: "solid",
     analysisStage:
@@ -330,7 +552,7 @@ export const structural = defineProblemtype(
     // The eigensolvers and the direct harmonic complex solve live in
     // LinearSolversApplication; the driver requires it for those analyses.
     applications: [
-      { application: "LinearSolversApplication", when: { field: "solverType", equals: "eigen_value" } },
+      { application: "LinearSolversApplication", when: { field: "solverType", oneOf: ["eigen_value", "buckling"] } },
       {
         application: "LinearSolversApplication",
         when: [
@@ -342,197 +564,7 @@ export const structural = defineProblemtype(
     modelPartName: "Structure",
     materialsFileName: "StructuralMaterials.json",
     domainSizes: [2, 3],
-    sections: [
-      {
-        id: "problem",
-        label: "Problem data",
-        groups: [
-          { id: "analysis", label: "Analysis", icon: "ptSolver" },
-          { id: "time", label: "Time", icon: "ptTime" },
-          { id: "nonlinear", label: "Non-linear iteration", icon: "ptSolver" },
-          { id: "dynamic", label: "Dynamic damping", icon: "ptTime" },
-          { id: "eigen", label: "Eigenvalue solver", icon: "ptSolver" },
-          { id: "harmonic", label: "Harmonic analysis", icon: "ptSolver" },
-          { id: "linear", label: "Linear solver", icon: "ptSolver", collapsed: true },
-        ],
-        fields: [
-          {
-            id: "solverType",
-            label: "Analysis",
-            type: "enum",
-            default: "static",
-            group: "analysis",
-            options: [
-              { value: "static", label: "Static" },
-              { value: "dynamic", label: "Dynamic" },
-              { value: "eigen_value", label: "Eigenvalues" },
-              { value: "harmonic_analysis", label: "Harmonic" },
-            ],
-          },
-          {
-            id: "analysisType",
-            label: "Linearity",
-            type: "enum",
-            default: "linear",
-            group: "analysis",
-            visibleWhen: STATIC_DYNAMIC_HARMONIC,
-            options: [
-              { value: "linear", label: "Linear" },
-              { value: "non_linear", label: "Non-linear" },
-            ],
-          },
-          {
-            // Feeds meshNaming: the mdpa elements are renamed to this base
-            // (structural has no solver-side element replacement).
-            id: "elementBase",
-            label: "Element formulation",
-            type: "enum",
-            default: "SmallDisplacementElement",
-            group: "analysis",
-            options: FORMULATIONS.map(({ value, label }) => ({ value, label })),
-          },
-          {
-            id: "schemeType",
-            label: "Scheme",
-            type: "enum",
-            default: "bossak",
-            group: "analysis",
-            visibleWhen: [DYNAMIC, IMPLICIT],
-            options: [
-              { value: "newmark", label: "Newmark" },
-              { value: "bossak", label: "Bossak" },
-            ],
-            help: "Bossak damps high-frequency accelerations; Newmark does not.",
-          },
-          {
-            id: "timeIntegration",
-            label: "Time integration",
-            type: "enum",
-            default: "implicit",
-            group: "analysis",
-            visibleWhen: DYNAMIC,
-            options: [
-              { value: "implicit", label: "Implicit" },
-              { value: "explicit", label: "Explicit" },
-            ],
-            help: "Explicit advances with central differences and no system solve; the step must resolve the shortest wave transit.",
-          },
-          {
-            id: "explicitScheme",
-            label: "Explicit scheme",
-            type: "enum",
-            default: "central_differences",
-            group: "analysis",
-            visibleWhen: [DYNAMIC, EXPLICIT],
-            options: [
-              { value: "central_differences", label: "Central differences" },
-              { value: "multi_stage", label: "Multi-stage" },
-            ],
-          },
-          {
-            id: "harmonicType",
-            label: "Harmonic analysis",
-            type: "enum",
-            default: "modal",
-            group: "harmonic",
-            visibleWhen: HARMONIC,
-            options: [
-              { value: "modal", label: "Modal (superposition)" },
-              { value: "direct", label: "Direct (complex solve)" },
-            ],
-            help: "Modal superposes the eigenmodes for the steady-state response; direct solves the complex system at each frequency and needs a real load list.",
-          },
-          {
-            id: "harmonicDamping",
-            label: "Use effective material damping",
-            type: "bool",
-            default: false,
-            group: "harmonic",
-            visibleWhen: [HARMONIC, MODAL],
-          },
-          {
-            id: "harmonicAssembleDamping",
-            label: "Assemble damping matrix",
-            type: "bool",
-            default: false,
-            group: "harmonic",
-            visibleWhen: [HARMONIC, DIRECT],
-          },
-          { id: "startTime", label: "Start time", type: "number", default: 0, group: "time", unit: "s" },
-          { id: "timeStep", label: "Time step", type: "number", default: 0.1, group: "time", min: 0, unit: "s" },
-          { id: "endTime", label: "End time", type: "number", default: 1.0, group: "time", unit: "s" },
-          {
-            id: "timeStepTable",
-            label: "Time-step table",
-            type: "number",
-            default: 0,
-            group: "time",
-            visibleWhen: [DYNAMIC],
-            table: true,
-            solverTable: true,
-            unit: "s",
-            help: "Pairs of time and step (t,dt; …), written as the solver's time_step_table: the step shrinks (or grows) as the run passes each time. Replaces the fixed time step above while set — use that for a constant step. Rows must strictly increase in t with dt > 0.",
-          },
-          {
-            id: "loadSteps",
-            label: "Load steps",
-            type: "int",
-            default: 0,
-            min: 0,
-            group: "nonlinear",
-            visibleWhen: [NONLINEAR, { field: "solverType", equals: "static" }],
-            help: "Raise every load and prescribed movement from zero to its full value in this many equal steps, instead of all at once. 0 or 1 applies them at once.",
-          },
-          {
-            id: "convergenceCriterion",
-            label: "Convergence criterion",
-            type: "enum",
-            default: "residual_criterion",
-            group: "nonlinear",
-            visibleWhen: [NONLINEAR, NOT_EIGEN],
-            options: [
-              { value: "residual_criterion", label: "Residual" },
-              { value: "displacement_criterion", label: "Displacement" },
-              { value: "and_criterion", label: "Residual and displacement" },
-              { value: "or_criterion", label: "Residual or displacement" },
-            ],
-          },
-          { id: "residualRelTol", label: "Residual rel. tol.", type: "number", default: 1e-4, min: 0, group: "nonlinear", visibleWhen: [NONLINEAR, RESIDUAL] },
-          { id: "residualAbsTol", label: "Residual abs. tol.", type: "number", default: 1e-9, min: 0, group: "nonlinear", visibleWhen: [NONLINEAR, RESIDUAL] },
-          { id: "displacementRelTol", label: "Displacement rel. tol.", type: "number", default: 1e-4, min: 0, group: "nonlinear", visibleWhen: [NONLINEAR, DISPLACEMENT] },
-          { id: "displacementAbsTol", label: "Displacement abs. tol.", type: "number", default: 1e-9, min: 0, group: "nonlinear", visibleWhen: [NONLINEAR, DISPLACEMENT] },
-          { id: "maxIteration", label: "Max iterations", type: "int", default: 10, min: 1, group: "nonlinear", visibleWhen: NONLINEAR },
-          { id: "lineSearch", label: "Line search", type: "bool", default: false, group: "nonlinear", visibleWhen: NONLINEAR },
-          { id: "useOldStiffness", label: "Use old stiffness in first iteration", type: "bool", default: false, group: "nonlinear", visibleWhen: NONLINEAR },
-          { id: "rayleighAlpha", label: "Rayleigh α (mass)", type: "number", default: 0, min: 0, group: "dynamic", visibleWhen: RAYLEIGH_DAMPING },
-          { id: "rayleighBeta", label: "Rayleigh β (stiffness)", type: "number", default: 0, min: 0, group: "dynamic", visibleWhen: RAYLEIGH_DAMPING },
-          { id: "eigenCount", label: "Number of eigenvalues", type: "int", default: 5, min: 1, group: "eigen", visibleWhen: EIGEN },
-          { id: "eigenMaxIteration", label: "Max iterations", type: "int", default: 1000, min: 1, group: "eigen", visibleWhen: EIGEN },
-          { id: "eigenTolerance", label: "Tolerance", type: "number", default: 1e-6, min: 0, group: "eigen", visibleWhen: EIGEN },
-          {
-            id: "eigenSolver",
-            label: "Eigensolver",
-            type: "enum",
-            default: "eigen_eigensystem",
-            group: "eigen",
-            visibleWhen: EIGEN,
-            options: [
-              { value: "eigen_eigensystem", label: "Eigensystem (Spectra shift-invert)" },
-              { value: "spectra_sym_g_eigs_shift", label: "Spectra shift-invert" },
-              { value: "dense_eigensolver", label: "Dense" },
-              { value: "power_iteration_eigenvalue_solver", label: "Power iteration" },
-              { value: "power_iteration_highest_eigenvalue_solver", label: "Power iteration (highest)" },
-            ],
-            help: "All but the dense solver need LinearSolversApplication, which the driver then requires.",
-          },
-          { id: "eigenShift", label: "Shift σ (ω² units)", type: "number", default: 1000000, min: 0, group: "eigen", visibleWhen: { field: "eigenSolver", equals: "spectra_sym_g_eigs_shift" }, help: "Shift-invert shift for the Spectra shift solver, in eigenvalue (ω²) units. Keep it well below the first elastic eigenvalue; a free-free body needs σ > 0 because its stiffness is singular at σ = 0." },
-          { id: "eigenModalDecomposition", label: "Compute modal decomposition", type: "bool", default: false, group: "eigen", visibleWhen: EIGEN },
-          { id: "eigenNormalizeEigenvectors", label: "Normalize eigenvectors with mass matrix", type: "bool", default: false, group: "eigen", visibleWhen: EIGEN },
-          ...linearSolverFields("linear").map((f) => ({ ...f, visibleWhen: f.visibleWhen ? [NOT_EIGEN, f.visibleWhen as never] : NOT_EIGEN })),
-          { id: "echoLevel", label: "Echo level", type: "int", default: 1, min: 0, max: 3, advanced: true },
-        ],
-      },
-    ],
+    sections: [withStabilityAnalyses(STRUCTURAL_PROBLEM_SECTION)],
     partsCondition: "parts",
     meshNaming: {
       elements: { field: "elementBase", names: STRUCTURAL_ELEMENT_NAMES },
@@ -662,6 +694,47 @@ export const structural = defineProblemtype(
         fields: [],
         processTemplate: {},
         help: "Keep a planar face free to translate and tilt while allowing in-plane deformation. Select at least four nodes. Linear static 3D only, small rotations only.",
+      },
+      {
+        id: "restsOn",
+        label: "Rests on",
+        list: "constraints_process_list",
+        target: "nodes",
+        category: "constraints",
+        icon: "ptConstraint",
+        noProcess: true,
+        fields: [
+          { id: "floorSide", label: "Side the floor is on", type: "enum", default: "auto", options: [
+            { value: "auto", label: "From the shape" },
+            ...["-X", "+X", "-Y", "+Y", "-Z", "+Z"].map((value) => ({ value, label: value })),
+          ] },
+          { id: "gap", label: "Gap at the start [m]", type: "number", default: 0, min: 0, unit: "m" },
+        ],
+        processTemplate: {},
+        help: "A rigid floor that pushes but does not pull, without friction. The part can lift off and slide, so hold it against sliding elsewhere. Static analyses; flat faces across X, Y or Z.",
+      },
+      {
+        id: "memberHinges",
+        label: "Hinged ends",
+        list: "constraints_process_list",
+        target: "any",
+        category: "constraints",
+        icon: "ptConstraint",
+        noProcess: true,
+        fields: [
+          { id: "ends", label: "Which ends", type: "enum", default: "both", options: [
+            { value: "both", label: "Both ends" },
+            { value: "low", label: "The end with the lower X (then Y, then Z)" },
+            { value: "high", label: "The end with the higher X (then Y, then Z)" },
+          ] },
+          { id: "axes", label: "Turns about", type: "enum", default: "both", options: [
+            { value: "both", label: "Both bending axes" },
+            { value: "y", label: "The member's local Y (3D)" },
+            { value: "z", label: "The member's local Z" },
+          ] },
+        ],
+        processTemplate: {},
+        help: "Members of this part turn freely at their ends: they pass on forces but no bending moment there. Pick the part that holds the members; elements in line count as one member. Needs the formulation Beam small displacements (corotational) in a linear static analysis.",
       },
       {
         id: "rollerXY",
@@ -817,6 +890,7 @@ export const structural = defineProblemtype(
           formulationField: "elementBase",
           axisymmetricPoint: "AxisymPointLoadCondition2D1N",
         },
+        help: "On an axisymmetric body this is a ring load in N per metre of circumference; on the axis itself it has no effect.",
       }),
       vectorLoadOnConditions("POINT_MOMENT", {
         id: "pointMoment",
@@ -865,6 +939,7 @@ export const structural = defineProblemtype(
         unit: "N/m",
         target: "surface",
         icon: "ptLoad",
+        help: "On an axisymmetric body the line sweeps a surface: enter the load in N/m², or the total force on the whole circumference.",
         totalMode: true,
       }),
       vectorLoadOnConditions("SURFACE_LOAD", {
@@ -978,17 +1053,17 @@ export const structural = defineProblemtype(
       { id: "linear_elastic_3d", name: "LinearElastic3DLaw", domainSize: 3, group: "Elastic",
         when: forFormulations(...ofKind("solid")), variables: ELASTIC },
       { id: "linear_elastic_plane_strain", name: "LinearElasticPlaneStrain2DLaw", domainSize: 2, group: "Elastic",
-        when: forFormulations(...ofKind("solid")), variables: [...ELASTIC, THICKNESS] },
+        when: forFormulations(...solidsWithout(...NOT_IN_2D)), variables: [...ELASTIC, THICKNESS] },
       { id: "linear_elastic_plane_stress", name: "LinearElasticPlaneStress2DLaw", domainSize: 2, group: "Elastic",
-        when: forFormulations(...ofKind("solid"), ...PLANE_STRESS_SHELLS), variables: [...ELASTIC, THICKNESS] },
+        when: forFormulations(...solidsWithout(...NOT_IN_2D), ...PLANE_STRESS_SHELLS), variables: [...ELASTIC, THICKNESS] },
       { id: "linear_elastic_axisym", name: "LinearElasticAxisym2DLaw", domainSize: 2, group: "Elastic",
         when: forFormulations(...ofKind("axisym")), variables: ELASTIC },
       { id: "thermal_elastic_3d", name: "ThermalElasticIsotropic3D", domainSize: 3, group: "Thermal",
         application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid")), variables: [...ELASTIC, ...THERMAL] },
       { id: "thermal_plane_strain", name: "ThermalLinearPlaneStrain", domainSize: 2, group: "Thermal",
-        application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid")), variables: [...ELASTIC, THICKNESS, ...THERMAL] },
+        application: "ConstitutiveLawsApplication", when: forFormulations(...solidsWithout(...NOT_IN_2D)), variables: [...ELASTIC, THICKNESS, ...THERMAL] },
       { id: "thermal_plane_stress", name: "ThermalLinearPlaneStress", domainSize: 2, group: "Thermal",
-        application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid"), ...PLANE_STRESS_SHELLS), variables: [...ELASTIC, THICKNESS, ...THERMAL] },
+        application: "ConstitutiveLawsApplication", when: forFormulations(...solidsWithout(...NOT_IN_2D), ...PLANE_STRESS_SHELLS), variables: [...ELASTIC, THICKNESS, ...THERMAL] },
       { id: "beam_2d", name: "BeamConstitutiveLaw", domainSize: 2, group: "Beam",
         when: forFormulations(...ofKind("beam")), variables: [...ELASTIC, ...SECTION_FIELDS, shearArea("Y"), ...[CROSS_AREA, I33].map(typedSectionField)] },
       { id: "beam_3d", name: "BeamConstitutiveLaw", domainSize: 3, group: "Beam",
@@ -1004,54 +1079,54 @@ export const structural = defineProblemtype(
         when: forFormulations(...SECTION_SHELLS), variables: [DENSITY, { id: "plies", label: "Plies: thickness,angle,E1,E2,nu12,G12 per row (; separated)", type: "string", default: "0.001,0,135000000000,10000000000,0.3,5000000000" }],
         laminate: { pliesField: "plies" } },
       { id: "hyperelastic_3d", name: "HyperElastic3DLaw", domainSize: 3, group: "Hyperelastic",
-        application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid")), variables: ELASTIC },
+        application: "ConstitutiveLawsApplication", when: forFormulations(...solidsWithout(...NOT_HYPERELASTIC)), variables: ELASTIC },
       { id: "hyperelastic_plane_strain", name: "HyperElasticPlaneStrain2DLaw", domainSize: 2, group: "Hyperelastic",
-        application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid")), variables: ELASTIC },
+        application: "ConstitutiveLawsApplication", when: forFormulations(...solidsWithout(...NOT_IN_2D, ...NOT_HYPERELASTIC)), variables: ELASTIC },
       { id: "kirchhoff_3d", name: "KirchhoffSaintVenant3DLaw", domainSize: 3, group: "Hyperelastic",
-        application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid")), variables: ELASTIC },
+        application: "ConstitutiveLawsApplication", when: forFormulations(...solidsWithout(...NOT_HYPERELASTIC)), variables: ELASTIC },
       { id: "kirchhoff_plane_strain", name: "KirchhoffSaintVenantPlaneStrain2DLaw", domainSize: 2, group: "Hyperelastic",
-        application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid")), variables: ELASTIC },
+        application: "ConstitutiveLawsApplication", when: forFormulations(...solidsWithout(...NOT_IN_2D, ...NOT_HYPERELASTIC)), variables: ELASTIC },
       { id: "kirchhoff_plane_stress", name: "KirchhoffSaintVenantPlaneStress2DLaw", domainSize: 2, group: "Hyperelastic",
-        application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid"), ...PLANE_STRESS_SHELLS), variables: [...ELASTIC, THICKNESS] },
+        application: "ConstitutiveLawsApplication", when: forFormulations(...solidsWithout(...NOT_IN_2D, ...NOT_HYPERELASTIC), ...PLANE_STRESS_SHELLS), variables: [...ELASTIC, THICKNESS] },
       { id: "plasticity_iso_3d", name: "SmallStrainIsotropicPlasticityFactory", domainSize: 3, group: "Plasticity",
         application: "ConstitutiveLawsApplication", parameters: vonMises("3D"),
         when: forFormulations(...ofKind("solid")), variables: PLASTIC },
       { id: "plasticity_iso_plane_strain", name: "SmallStrainIsotropicPlasticityFactory", domainSize: 2, group: "Plasticity",
         application: "ConstitutiveLawsApplication", parameters: vonMises("PlaneStrain"),
-        when: forFormulations(...ofKind("solid")), variables: PLASTIC },
+        when: forFormulations(...solidsWithout(...NOT_IN_2D)), variables: PLASTIC },
       { id: "plasticity_iso_plane_stress", name: "SmallStrainIsotropicPlasticityFactory", domainSize: 2, group: "Plasticity",
         application: "ConstitutiveLawsApplication", parameters: vonMises("PlaneStress"),
-        when: forFormulations(...ofKind("solid"), ...PLANE_STRESS_SHELLS), variables: [...PLASTIC, THICKNESS] },
-      { id: "plasticity_kin_3d", name: "SmallStrainKinematicPlasticityFactory", domainSize: 3, group: "Plasticity",
-        application: "ConstitutiveLawsApplication", parameters: vonMises("3D"),
+        when: forFormulations(...solidsWithout(...NOT_IN_2D), ...PLANE_STRESS_SHELLS), variables: [...PLASTIC, THICKNESS] },
+      { id: "plasticity_kin_3d", name: "SmallStrainKinematicPlasticity3DVonMisesVonMises", domainSize: 3, group: "Plasticity",
+        application: "ConstitutiveLawsApplication",
         when: forFormulations(...ofKind("solid")), variables: KINEMATIC },
-      { id: "plasticity_kin_plane_stress", name: "SmallStrainKinematicPlasticityFactory", domainSize: 2, group: "Plasticity",
-        application: "ConstitutiveLawsApplication", parameters: vonMises("PlaneStress"),
-        when: forFormulations(...ofKind("solid")), variables: [...KINEMATIC, THICKNESS] },
+      { id: "plasticity_kin_plane_stress", name: "SmallStrainKinematicPlasticityPlaneStressVonMisesVonMises", domainSize: 2, group: "Plasticity",
+        application: "ConstitutiveLawsApplication",
+        when: forFormulations(...solidsWithout(...NOT_IN_2D)), variables: [...KINEMATIC, THICKNESS] },
       { id: "plasticity_finite_iso_3d", name: "FiniteStrainIsotropicPlasticity3DVonMisesVonMises", domainSize: 3, group: "Plasticity",
-        application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid")), variables: PLASTIC },
+        application: "ConstitutiveLawsApplication", when: forFormulations(...solidsWithout(...NOT_FINITE_PLASTIC)), variables: PLASTIC },
       { id: "plasticity_finite_iso_plane_stress", name: "FiniteStrainIsotropicPlasticityPlaneStressVonMisesVonMises", domainSize: 2, group: "Plasticity",
-        application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid"), ...PLANE_STRESS_SHELLS), variables: [...PLASTIC, THICKNESS] },
+        application: "ConstitutiveLawsApplication", when: forFormulations(...solidsWithout(...NOT_IN_2D, ...NOT_FINITE_PLASTIC), ...PLANE_STRESS_SHELLS), variables: [...PLASTIC, THICKNESS] },
       { id: "plasticity_finite_kin_3d", name: "FiniteStrainKinematicPlasticity3DVonMisesVonMises", domainSize: 3, group: "Plasticity",
-        application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid")), variables: KINEMATIC },
+        application: "ConstitutiveLawsApplication", when: forFormulations(...solidsWithout(...NOT_FINITE_PLASTIC)), variables: KINEMATIC },
       { id: "plasticity_finite_kin_plane_stress", name: "FiniteStrainKinematicPlasticityPlaneStressVonMisesVonMises", domainSize: 2, group: "Plasticity",
-        application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid"), ...PLANE_STRESS_SHELLS), variables: [...KINEMATIC, THICKNESS] },
+        application: "ConstitutiveLawsApplication", when: forFormulations(...solidsWithout(...NOT_IN_2D, ...NOT_FINITE_PLASTIC), ...PLANE_STRESS_SHELLS), variables: [...KINEMATIC, THICKNESS] },
       { id: "plasticity_j2_3d", name: "SmallStrainJ2Plasticity3DLaw", domainSize: 3, group: "Plasticity",
-        application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid")), variables: J2 },
+        application: "ConstitutiveLawsApplication", when: forFormulations(...solidsWithout(...NOT_J2)), variables: J2 },
       { id: "plasticity_j2_plane_strain", name: "SmallStrainJ2PlasticityPlaneStrain2DLaw", domainSize: 2, group: "Plasticity",
-        application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid")), variables: J2 },
-      { id: "damage_iso_3d", name: "SmallStrainIsotropicDamageFactory", domainSize: 3, group: "Damage",
-        application: "ConstitutiveLawsApplication", parameters: vonMises("3D"),
+        application: "ConstitutiveLawsApplication", when: forFormulations("SmallDisplacementBbarElement"), variables: J2 },
+      { id: "damage_iso_3d", name: "SmallStrainIsotropicDamage3DVonMises", domainSize: 3, group: "Damage",
+        application: "ConstitutiveLawsApplication",
         when: forFormulations(...ofKind("solid")), variables: DAMAGE },
-      { id: "damage_iso_plane_strain", name: "SmallStrainIsotropicDamageFactory", domainSize: 2, group: "Damage",
-        application: "ConstitutiveLawsApplication", parameters: vonMises("PlaneStrain"),
-        when: forFormulations(...ofKind("solid")), variables: DAMAGE },
-      { id: "damage_iso_plane_stress", name: "SmallStrainIsotropicDamageFactory", domainSize: 2, group: "Damage",
-        application: "ConstitutiveLawsApplication", parameters: vonMises("PlaneStress"),
-        when: forFormulations(...ofKind("solid")), variables: [...DAMAGE, THICKNESS] },
+      { id: "damage_iso_plane_strain", name: "SmallStrainIsotropicDamagePlaneStrainVonMises", domainSize: 2, group: "Damage",
+        application: "ConstitutiveLawsApplication",
+        when: forFormulations(...solidsWithout(...NOT_IN_2D)), variables: DAMAGE },
+      { id: "damage_iso_plane_stress", name: "SmallStrainIsotropicDamagePlaneStressVonMises", domainSize: 2, group: "Damage",
+        application: "ConstitutiveLawsApplication",
+        when: forFormulations(...solidsWithout(...NOT_IN_2D)), variables: [...DAMAGE, THICKNESS] },
       { id: "damage_plastic_3d", name: "AssociativePlasticDamageModel3DVonMises", domainSize: 3, group: "Damage",
         application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid")),
-        variables: [DENSITY, YOUNG, POISSON, YIELD_STRESS, FRACTURE_ENERGY, HARDENING_CURVE] },
+        variables: [DENSITY, YOUNG, POISSON, YIELD_STRESS, FRACTURE_ENERGY, { ...HARDENING_CURVE, help: "0: softens along a line. 1: softens exponentially. 2: hardens up to the peak stress, then softens." }, PLASTIC_DAMAGE_PROPORTION] },
       { id: "viscous_maxwell_3d", name: "ViscousGeneralizedMaxwell3D", domainSize: 3, group: "Viscous",
         application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid")),
         variables: [DENSITY, YOUNG, POISSON, VISCOUS_PARAMETER, DELAY_TIME] },

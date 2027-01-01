@@ -46,6 +46,8 @@ export const convectionDiffusion = defineProblemtype(
     modelPartName: "ThermalModelPart",
     materialsFileName: "ConvectionDiffusionMaterials.json",
     domainSizes: [2, 3],
+    caseMeshSimplices: true,
+    caseMeshSplitMaterials: true,
     sections: [
       {
         id: "problem",

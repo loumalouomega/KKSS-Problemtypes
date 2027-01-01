@@ -36,11 +36,23 @@
 //       peaks at the first eigenfrequency within one sweep step with
 //       amplification 1/(2ζ) = 25, and the lowest frequency approaches the
 //       static deflection under the same acceleration.
+//   120 Buckling: a clamped column of shells, of beams and of solids buckles at
+//       Euler's load, with the higher modes at 9 and 25 times it and the error
+//       falling with the mesh; a deep strip twists sideways at the published
+//       lateral-torsional load, and so does FreeCAD's I-beam under a constant
+//       moment; flat beam frames buckle in their plane at the closed-form load;
+//       a part under tension gets no number.
+//   155 Load steps: with too few steps and iterations, shells, solids, rubber and
+//       a plastic bar end at the shape of 60 small steps because failed steps are
+//       cut; a load the bar cannot carry stops where small steps lose it.
+//   154 Frequencies under load: a pinned bar rises under tension and falls under
+//       compression as the closed form says, and a load above buckling is
+//       refused. A beam model gives the same.
 //
 // Usage:
 //   node scripts/verify-structural/run.mjs [--python /usr/bin/python3]
 //       [--install ~/src/Kratos/bin/Release] [--timeout 180]
-//       [--out /tmp/verify-structural] [--item 56,89,92,95,96,98,99,103,107,110]
+//       [--out /tmp/verify-structural] [--item 56,89,92,95,96,98,99,103,107,110,120,131,154,155,158,159,axisymmetric,shells,laws]
 //       [--list]
 //
 // Environment: KRATOS_PYTHON and KRATOS_INSTALL override the flags.
@@ -69,6 +81,16 @@ const ITEMS = [
   { id: "103", describe: "Rayleigh damping decay of a released cantilever through a structural dynamic solve" },
   { id: "107", describe: "stress-error patch, interface and plate-with-hole refinements through structural solves" },
   { id: "110", describe: "2% damped cantilever shake-table sweep peak, amplification and static limit" },
+  { id: "120", describe: "buckling loads against Euler and lateral-torsional theory; tension gives no result" },
+  { id: "131", describe: "hinged member ends pass on no moment, and a frame they leave loose is refused" },
+  { id: "154", describe: "frequencies of a bar under tension and compression against the closed form" },
+  { id: "155", describe: "load steps that fail are solved again in shorter cuts and reach the same shape" },
+  { id: "158", describe: "supports that only push: a beam on three supports, blocks that lift at one end, gaps and refusals" },
+  { id: "159", describe: "energy balance of dynamic runs, and beams and shells that keep their energy" },
+  { id: "axisymmetric", describe: "line, total, pressure and ring loads on an axisymmetric pipe act on the whole circumference" },
+  { id: "pressure", describe: "a pressure keeps its direction in a linear analysis, on a plane and a solid bar" },
+  { id: "shells", describe: "every shell element with every law it is offered for, on a bent strip" },
+  { id: "laws", describe: "every solid element gives the right force with every material law it is offered for" },
 ];
 
 function args(argv) {
@@ -1622,6 +1644,775 @@ async function verify110(run) {
   return checks;
 }
 
+/**
+ * A flat strip in the XY plane of 4-node shells (or 3-node ones), or a line of
+ * beams along Z, which makes the case a 3D one. Parts, Start and End.
+ */
+function stripMesh({ kind = "quad", L = 1, b = 0.1, nx = 16, ny = 2 } = {}) {
+  const rows = kind === "beam" ? 0 : ny;
+  const id = (i, j) => 1 + i + (nx + 1) * j;
+  const nodes = [], cells = [];
+  for (let j = 0; j <= rows; j++) for (let i = 0; i <= nx; i++) nodes.push(kind === "beam" ? [id(i, j), 0, 0, (i * L) / nx] : [id(i, j), (i * L) / nx, (j * b) / rows, 0]);
+  if (kind === "beam") for (let i = 0; i < nx; i++) cells.push([id(i, 0), id(i + 1, 0)]);
+  for (let j = 0; j < rows; j++) {
+    for (let i = 0; i < nx; i++) {
+      const q = [id(i, j), id(i + 1, j), id(i + 1, j + 1), id(i, j + 1)];
+      if (kind === "tri") cells.push([q[0], q[1], q[2]], [q[0], q[2], q[3]]);
+      else cells.push(q);
+    }
+  }
+  return blockMesh(nodes, cells, `Element3D${cells[0].length}N`, { Start: (n) => n[1] + n[3] === 0, End: (n) => n[1] + n[3] === L });
+}
+
+/** A flat frame of two-node beams: `lines` are [from, to] points, cut into `n` elements each. */
+function flatFrameMesh(lines, groups, n = 16) {
+  const ids = new Map(), nodes = [], cells = [];
+  const at = (x, y) => {
+    const key = `${x.toFixed(9)},${y.toFixed(9)}`;
+    if (!ids.has(key)) {
+      ids.set(key, nodes.length + 1);
+      nodes.push([nodes.length + 1, x, y, 0]);
+    }
+    return ids.get(key);
+  };
+  for (const [[x0, y0], [x1, y1]] of lines) {
+    const point = (i) => at(x0 + ((x1 - x0) * i) / n, y0 + ((y1 - y0) * i) / n);
+    for (let i = 0; i < n; i++) cells.push([point(i), point(i + 1)]);
+  }
+  return blockMesh(nodes, cells, "Element2D2N", groups);
+}
+
+/** A solid bar of 20-node hexahedra. */
+function solidBarMesh({ L = 1, b = 0.1, h = 0.02, nx = 16 } = {}) {
+  const ids = new Map(), nodes = [], cells = [];
+  const at = (i, j, k) => {
+    const key = `${i},${j},${k}`;
+    if (!ids.has(key)) {
+      ids.set(key, nodes.length + 1);
+      nodes.push([nodes.length + 1, (i * L) / (2 * nx), (j * b) / 2, (k * h) / 2]);
+    }
+    return ids.get(key);
+  };
+  const corner = [[0, 0, 0], [2, 0, 0], [2, 2, 0], [0, 2, 0], [0, 0, 2], [2, 0, 2], [2, 2, 2], [0, 2, 2]];
+  const middle = [[1, 0, 0], [2, 1, 0], [1, 2, 0], [0, 1, 0], [0, 0, 1], [2, 0, 1], [2, 2, 1], [0, 2, 1], [1, 0, 2], [2, 1, 2], [1, 2, 2], [0, 1, 2]];
+  for (let e = 0; e < nx; e++) cells.push([...corner, ...middle].map(([i, j, k]) => at(2 * e + i, j, k)));
+  return blockMesh(nodes, cells, "Element3D20N", { Start: (n) => n[1] === 0, End: (n) => n[1] === L });
+}
+
+function blockMesh(nodes, cells, element, groups) {
+  const part = (name, ids, elements = []) =>
+    `Begin SubModelPart ${name}\nBegin SubModelPartNodes\n${ids.join("\n")}\nEnd SubModelPartNodes\n` +
+    (elements.length ? `Begin SubModelPartElements\n${elements.join("\n")}\nEnd SubModelPartElements\n` : "") +
+    "End SubModelPart\n";
+  return (
+    `Begin Properties 0\nEnd Properties\nBegin Nodes\n${nodes.map((n) => n.join(" ")).join("\n")}\nEnd Nodes\n` +
+    `Begin Elements ${element}\n${cells.map((c, i) => `${i + 1} 0 ${c.join(" ")}`).join("\n")}\nEnd Elements\n` +
+    part("Parts", nodes.map((n) => n[0]), cells.map((_, i) => i + 1)) +
+    Object.entries(groups).map(([name, pick]) => part(name, nodes.filter(pick).map((n) => n[0]))).join("")
+  );
+}
+
+/** An I-beam along X as the middle surfaces of its web and flanges, all sharing nodes. */
+function iBeamMesh({ L, width, height, nx, flange, web }) {
+  const ids = new Map(), nodes = [], cells = { Flanges: [], Web: [] };
+  const at = (x, y, z) => {
+    const key = [x, y, z].map((v) => v.toFixed(9)).join();
+    if (!ids.has(key)) {
+      ids.set(key, nodes.length + 1);
+      nodes.push([nodes.length + 1, x, y, z]);
+    }
+    return ids.get(key);
+  };
+  const strip = (group, count, point) => {
+    for (let i = 0; i < nx; i++) {
+      for (let j = 0; j < count; j++) {
+        cells[group].push([[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]].map(([a, c]) => at((a * L) / nx, ...point(c / count))));
+      }
+    }
+  };
+  for (const z of [0, height]) strip("Flanges", flange, (t) => [(t - 0.5) * width, z]);
+  strip("Web", web, (t) => [0, t * height]);
+  const part = (name, kind, ids, points) =>
+    `Begin SubModelPart ${name}\nBegin SubModelPartNodes\n${[...new Set(points)].join("\n")}\nEnd SubModelPartNodes\n` +
+    `Begin SubModelPart${kind}\n${ids.join("\n")}\nEnd SubModelPart${kind}\nEnd SubModelPart\n`;
+  // The end edges of the flanges, cut into the line conditions a line load needs.
+  const lines = [], edges = [];
+  for (const [name, x, z] of [["PullStart", 0, 0], ["PushStart", 0, height], ["PullEnd", L, 0], ["PushEnd", L, height]]) {
+    const row = Array.from({ length: flange + 1 }, (_, j) => at(x, (j / flange - 0.5) * width, z));
+    const ids = row.slice(1).map((n, j) => lines.push(`${lines.length + 1} 0 ${row[j]} ${n}`));
+    edges.push(part(name, "Conditions", ids, row));
+  }
+  const elements = [...cells.Flanges, ...cells.Web];
+  return blockMesh(nodes, elements, "Element3D4N", {
+    Fork: (n) => (n[1] === 0 || n[1] === L) && n[2] === 0,
+    Axial: (n) => n[1] === 0 && n[2] === 0 && n[3] === 0,
+  }).replace("End Elements\n", `End Elements\nBegin Conditions LineCondition3D2N\n${lines.join("\n")}\nEnd Conditions\n`) + edges.join("") +
+    Object.entries(cells).map(([name, list]) => part(name, "Elements", list.map((c) => elements.indexOf(c) + 1), list.flat())).join("");
+}
+
+const STEEL = { DENSITY: 7850, YOUNG_MODULUS: 2.1e11, POISSON_RATIO: 0 };
+const materialFor = (elementBase, values, { b = 0.1, h = 0.02 } = {}) => {
+  if (/^(Total|Updated)LagrangianElement$/.test(elementBase)) return { smpPath: "Parts", lawId: "linear_elastic_3d", values: { ...STEEL, ...values } };
+  if (elementBase.endsWith("BeamElement")) {
+    return {
+      smpPath: "Parts",
+      lawId: "beam_3d",
+      values: { ...STEEL, CROSS_AREA: b * h, I33: (b * h ** 3) / 12, I22: (h * b ** 3) / 12, TORSIONAL_INERTIA: (b * h ** 3) / 3, ...values },
+    };
+  }
+  const lawId = elementBase.startsWith("ShellThin") ? "linear_elastic_plane_stress" : "shell";
+  return { smpPath: "Parts", lawId, values: { ...STEEL, THICKNESS: h, ...values } };
+};
+const CLAMP = [0, 0, 0];
+
+/** Runs a case expected to fail and returns its log. */
+async function failingRun(run, label, mesh, state) {
+  try {
+    await run(label, mesh, state);
+  } catch (e) {
+    return String(e.message);
+  }
+  return "";
+}
+
+async function verify120(run, ctx) {
+  const { checks, add } = passChecks();
+  const L = 1, b = 0.1, h = 0.02, E = STEEL.YOUNG_MODULUS;
+  const euler = (Math.PI ** 2 * E * b * h ** 3) / 12 / (4 * L * L);
+  const nodeCount = (mesh) => (mesh.match(/Begin SubModelPart End\nBegin SubModelPartNodes\n([\d\n]+)\nEnd/)?.[1] ?? "").split("\n").length;
+  const state = (elementBase, mesh, direction, force, extra = {}) => {
+    const s = baseStructuralState();
+    Object.assign(s.values.problem, { solverType: "buckling", elementBase, eigenCount: 3, ...(extra.problem ?? {}) });
+    s.assignments = [
+      { conditionId: "parts", smpPath: "Parts", values: {} },
+      { conditionId: "displacement", smpPath: "Start", values: { value: CLAMP, constrained: true } },
+      ...(elementBase === "TotalLagrangianElement" ? [] : [{ conditionId: "rotation", smpPath: "Start", values: { value: CLAMP, constrained: true } }]),
+      // The point load acts on every node of the part.
+      { conditionId: "pointLoad", smpPath: "End", values: { modulus: force / nodeCount(mesh), direction } },
+    ];
+    s.materials = [materialFor(elementBase, extra.material ?? {}, extra)];
+    return s;
+  };
+  const factors = (r) => {
+    const { parseBucklingResults } = out("problemtype/stability.js");
+    return parseBucklingResults(fs.readFileSync(path.join(r.dir, "kkss-buckling-v1.json"), "utf8")).factors;
+  };
+  const P = 1000;
+  for (const [elementBase, kind] of [
+    ["ShellThinElementCorotational", "quad"],
+    ["ShellThinElementCorotational", "tri"],
+    ["MITCThickShellCorotationalElement", "quad"],
+    ["CSDSG3ThickShellCorotationalElement", "tri"],
+    ["CrBeamElement", "beam"],
+  ]) {
+    const mesh = stripMesh({ kind, L, b });
+    const r = await run(`120-column-${elementBase}-${kind}`, mesh, state(elementBase, mesh, kind === "beam" ? [0, 0, -1] : [-1, 0, 0], P));
+    const ratio = (factors(r)[0] * P) / euler;
+    const modes = fs.existsSync(path.join(r.dir, "EigenResults")) ? fs.readdirSync(path.join(r.dir, "EigenResults")) : [];
+    add(`${elementBase} (${kind}): a clamped column buckles at Euler's load within 1 %`, Math.abs(ratio - 1) < 0.01 && modes.length > 0, { ratio, factors: factors(r), files: modes.slice(0, 3), seconds: r.seconds });
+  }
+  {
+    // Flat frames: a cantilever column of another length than 1, which hid the
+    // 2D beam's error, and a portal that sways (kH cot kH = -6 for equal members).
+    const flat = (mesh, force) => {
+      const s = state("CrBeamElement", mesh, [0, -1, 0], force);
+      s.materials = [{ smpPath: "Parts", lawId: "beam_2d", values: { ...STEEL, CROSS_AREA: b * h, I33: (b * h ** 3) / 12 } }];
+      return s;
+    };
+    const H = 2, EI = (E * b * h ** 3) / 12;
+    const column = flatFrameMesh([[[0, 0], [0, H]]], { Start: (n) => n[2] === 0, End: (n) => n[2] === H });
+    const byColumn = (factors(await run("120-flat-column", column, flat(column, P)))[0] * P) / ((Math.PI ** 2 * EI) / (4 * H * H));
+    add("a flat column of 2D beams buckles at Euler's load within 1 %", Math.abs(byColumn - 1) < 0.01, { ratio: byColumn });
+    let kH = 2.7;
+    for (let i = 0; i < 50; i++) kH -= (kH * Math.cos(kH) + 6 * Math.sin(kH)) / (7 * Math.cos(kH) - kH * Math.sin(kH));
+    const portal = flatFrameMesh([[[0, 0], [0, H]], [[0, H], [H, H]], [[H, H], [H, 0]]], { Start: (n) => n[2] === 0, End: (n) => n[2] === H && (n[1] === 0 || n[1] === H) });
+    const byPortal = (factors(await run("120-flat-portal", portal, flat(portal, 2 * P)))[0] * P) / ((kH ** 2 * EI) / H ** 2);
+    add("a flat portal with clamped feet sways at the closed-form load within 1 %", Math.abs(byPortal - 1) < 0.01, { ratio: byPortal, kH });
+  }
+  {
+    const errors = [];
+    for (const nx of [2, 4, 8]) {
+      const mesh = solidBarMesh({ L, b, h, nx });
+      const r = await run(`120-column-solid-${nx}`, mesh, state("TotalLagrangianElement", mesh, [-1, 0, 0], P));
+      errors.push(Math.abs((factors(r)[0] * P) / euler - 1));
+    }
+    add("a solid column of 20-node hexahedra comes within 2 % of Euler's load, closer with every refinement", errors[2] < 0.02 && errors[0] > errors[1] && errors[1] > errors[2], { errors });
+  }
+  {
+    // A deep strip bent in its own plane by a tip force twists out of it.
+    const thin = 0.005;
+    const mesh = stripMesh({ kind: "quad", L, b, nx: 40, ny: 4 });
+    const J = ((b * thin ** 3) / 3) * (1 - (0.63 * thin) / b);
+    const theory = (4.013 * Math.sqrt(((E * b * thin ** 3) / 12) * (E / 2) * J)) / L ** 2;
+    const r = await run("120-lateral-torsional", mesh, state("MITCThickShellCorotationalElement", mesh, [0, 1, 0], 100, { b, h: thin }));
+    const ratio = (factors(r)[0] * 100) / theory;
+    add("a deep cantilever strip buckles sideways within 8 % of the narrow-beam formula", Math.abs(ratio - 1) < 0.08, { ratio, theory });
+  }
+  {
+    // FreeCAD's lateral-torsional example: an I-beam on fork supports under a
+    // constant moment, put in as opposite forces on the end edges of its flanges.
+    const [length, width, height, tf, tw, nu] = [10, 0.15, 0.2786, 0.0107, 0.0071, 0.3];
+    const Iz = (2 * tf * width ** 3 + height * tw ** 3) / 12;
+    const GJ = ((E / 2 / (1 + nu)) * (2 * width * tf ** 3 + height * tw ** 3)) / 3;
+    const warping = (E * tf * width ** 3 * height ** 2) / 24;
+    const theory = (Math.PI / length) * Math.sqrt(E * Iz * (GJ + (Math.PI / length) ** 2 * warping));
+    const force = 155350;
+    const ratios = [];
+    for (const size of [{ nx: 50, flange: 2, web: 4 }, { nx: 100, flange: 4, web: 8 }]) {
+      const s = baseStructuralState();
+      const elementBase = "MITCThickShellCorotationalElement";
+      Object.assign(s.values.problem, { solverType: "buckling", elementBase, eigenCount: 1 });
+      const pull = (smpPath, x) => ({ conditionId: "lineLoad", smpPath, values: { modulus: force / width, direction: [x, 0, 0] } });
+      s.assignments = [
+        { conditionId: "parts", smpPath: "Flanges", values: {} },
+        { conditionId: "parts", smpPath: "Web", values: {} },
+        { conditionId: "displacement", smpPath: "Fork", values: { value: [null, 0, 0], constrained: [false, true, true] } },
+        { conditionId: "displacement", smpPath: "Axial", values: { value: [0, null, null], constrained: [true, false, false] } },
+        pull("PullStart", -1), pull("PushStart", 1), pull("PullEnd", 1), pull("PushEnd", -1),
+      ];
+      s.materials = [["Flanges", tf], ["Web", tw]].map(([smpPath, h]) => ({ ...materialFor(elementBase, { POISSON_RATIO: nu }, { h }), smpPath }));
+      const r = await run(`120-i-beam-${size.nx}`, iBeamMesh({ L: length, width, height, ...size }), s);
+      ratios.push((factors(r)[0] * force * height) / theory);
+    }
+    add("an I-beam on fork supports buckles within 2 % of the closed-form moment of FreeCAD's example, 43.28 kNm", Math.abs(theory / 43280 - 1) < 1e-3 && Math.abs(ratios[1] - 1) < 0.02, { ratios, theory });
+  }
+  {
+    // Loads that are not point loads rise with the factor too.
+    const beam = stripMesh({ kind: "beam", L });
+    const weight = state("CrBeamElement", beam, [0, 0, -1], P);
+    weight.assignments[3] = { conditionId: "selfWeight", smpPath: "Parts", values: { modulus: 9.81, direction: [0, 0, -1] } };
+    const tallest = (7.8373 * E * b * h ** 3) / 12 / L ** 3 / (STEEL.DENSITY * 9.81 * b * h);
+    const byWeight = factors(await run("120-self-weight", beam, weight))[0] / tallest;
+    add("a standing column buckles under a multiple of its own weight within 1 % of the closed form", Math.abs(byWeight - 1) < 0.01, { ratio: byWeight });
+    const mesh = stripMesh({ kind: "quad", L, b, nx: 32 });
+    const pushed = state("MITCThickShellCorotationalElement", mesh, [-1, 0, 0], P);
+    // Clamped at both ends and shortened: four times the pinned load.
+    pushed.assignments[3] = { conditionId: "displacement", smpPath: "End", values: { value: [-1e-4, 0, 0], constrained: true } };
+    pushed.assignments.push({ conditionId: "rotation", smpPath: "End", values: { value: CLAMP, constrained: true } });
+    const shortening = ((4 * Math.PI ** 2 * h ** 2) / 12 / L) / 1e-4;
+    const byMovement = factors(await run("120-shortened", mesh, pushed))[0] / shortening;
+    add("a clamped column pushed together buckles at the closed-form shortening within 1 %", Math.abs(byMovement - 1) < 0.01, { ratio: byMovement });
+    // A stiff spring that holds the free end sideways: 8.183 times the load.
+    for (const [elementBase, barMesh] of [["MITCThickShellCorotationalElement", mesh], ["TotalLagrangianElement", solidBarMesh({ L, b, h, nx: 16 })]]) {
+      const propped = state(elementBase, barMesh, [-1, 0, 0], P);
+      propped.assignments.push({ conditionId: "spring", smpPath: "End", values: { stiffness: [0, 0, 1e9] } });
+      const bySpring = (factors(await run(`120-propped-${elementBase}`, barMesh, propped))[0] * P) / (8.183 * euler);
+      add(`${elementBase}: a column propped by a stiff spring buckles at the closed-form load within 2 %`, Math.abs(bySpring - 1) < 0.02, { ratio: bySpring });
+    }
+  }
+  {
+    const mesh = stripMesh({ kind: "quad", L, b });
+    const log = await failingRun(run, "120-tension", mesh, state("MITCThickShellCorotationalElement", mesh, [1, 0, 0], P));
+    const file = path.join(ctx.root, fs.readdirSync(ctx.root).filter((d) => d.endsWith("120-tension")).pop() ?? "", "kkss-buckling-v1.json");
+    const result = out("problemtype/stability.js").parseBucklingResults(fs.readFileSync(file, "utf8"));
+    add("a part under tension gets no load factor, and the reason is stated", log.includes("no result") && result.status === "no_result" && result.factors.length === 0, { reason: result.reason });
+  }
+  return checks;
+}
+
+async function verify154(run, ctx) {
+  const { checks, add } = passChecks();
+  // A pinned bar, axially guided at one end: f = f0 sqrt(1 + N L^2 / (pi^2 E I)).
+  const L = 1, b = 0.1, h = 0.02, E = 2.0e11, rho = STEEL.DENSITY, A = b * h, I = (b * h ** 3) / 12;
+  const f0 = (Math.PI / 2 / L ** 2) * Math.sqrt((E * I) / (rho * A));
+  const euler = (Math.PI ** 2 * E * I) / L ** 2 / A;
+  const theory = (stress) => f0 * Math.sqrt(1 + stress / euler);
+  const { parseLoadedFrequencies } = out("problemtype/stability.js");
+  const state = (elementBase, nodesAtEnd, stress) => {
+    const s = baseStructuralState();
+    const beam = elementBase === "CrBeamElement";
+    const free = [!beam, false, beam];
+    Object.assign(s.values.problem, { solverType: "eigen_value", elementBase, eigenCount: 3, eigenPreload: true });
+    s.assignments = [
+      { conditionId: "parts", smpPath: "Parts", values: {} },
+      { conditionId: "displacement", smpPath: "Start", values: { value: CLAMP, constrained: true } },
+      { conditionId: "displacement", smpPath: "End", values: { value: free.map((f) => (f ? null : 0)), constrained: free.map((f) => !f) } },
+      { conditionId: "pointLoad", smpPath: "End", values: { modulus: (Math.abs(stress) * A) / nodesAtEnd, direction: free.map((f) => (f ? Math.sign(stress) : 0)) } },
+    ];
+    if (beam) s.assignments.push({ conditionId: "rotation", smpPath: "Start", values: { value: [null, null, 0], constrained: [false, false, true] } });
+    s.materials = [materialFor(elementBase, { YOUNG_MODULUS: E }, { b, h })];
+    return s;
+  };
+  for (const [elementBase, kind, atEnd] of [["MITCThickShellCorotationalElement", "quad", 3], ["ShellThinElementCorotational", "tri", 3], ["CrBeamElement", "beam", 1]]) {
+    const mesh = stripMesh({ kind, L, b, nx: 24, ny: 2 });
+    for (const stress of [30e6, -30e6]) {
+      const r = await run(`154-${elementBase}-${stress > 0 ? "tension" : "compression"}`, mesh, state(elementBase, atEnd, stress));
+      const f = parseLoadedFrequencies(fs.readFileSync(path.join(r.dir, "kkss-frequencies-v1.json"), "utf8"));
+      add(
+        `${elementBase}: a pinned bar at ${stress / 1e6} MPa vibrates at the closed-form frequency within 1 %`,
+        Math.abs(f.unloaded[0] / f0 - 1) < 0.01 && Math.abs(f.loaded[0] / theory(stress) - 1) < 0.01,
+        { unloaded: f.unloaded[0], loaded: f.loaded[0], theory: [f0, theory(stress)], seconds: r.seconds }
+      );
+    }
+  }
+  for (const stress of [30e6, -30e6]) {
+    // The same bar as a flat model of 2D beams.
+    const flat = flatFrameMesh([[[0, 0], [L, 0]]], { Start: (n) => n[1] === 0, End: (n) => n[1] === L }, 24);
+    const s = state("CrBeamElement", 1, stress);
+    s.assignments = [
+      { conditionId: "parts", smpPath: "Parts", values: {} },
+      { conditionId: "displacement", smpPath: "Start", values: { value: CLAMP, constrained: true } },
+      { conditionId: "displacement", smpPath: "End", values: { value: [null, 0, null], constrained: [false, true, false] } },
+      { conditionId: "pointLoad", smpPath: "End", values: { modulus: Math.abs(stress) * A, direction: [Math.sign(stress), 0, 0] } },
+    ];
+    s.materials = [{ smpPath: "Parts", lawId: "beam_2d", values: { ...STEEL, YOUNG_MODULUS: E, CROSS_AREA: A, I33: I } }];
+    const r = await run(`154-flat-${stress > 0 ? "tension" : "compression"}`, flat, s);
+    const f = parseLoadedFrequencies(fs.readFileSync(path.join(r.dir, "kkss-frequencies-v1.json"), "utf8"));
+    add(
+      `a flat bar of 2D beams at ${stress / 1e6} MPa vibrates at the closed-form frequency within 1 %`,
+      Math.abs(f.unloaded[0] / f0 - 1) < 0.01 && Math.abs(f.loaded[0] / theory(stress) - 1) < 0.01,
+      { unloaded: f.unloaded[0], loaded: f.loaded[0], theory: [f0, theory(stress)] }
+    );
+  }
+  const mesh = stripMesh({ kind: "quad", L, b, nx: 24, ny: 2 });
+  const log = await failingRun(run, "154-above-buckling", mesh, state("MITCThickShellCorotationalElement", 3, -80e6));
+  add("compression above Euler's load is refused, not answered", log.includes("above the buckling load"), { euler: euler / 1e6, log: log.slice(-300) });
+  return checks;
+}
+
+async function verify155(run, ctx) {
+  const { checks, add } = passChecks();
+  const L = 1, b = 0.1, h = 0.02, bend = (STEEL.YOUNG_MODULUS * b * h ** 3) / 12 / L ** 2;
+  const nodeCount = (mesh) => (mesh.match(/Begin SubModelPart End\nBegin SubModelPartNodes\n([\d\n]+)\nEnd/)?.[1] ?? "").split("\n").length;
+  const state = (elementBase, mesh, force, problem, material) => {
+    const s = baseStructuralState();
+    Object.assign(s.values.problem, { solverType: "static", analysisType: "non_linear", elementBase, startTime: 0, endTime: 1, residualRelTol: 1e-7, ...problem });
+    s.assignments = [
+      { conditionId: "parts", smpPath: "Parts", values: {} },
+      { conditionId: "displacement", smpPath: "Start", values: { value: CLAMP, constrained: true } },
+      ...(/^(Total|Updated)Lagrangian|^SmallDisp/.test(elementBase) ? [] : [{ conditionId: "rotation", smpPath: "Start", values: { value: CLAMP, constrained: true } }]),
+      { conditionId: "pointLoad", smpPath: "End", values: { modulus: force / nodeCount(mesh), direction: elementBase.includes("Beam") ? [0, 1, 0] : [0, 0, 1] } },
+    ];
+    s.materials = [material ?? materialFor(elementBase, {}, { b, h })];
+    s.output = { ...s.output, controlType: "step", interval: 1, nodalVariables: ["DISPLACEMENT"] };
+    return s;
+  };
+  const tip = async (dir) => {
+    const { model } = await lastVtkModel(dir);
+    const id = [...nodalField(model, "DISPLACEMENT").ids].pop();
+    return [0, 1, 2].map((c) => nodalValue(model, "DISPLACEMENT", id, c));
+  };
+  const cutsIn = (dir) => fs.readFileSync(path.join(dir, "case.kratosrun.log"), "utf8").match(/converged in \d+ cuts/g) ?? [];
+  const rubber = { smpPath: "Parts", lawId: "hyperelastic_3d", values: { DENSITY: 7850, YOUNG_MODULUS: 2.1e11, POISSON_RATIO: 0.3 } };
+  const plastic = { smpPath: "Parts", lawId: "plasticity_j2_3d", values: { DENSITY: 7850, YOUNG_MODULUS: 2.1e11, POISSON_RATIO: 0.3, YIELD_STRESS: 2.5e8, ISOTROPIC_HARDENING_MODULUS: 2e9 } };
+  for (const [name, elementBase, mesh, load, iterations, material, limit = 1e-4, tolerance = 1e-7] of [
+    ["thick shell", "MITCThickShellCorotationalElement", stripMesh({ kind: "quad" }), 5, 7],
+    ["thin shell", "ShellThinElementCorotational", stripMesh({ kind: "tri" }), 5, 9],
+    ["triangular thick shell", "CSDSG3ThickShellCorotationalElement", stripMesh({ kind: "tri" }), 5, 9],
+    ["solid, total Lagrangian", "TotalLagrangianElement", solidBarMesh({ nx: 10 }), 5, 9],
+    ["rubber, updated Lagrangian", "UpdatedLagrangianElement", solidBarMesh({ nx: 10 }), 5, 9, rubber],
+    ["plastic solid", "SmallDisplacementElement", solidBarMesh({ nx: 10 }), 0.19, 4, plastic, 5e-3, 1e-4],
+  ]) {
+    const make = (problem) => state(elementBase, mesh, load * bend, { ...problem, residualRelTol: tolerance }, material);
+    try {
+      const fine = await tip((await run(`155-fine-${name}`, mesh, make({ loadSteps: 60, maxIteration: 30 }))).dir);
+      const cut = await run(`155-cut-${name}`, mesh, make({ loadSteps: 2, maxIteration: iterations, loadStepCuts: true }));
+      const found = await tip(cut.dir);
+      const difference = Math.max(...found.map((v, i) => Math.abs(v - fine[i]))) / Math.hypot(...fine);
+      const cuts = cutsIn(cut.dir);
+      add(`${name}: steps that fail are cut and end at the shape of 60 small steps`, difference < limit && cuts.length > 0, { fine, found, difference, cuts });
+    } catch (e) {
+      add(name, false, { error: e.message.slice(0, 1200) });
+    }
+  }
+  {
+    // A bar that hardly hardens gives way: small fixed steps show at which share.
+    const mesh = solidBarMesh({ nx: 10 }), force = (1.6 * 2.5e8 * b * h * h) / 4 / L;
+    const weak = { ...plastic, values: { ...plastic.values, ISOTROPIC_HARDENING_MODULUS: 1e6 } };
+    const make = (problem) => state("SmallDisplacementElement", mesh, force, { maxIteration: 15, residualRelTol: 1e-4, ...problem }, weak);
+    const small = await run("155-collapse-small-steps", mesh, make({ loadSteps: 128 }));
+    const records = fs.readFileSync(path.join(small.dir, "kkss-convergence-v2.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    const lost = records.find((r) => r.converged === false && r.convergenceRatio > 0.01).time;
+    const log = await failingRun(run, "155-collapse", mesh, make({ loadSteps: 4, loadStepCuts: true }));
+    const share = Number(log.match(/could not be raised past ([\d.e+-]+) %/)?.[1]) / 100;
+    const dir = path.join(ctx.root, fs.readdirSync(ctx.root).filter((d) => d.endsWith("155-collapse")).pop());
+    add("a load the bar cannot carry stops where 128 small steps lose it, says so and keeps the complete steps", Math.abs(share - lost) <= 1 / 64 && vtkSteps(dir).length === Math.floor(share * 4), { share, lost, frames: vtkSteps(dir).length });
+  }
+  return checks;
+}
+
+async function verify158(run, ctx) {
+  const { checks, add } = passChecks();
+  const E = STEEL.YOUNG_MODULUS;
+  const results = (dir) => out("problemtype/restsOn.js").parseRestsOn(fs.readFileSync(path.join(dir, "kkss-rests-on-v1.json"), "utf8"));
+  const state = (elementBase, assignments, material, problem = {}) => {
+    const s = baseStructuralState();
+    Object.assign(s.values.problem, { solverType: "static", analysisType: "linear", elementBase, startTime: 0, timeStep: 1, endTime: 0.5, ...problem });
+    s.assignments = [["parts", "Parts", {}], ...assignments].map(([conditionId, smpPath, values]) => ({ conditionId, smpPath, values }));
+    s.materials = [material];
+    s.output = { ...s.output, controlType: "step", interval: 1, nodalVariables: ["DISPLACEMENT", "REACTION"] };
+    return s;
+  };
+  {
+    // A beam of 2 m on supports at 0, 1 and 2 m, loaded at 0.5 m: half the load on each of the first two.
+    const P = 1000, nx = 16, L = 2;
+    const nodes = Array.from({ length: nx + 1 }, (_, i) => [i + 1, 0, 0, (i * L) / nx]);
+    const at = (z) => (n) => Math.abs(n[3] - z) < 1e-9;
+    const mesh = blockMesh(nodes, Array.from({ length: nx }, (_, i) => [i + 1, i + 2]), "Element3D2N", { A: at(0), B: at(1), C: at(2), Load: at(0.5) });
+    const base = [["displacement", "A", { value: CLAMP, constrained: [true, false, true] }], ["rotation", "A", { value: CLAMP, constrained: [false, false, true] }], ["displacement", "C", { value: CLAMP, constrained: [true, false, false] }], ["pointLoad", "Load", { modulus: P, direction: [0, -1, 0] }]];
+    const material = materialFor("CrLinearBeamElement");
+    for (const [name, extra] of [["linear", {}], ["non-linear, in load steps that may be cut", { analysisType: "non_linear", elementBase: "CrBeamElement", loadSteps: 4, loadStepCuts: true, endTime: 1 }]]) {
+      const r = await run(`158-three-supports-${name}`, mesh, state("CrLinearBeamElement", [...base, ...["A", "B", "C"].map((p) => ["restsOn", p, { floorSide: "-Y" }])], material, extra));
+      const last = results(r.dir).steps.pop().supports;
+      add(`a beam on three supports, loaded in the first span (${name}), carries half the load on each of the first two`, Math.abs(last[0].force / P - 0.5) < 2e-3 && Math.abs(last[1].force / P - 0.5) < 2e-3 && last[2].touching === 0, last);
+    }
+    const fixed = await run("158-ordinary-supports", mesh, state("CrLinearBeamElement", [...base, ...["A", "B", "C"].map((p) => ["displacement", p, { value: CLAMP, constrained: [false, true, false] }])], material));
+    const pull = nodalValue((await lastVtkModel(fixed.dir)).model, "REACTION", nx + 1, 1) / P;
+    add("with ordinary supports the third one pulls with 3/32 of the load", Math.abs(pull + 3 / 32) < 5e-3, { pull });
+  }
+  {
+    // Blocks of three element types under an even pressure stay down on every node; under a pull at one end they lift there.
+    const cells = { "20-node hexahedra": solidBarMesh({ L: 1, b: 0.2, h: 0.1, nx: 8 }), "8-node hexahedra": gridBar(8, false), "4-node tetrahedra": gridBar(8, true) };
+    for (const [name, text] of Object.entries(cells)) {
+      const mesh = withParts(text, { Bottom: (n) => n[3] === 0, Top: (n) => n[3] > 0.0999, Tip: (n) => n[1] === 1 && n[3] > 0.0999, Corner: (n) => n[1] === 0 && n[2] === 0 && n[3] === 0, Edge: (n) => n[1] === 0 && n[3] === 0 });
+      const slide = [["displacement", "Edge", { value: CLAMP, constrained: [true, false, false] }], ["displacement", "Corner", { value: CLAMP, constrained: [false, true, false] }]];
+      const material = { smpPath: "Parts", lawId: "linear_elastic_3d", values: { DENSITY: 7850, YOUNG_MODULUS: E, POISSON_RATIO: 0 } };
+      const weight = 7850 * 9.81 * 0.02;
+      const down = [["restsOn", "Bottom", {}], ["selfWeight", "Parts", { modulus: 9.81, direction: [0, 0, -1] }]];
+      const flat = results((await run(`158-weight-${name}`, mesh, state("SmallDisplacementElement", [...slide, ...down], material))).dir).steps[0].supports[0];
+      add(`${name}: a block under its own weight rests on every node with its weight`, flat.touching === flat.nodes && Math.abs(flat.force / weight - 1) < 1e-6, { ...flat, weight });
+      const tipNodes = 3, lift = 0.4 * weight;
+      const r = await run(`158-lifted-${name}`, mesh, state("SmallDisplacementElement", [...slide, ...down, ["pointLoad", "Tip", { modulus: lift / tipNodes, direction: [0, 0, 1] }]], material));
+      const up = results(r.dir).steps[0].supports[0];
+      const { model } = await lastVtkModel(r.dir), field = nodalField(model, "DISPLACEMENT"), reaction = nodalField(model, "REACTION");
+      let lowest = 0, pulled = 0;
+      field.ids.forEach((id, i) => { lowest = Math.min(lowest, field.values[i * 3 + 2]); });
+      const bottom = new Set(nodeIdsWhere(text, (n) => n[3] === 0));
+      const bottomLowest = Math.min(...[...field.ids].map((id, i) => (bottom.has(id) ? field.values[i * 3 + 2] : 0)));
+      reaction.ids.forEach((id, i) => { if (bottom.has(id)) pulled = Math.min(pulled, reaction.values[i * 3 + 2]); });
+      add(`${name}: pulled up at one end it lifts there, and nothing goes into the floor`, up.touching > 0 && up.touching < 0.5 * up.nodes && bottomLowest > -1e-15 && Math.abs(up.force / (weight - lift) - 1) < 1e-6, { ...up, bottomLowest, pulled, expected: weight - lift });
+    }
+    const mesh = withParts(cells["8-node hexahedra"], { Bottom: (n) => n[3] === 0, Low: (n) => n[3] === 0 && n[1] === 1, Clamp: (n) => n[1] === 0 });
+    const material = { smpPath: "Parts", lawId: "linear_elastic_3d", values: { DENSITY: 7850, YOUNG_MODULUS: E, POISSON_RATIO: 0 } };
+    const gapState = (force) => state("SmallDisplacementElement", [["displacement", "Clamp", { value: CLAMP, constrained: true }], ["restsOn", "Low", { floorSide: "-Z", gap: 1e-4 }], ["pointLoad", "Low", { modulus: force / 3, direction: [0, 0, -1] }]], material);
+    const open = results((await run("158-gap-open", mesh, gapState(10))).dir).steps[0].supports[0];
+    const shut = await run("158-gap-closed", mesh, gapState(10000));
+    const closed = results(shut.dir).steps[0].supports[0], end = nodalValue((await lastVtkModel(shut.dir)).model, "DISPLACEMENT", nodeIdsWhere(cells["8-node hexahedra"], (n) => n[3] === 0 && n[1] === 1)[0], 2);
+    add("a gap stays open under a small load and closes at its size under a large one", open.touching === 0 && closed.touching === closed.nodes && Math.abs(end + 1e-4) < 1e-9, { open, closed, end });
+    const lifted = await failingRun(run, "158-lifts-off", withParts(cells["8-node hexahedra"], { Bottom: (n) => n[3] === 0, Side: (n) => n[1] === 0 && n[3] === 0 }), state("SmallDisplacementElement", [["displacement", "Side", { value: CLAMP, constrained: [true, true, false] }], ["restsOn", "Bottom", {}], ["selfWeight", "Parts", { modulus: 9.81, direction: [0, 0, 1] }]], material));
+    add("a part pulled off its only floor stops with the reason", /lifts off every floor/.test(lifted), { message: lifted.match(/Rests on: the part.*/)?.[0] });
+    const loose = await failingRun(run, "158-loose", mesh, state("SmallDisplacementElement", [["restsOn", "Bottom", {}], ["selfWeight", "Parts", { modulus: 9.81, direction: [0, 0, -1] }]], material));
+    add("a part that can still slide is refused before the run", /can still slide along X and Y/.test(loose), { message: loose.match(/The part can still.*/)?.[0] });
+  }
+  return checks;
+}
+
+async function verify159(run) {
+  const { checks, add } = passChecks();
+  const { parseEnergy, energyDrift, totalEnergy } = out("problemtype/energyBalance.js");
+  const L = 1, b = 0.1, h = 0.02, E = 2.1e11, rho = 7850, F = 20, g = 9.81;
+  const omega = 1.8751041 ** 2 * Math.sqrt((E * h * h) / (12 * rho)), period = (2 * Math.PI) / omega, T = period;
+  const beamNodes = Array.from({ length: 11 }, (_, i) => [i + 1, 0, 0, i / 10]);
+  const shellNodes = beamNodes.flatMap(([i, , , z]) => [[2 * i - 1, 0, 0, z], [2 * i, b, 0, z]]);
+  const strips = Array.from({ length: 10 }, (_, i) => [2 * i + 1, 2 * i + 3, 2 * i + 4, 2 * i + 2]);
+  const ends = { Fixed: (n) => n[3] === 0, Tip: (n) => n[3] === 1 }, solidEnds = { Fixed: (n) => n[1] === 0, Tip: (n) => n[1] === 1 };
+  const section = { SECTION_TYPE: "direct", CROSS_AREA: b * h, I22: (b * h ** 3) / 12, I33: (b * h ** 3) / 12, TORSIONAL_INERTIA: 1e-6 };
+  const beam = (elementBase) => ({
+    elementBase, mesh: blockMesh(beamNodes, Array.from({ length: 10 }, (_, i) => [i + 1, i + 2]), "Element3D2N", ends), tips: 1,
+    material: (() => { const m = materialFor(elementBase); return { ...m, values: { ...m.values, ...section, DENSITY: rho, YOUNG_MODULUS: E, POISSON_RATIO: 0 } }; })(),
+  });
+  const shell = (elementBase, cells, lawId = "linear_elastic_plane_stress") => ({
+    elementBase, mesh: blockMesh(shellNodes, cells, `Element3D${cells[0].length}N`, ends), tips: 2,
+    material: (() => { const m = materialFor(elementBase); return { ...m, lawId, values: { ...m.values, THICKNESS: h, DENSITY: rho, YOUNG_MODULUS: E, POISSON_RATIO: 0 } }; })(),
+  });
+  const triangles = strips.flatMap(([p, q, r, s]) => [[p, q, r], [p, r, s]]);
+  const solidText = solidBarMesh({ L, b, h, nx: 8 });
+  const solid = {
+    elementBase: "SmallDisplacementElement", tips: nodeIdsWhere(solidText, solidEnds.Tip).length,
+    mesh: withParts(solidText, solidEnds), material: { smpPath: "Parts", lawId: "linear_elastic_3d", values: { DENSITY: rho, YOUNG_MODULUS: E, POISSON_RATIO: 0 } },
+  };
+  // The load rises over two swings and is dropped, so the part is let go from a bent shape.
+  const upTo1 = (x) => `(${x}+1-abs(${x}-1))/2`;
+  const pullOver = (T, step = `(${2.505 * T}-t)*${1e6 / T}`) => `${F}*${upTo1(`t/${2 * T}`)}*(1+(${step})/abs(${step}))/2`;
+  const drive = async (label, part, { steps = 100, swings = 10, period: T = period, problem = {}, load = pullOver(T), more = [], wall = CLAMP } = {}) => {
+    const s = baseStructuralState();
+    Object.assign(s.values.problem, { solverType: "dynamic", analysisType: "linear", elementBase: part.elementBase, schemeType: "newmark", startTime: 0, timeStep: T / steps, endTime: (2.5 + swings) * T - 0.5 * (T / steps), energyBalance: true, ...problem });
+    const flat = part.tips === 1 || part.tips === 2;
+    s.assignments = [
+      ["parts", "Parts", {}],
+      ["displacement", "Fixed", { value: wall, constrained: true }],
+      ...(flat ? [["rotation", "Fixed", { value: CLAMP, constrained: true }]] : []),
+      ...(load ? [["pointLoad", "Tip", { modulus: typeof load === "string" ? `(${load})/${part.tips}` : load / part.tips, direction: flat ? [0, 1, 0] : [0, 0, 1] }]] : []),
+      ...more,
+    ].map(([conditionId, smpPath, values]) => ({ conditionId, smpPath, values }));
+    s.materials = [part.material];
+    s.output = { ...s.output, controlType: "step", interval: 100000, nodalVariables: ["DISPLACEMENT"] };
+    const r = await run(`159-${label}`, part.mesh, s);
+    const energy = parseEnergy(fs.readFileSync(path.join(r.dir, "kkss-energy-v1.csv"), "utf8"));
+    return { ...r, energy, drift: energyDrift(energy), last: energy.rows[energy.rows.length - 1] };
+  };
+  const bent = (F * F * L ** 3) / (6 * E * ((b * h ** 3) / 12));
+  const parts = {
+    "solid": solid, "linear beam": beam("CrLinearBeamElement"), "corotational beam": beam("CrBeamElement"),
+    "thin shell": shell("ShellThinElement", triangles), "corotational thin shell": shell("ShellThinElementCorotational", triangles),
+    "corotational thick shell": shell("ShellThickElementCorotational", strips, "shell"),
+  };
+  for (const [name, part] of Object.entries(parts)) {
+    const nonLinear = part.elementBase === "CrBeamElement" ? { analysisType: "non_linear", residualRelTol: 1e-8 } : {};
+    const r = await drive(name.replaceAll(" ", "-"), part, { problem: nonLinear });
+    // Fixed supports take in no energy, so the work of the load is what the bent shape holds.
+    const put = r.last.external;
+    add(`${name}: let go from a bent shape, it keeps its energy over ten swings`, Math.abs(r.drift) < 0.01 && Math.abs(put / bent - 1) < 0.05, { drift: r.drift, put, bent });
+  }
+  {
+    const coarse = await drive("coarse", solid, { steps: 5, problem: { schemeType: "bossak" } });
+    add("a time step 20 times larger shows a drift", Math.abs(coarse.drift) > 0.05, { drift: coarse.drift });
+    for (const [name, part, problem, complete] of [
+      ["mass", parts["linear beam"], { rayleighAlpha: 0.04 * omega }, true],
+      ["stiffness", solid, { rayleighBeta: 0.04 / omega }, true],
+      ["stiffness", parts["linear beam"], { rayleighBeta: 0.04 / omega }, false],
+    ]) {
+      const damped = await drive(`damped-${name}-${part.elementBase}`, part, { problem });
+      // The highest kinetic energy of the last swing, against that of the undamped beam at the same time.
+      const top = damped.energy.rows.filter((r) => r.time > 11.5 * T).reduce((a, r) => (r.kinetic > a.kinetic ? r : a));
+      const left = top.kinetic, expected = bent * Math.exp(-2 * 0.02 * omega * (top.time - 2.505 * T));
+      const balance = complete ? Math.abs(damped.drift) < 0.01 && damped.energy.missing.length === 0 : damped.drift === undefined && damped.energy.missing.length === 1;
+      add(`2% damping by ${name} (${part.elementBase}): the swing dies away as predicted and the ${complete ? "loss balances" : "missing loss is named"}`, balance && Math.abs(left / expected - 1) < 0.1, { drift: damped.drift, missing: damped.energy.missing, left, expected });
+    }
+    const weight = await drive("weight", parts["thin shell"], { load: null, swings: 4, more: [["selfWeight", "Parts", { modulus: g, direction: [0, -1, 0] }]] });
+    add("a shell dropped into its own weight balances the work of gravity", Math.abs(weight.drift) < 0.01 && weight.last.external !== 0, { drift: weight.drift });
+    const shaken = await drive("shaken", parts["linear beam"], { load: null, swings: 4, wall: [0, `0.001*sin(${0.7 * omega}*t)`, 0] });
+    add("a shaken support puts its work into the balance", Math.abs(shaken.drift) < 0.01 && shaken.energy.missing.length === 0 && Math.max(...shaken.energy.rows.map((r) => r.external)) > 0, { drift: shaken.drift, missing: shaken.energy.missing });
+    const bar = gridBar(16, false), stout = { ...solid, tips: nodeIdsWhere(bar, solidEnds.Tip).length, mesh: withParts(bar, solidEnds) };
+    const calm = await drive("explicit", stout, { period: T / 5, steps: 2000, swings: 1, problem: { timeIntegration: "explicit" } });
+    add("an explicit run with a small step keeps its energy", Math.abs(calm.drift) < 0.02, { drift: calm.drift });
+  }
+  {
+    const beamState = (elementBase, problem, more = []) => {
+      const s = baseStructuralState();
+      Object.assign(s.values.problem, { solverType: "dynamic", elementBase, ...problem });
+      s.assignments = [["parts", "Parts", {}], ["displacement", "Fixed", { value: CLAMP, constrained: true }], ["rotation", "Fixed", { value: CLAMP, constrained: true }], ...more].map(([conditionId, smpPath, values]) => ({ conditionId, smpPath, values }));
+      s.materials = [beam(elementBase).material];
+      return s;
+    };
+    const mesh = parts["linear beam"].mesh;
+    const massless = await failingRun(run, "159-massless", mesh, beamState("LinearTimoshenkoBeamElement", {}));
+    add("a beam that Kratos gives no mass is refused in a dynamic run", /no mass/.test(massless), { message: massless.slice(0, 200) });
+    const inertia = await failingRun(run, "159-inertia", mesh, beamState("CrLinearBeamElement", {}, [["pointMass", "Tip", { mass: 1, inertia: 0.1 }]]));
+    add("a rotational inertia that implicit runs would leave out is refused", /rotational inertia/.test(inertia), { message: inertia.slice(0, 200) });
+  }
+  return checks;
+}
+
+const meshNodes = (text) => text.split("Begin Nodes\n")[1].split("\nEnd Nodes")[0].split("\n").map((l) => l.trim().split(/\s+/).map(Number));
+const nodeIdsWhere = (text, pick) => meshNodes(text).filter(pick).map((n) => n[0]);
+const withParts = (text, groups) => text + Object.entries(groups).map(([name, pick]) => `Begin SubModelPart ${name}\nBegin SubModelPartNodes\n${nodeIdsWhere(text, pick).join("\n")}\nEnd SubModelPartNodes\nEnd SubModelPart\n`).join("");
+/** A bar 1 x 0.2 x 0.1 of nx x 2 x 1 hexahedra, or of the tetrahedra they split into. */
+function gridBar(nx, tetrahedra) {
+  const id = (i, j, k) => 1 + i + (nx + 1) * (j + 3 * k), nodes = [], cells = [];
+  for (let k = 0; k < 2; k++) for (let j = 0; j < 3; j++) for (let i = 0; i <= nx; i++) nodes.push([id(i, j, k), i / nx, 0.1 * j, 0.1 * k]);
+  for (let j = 0; j < 2; j++) for (let i = 0; i < nx; i++) {
+    const c = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]].map(([a, b, d]) => id(i + a, j + b, d));
+    if (tetrahedra) for (const t of [[0, 1, 2, 6], [0, 2, 3, 6], [0, 3, 7, 6], [0, 7, 4, 6], [0, 4, 5, 6], [0, 5, 1, 6]]) cells.push(t.map((q) => c[q]));
+    else cells.push(c);
+  }
+  return blockMesh(nodes, cells, `Element3D${tetrahedra ? 4 : 8}N`, {});
+}
+
+/** Every solid element with every law it is offered for, one block sheared past yield: the force must be the one of the law. */
+async function verifyLaws(run) {
+  const { checks, add } = passChecks();
+  const { structural } = out("problemtype/builtins/structural.js");
+  const square = [[1, 0, 0, 0], [2, 1, 0, 0], [3, 1, 1, 0], [4, 0, 1, 0]], cube = [0, 1].flatMap((z) => square.map(([id, x, y]) => [id + 4 * z, x, y, z]));
+  const groups = { Fixed: (n) => n[2] === 0, Loaded: (n) => n[2] === 1 };
+  const meshes = {
+    2: { "2D4N": blockMesh(square, [[1, 2, 3, 4]], "Element2D4N", groups), "2D3N": blockMesh(square, [[1, 2, 3], [1, 3, 4]], "Element2D3N", groups) },
+    3: {
+      "3D8N": blockMesh(cube, [[1, 2, 3, 4, 5, 6, 7, 8]], "Element3D8N", groups),
+      "3D4N": blockMesh(cube, [[1, 2, 3, 7], [1, 3, 4, 7], [1, 4, 8, 7], [1, 8, 5, 7], [1, 5, 6, 7], [1, 6, 2, 7]], "Element3D4N", groups),
+    },
+  };
+  const formulations = structural.decl.sections.flatMap((x) => x.fields).find((f) => f.id === "elementBase").options.map((o) => o.value);
+  for (const law of structural.decl.materialLaws.filter((l) => ["Elastic", "Hyperelastic", "Plasticity", "Damage", "Viscous"].includes(l.group) && !l.id.endsWith("axisym"))) {
+    const inelastic = law.group === "Plasticity" || law.group === "Damage", ratios = {}, wrong = [];
+    // Shells and the 3D-only solid shell need meshes of their own.
+    for (const elementBase of formulations.filter((f) => law.when.oneOf.includes(f) && !f.startsWith("Shell") && !f.startsWith("SolidShell"))) {
+      for (const [shape, mesh] of Object.entries(meshes[law.domainSize])) {
+        const s = baseStructuralState();
+        Object.assign(s.values.problem, { solverType: "static", analysisType: "non_linear", elementBase, timeStep: 0.1, endTime: 0.95, maxIteration: 30 });
+        const parts = [["parts", "Parts", {}], ["displacement", "Fixed", { value: CLAMP, constrained: true }], ["displacement", "Loaded", { value: ["0.004*t", 0, 0], constrained: true }]];
+        s.assignments = parts.map(([conditionId, smpPath, values]) => ({ conditionId, smpPath, values }));
+        s.materials = [{ smpPath: "Parts", lawId: law.id, values: { YOUNG_MODULUS: 2.1e11, POISSON_RATIO: 0.3, YIELD_STRESS: 2.5e8, FRACTURE_ENERGY: 1e8 } }];
+        s.output = { ...s.output, controlType: "step", interval: 1, nodalVariables: ["DISPLACEMENT", "REACTION"] };
+        const label = `${elementBase} ${shape}`;
+        try {
+          const { model } = await lastVtkModel((await run(`laws-${law.id}-${elementBase}-${shape}`, mesh, s)).dir);
+          const field = nodalField(model, "REACTION"), top = law.domainSize === 2 ? [3, 4] : [3, 4, 7, 8];
+          const force = Math.abs(top.reduce((sum, id) => sum + nodalValue(model, "REACTION", id, 0), 0));
+          if (!field) throw new Error("no reactions");
+          ratios[label] = force / (inelastic ? 2.5e8 / Math.sqrt(3) : (2.1e11 / 2.6) * 0.004);
+          // The Kelvin law creeps up to its load; it only has to run.
+          if (law.id !== "viscous_kelvin_3d" && !(Math.abs(ratios[label] - 1) < 0.02)) wrong.push(label);
+        } catch (e) {
+          // The formulation has no element of this shape.
+          if (!/has no ".*" variant/.test(e.message)) wrong.push(`${label}: ${e.message.slice(0, 200)}`);
+        }
+      }
+    }
+    add(`${law.id}: ${Object.keys(ratios).length} element shapes give the force of the law`, wrong.length === 0 && Object.keys(ratios).length > 0, { lowest: Math.min(...Object.values(ratios)), highest: Math.max(...Object.values(ratios)), wrong });
+  }
+  return checks;
+}
+
+/** Every shell element with every law it is offered for: the tip of a strip must bend by FL³/3EI. */
+/**
+ * A beam of length 2 along Z (or X in 2D), clamped at both ends, with a load of 1000 N at
+ * midspan. `Left` and `Right` are its halves, each of two elements; the right
+ * half runs backwards, so an end is not where its elements start.
+ */
+async function verify131(run) {
+  const { checks, add } = passChecks();
+  const L = 2, P = 1000, I = 2e-6, EI = 2.1e11 * I, clamp = { value: CLAMP, constrained: true };
+  const nodes = [0, 0.5, 1, 1.5, 2].map((z, i) => [i + 1, 0, 0, z]), cells = [[1, 2], [2, 3], [4, 3], [5, 4]];
+  const half = (name, ids, elements) => `Begin SubModelPart ${name}\nBegin SubModelPartNodes\n${ids.join("\n")}\nEnd SubModelPartNodes\nBegin SubModelPartElements\n${elements.join("\n")}\nEnd SubModelPartElements\nEnd SubModelPart\n`;
+  const meshOf = (points, element) => blockMesh(points, cells, element, { Clamped: (n) => n[0] === 1 || n[0] === 5, Middle: (n) => n[0] === 3 }) + half("Left", [1, 2, 3], [1, 2]) + half("Right", [3, 4, 5], [3, 4]);
+  const solid = meshOf(nodes, "Element3D2N"), flat = meshOf(nodes.map((n) => [n[0], n[3], 0, 0]), "Element2D2N");
+  const solve = async (name, hinges, { direction = [0, -1, 0], elementBase = "CrLinearBeamElement", turning = true, plane = false } = {}) => {
+    const s = baseStructuralState();
+    Object.assign(s.values.problem, { solverType: "static", analysisType: "linear", elementBase });
+    s.assignments = [["parts", "Parts", {}], ["displacement", "Clamped", clamp], ...(turning ? [["rotation", "Clamped", clamp]] : []), ["pointLoad", "Middle", { modulus: P, direction }], ...hinges.map(([part, values]) => ["memberHinges", part, values])].map(([conditionId, smpPath, values]) => ({ conditionId, smpPath, values }));
+    const material = materialFor(elementBase, { I22: I, I33: I });
+    s.materials = [plane ? { ...material, lawId: "beam_2d" } : material];
+    s.output = { ...s.output, controlType: "step", interval: 1, nodalVariables: ["DISPLACEMENT", "ROTATION", "REACTION", "REACTION_MOMENT"] };
+    const { model } = await lastVtkModel((await run(`131-${name}`, plane ? flat : solid, s)).dir);
+    const k = direction[1] ? 1 : 0, about = plane ? 2 : direction[1] ? 0 : 1;
+    return { sag: Math.abs(nodalValue(model, "DISPLACEMENT", 3, k)), left: Math.abs(nodalValue(model, "REACTION_MOMENT", 1, about)), right: Math.abs(nodalValue(model, "REACTION_MOMENT", 5, about)) };
+  };
+  const near = (value, expected) => Math.abs(value / expected - 1) < 1e-3, zero = (value) => value < 1e-6 * P * L;
+  const PL3 = (P * L ** 3) / EI;
+  const rigid = await solve("rigid", []);
+  add("without hinges: PL/8 at both ends and PL³/192EI", near(rigid.left, (P * L) / 8) && near(rigid.right, (P * L) / 8) && near(rigid.sag, PL3 / 192), rigid);
+  for (const [name, direction, axes] of [["about both axes, load down", [0, -1, 0], "both"], ["about both axes, load sideways", [-1, 0, 0], "both"]]) {
+    const high = await solve(`high-${axes}-${direction[1] ? "y" : "z"}`, [["Parts", { ends: "high", axes }]], { direction });
+    add(`hinged at the higher end ${name}: no moment there, 3PL/16 at the other and 7PL³/768EI`, zero(high.right) && near(high.left, (3 * P * L) / 16) && near(high.sag, (7 * PL3) / 768), high);
+  }
+  const low = await solve("low", [["Parts", { ends: "low" }]]);
+  add("hinged at the lower end: the mirror image", zero(low.left) && near(low.right, (3 * P * L) / 16) && near(low.sag, (7 * PL3) / 768), low);
+  const both = await solve("both", [["Parts", { ends: "both" }]]);
+  add("hinged at both ends: no moments and PL³/48EI", zero(both.left) && zero(both.right) && near(both.sag, PL3 / 48), both);
+  const middle = await solve("middle", [["Left", { ends: "high" }]]);
+  add("hinged at midspan: two cantilevers, PL/4 and PL³/48EI", near(middle.left, (P * L) / 4) && near(middle.right, (P * L) / 4) && near(middle.sag, PL3 / 48), middle);
+  // With the default axes of a beam along Z, local y is global Y and local z is global -X.
+  const plane = await solve("plane", [["Parts", { ends: "high" }]], { plane: true });
+  add("the same in 2D", zero(plane.right) && near(plane.left, (3 * P * L) / 16) && near(plane.sag, (7 * PL3) / 768), plane);
+  const oneAxis = [];
+  for (const [axes, direction, free] of [["z", [0, -1, 0], true], ["z", [-1, 0, 0], false], ["y", [-1, 0, 0], true], ["y", [0, -1, 0], false]]) {
+    const one = await solve(`one-${axes}-${direction[1] ? "y" : "z"}`, [["Parts", { ends: "high", axes }]], { direction });
+    oneAxis.push({ axes, direction, free, ...one, ok: free ? zero(one.right) : near(one.right, (P * L) / 8) });
+  }
+  add("a hinge about one local axis stays stiff about the other", oneAxis.every((x) => x.ok), oneAxis);
+  const refusal = async (...args) => { try { await solve(...args); return "it ran"; } catch (e) { return e.message; } };
+  const spinning = await refusal("spinning", [["Left", { ends: "high" }], ["Right", { ends: "low" }]]);
+  add("a node hinged from both sides is refused by name", /not stable: Node 3 .*can turn about/.test(spinning), spinning.slice(0, 300));
+  const folding = await refusal("folding", [["Left", { ends: "high" }]], { turning: false });
+  add("a beam on two pins with a hinge at midspan is refused", /not stable: Node \d/.test(folding), folding.slice(0, 300));
+  const ignored = await refusal("ignored", [["Parts", { ends: "high" }]], { elementBase: "CrBeamElement" });
+  add("a beam element that ignores hinges is refused", /Kratos ignores them/.test(ignored), ignored.slice(0, 300));
+  return checks;
+}
+
+async function verifyAxisymmetric(run) {
+  const { checks, add } = passChecks();
+  const a = 1, b = 2, L = 1, n = 12, E = 2.1e11, nu = 0.3, area = Math.PI * (b * b - a * a), id = (i, j) => 1 + i + (n + 1) * j;
+  const range = [...Array(n + 1).keys()], cells = range.slice(0, n);
+  const lines = { Bottom: cells.map((i) => [id(i, 0), id(i + 1, 0)]), Top: cells.map((i) => [id(i + 1, n), id(i, n)]), Inner: cells.map((j) => [id(0, j + 1), id(0, j)]), Edge: [] };
+  const nodesOf = { Parts: range.flatMap((j) => range.map((i) => id(i, j))), Edge: [id(n, n)] };
+  let next = 1;
+  const conditions = [], parts = [];
+  for (const [name, list] of [["Parts", []], ...Object.entries(lines)]) {
+    const ids = list.map((c) => (conditions.push(`${next} 0 ${c.join(" ")}`), next++));
+    const nodes = nodesOf[name] ?? [...new Set(list.flat())].sort((p, q) => p - q);
+    parts.push(`Begin SubModelPart ${name}`, "Begin SubModelPartNodes", ...nodes, "End SubModelPartNodes", "Begin SubModelPartElements", ...(name === "Parts" ? range.slice(0, n).flatMap((j) => cells.map((i) => 1 + i + n * j)) : []), "End SubModelPartElements", "Begin SubModelPartConditions", ...ids, "End SubModelPartConditions", "End SubModelPart");
+  }
+  const mesh = ["Begin Properties 0", "End Properties", "Begin Nodes", ...range.flatMap((j) => range.map((i) => `${id(i, j)} ${a + ((b - a) * i) / n} ${(L * j) / n} 0`)), "End Nodes", "Begin Elements Element2D4N", ...cells.flatMap((j) => cells.map((i) => `${1 + i + n * j} 0 ${id(i, j)} ${id(i + 1, j)} ${id(i + 1, j + 1)} ${id(i, j + 1)}`)), "End Elements", "Begin Conditions LineCondition2D2N", ...conditions, "End Conditions", ...parts, ""].join("\n");
+  const solve = async (name, conditionId, smpPath, values) => {
+    const s = baseStructuralState();
+    Object.assign(s.values.problem, { solverType: "static", analysisType: "linear", elementBase: "AxisymSmallDisplacementElement" });
+    s.assignments = [["parts", "Parts", {}], ["displacement", "Bottom", { value: [null, 0, null], constrained: true }], [conditionId, smpPath, values]].map(([c, part, v]) => ({ conditionId: c, smpPath: part, values: v }));
+    s.materials = [{ smpPath: "Parts", lawId: "linear_elastic_axisym", values: { DENSITY: 7850, YOUNG_MODULUS: E, POISSON_RATIO: nu } }];
+    s.output = { ...s.output, controlType: "step", interval: 1, nodalVariables: ["DISPLACEMENT", "REACTION"] };
+    const { model } = await lastVtkModel((await run(`axisymmetric-${name}`, mesh, s)).dir);
+    return { u: (node, axis) => nodalValue(model, "DISPLACEMENT", node, axis), held: -range.reduce((sum, i) => sum + nodalValue(model, "REACTION", id(i, 0), 1), 0) };
+  };
+  const near = (value, expected, tolerance = 1e-3) => Math.abs(value / expected - 1) < tolerance;
+  const q = 1e6, pull = await solve("line", "lineLoad", "Top", { modulus: q, direction: [0, 1, 0] });
+  add("a line load pulls with q times the swept area, and stretches the pipe by qL/E", near(pull.held, q * area) && near(pull.u(id(0, n), 1), (q * L) / E), { force: pull.held, expected: q * area, stretch: pull.u(id(0, n), 1) });
+  const total = await solve("total", "lineLoad", "Top", { modulus: 5e6, direction: [0, 1, 0], loadMode: "total" });
+  add("a total force is the force on the whole circumference", near(total.held, 5e6), { force: total.held, expected: 5e6 });
+  const p = 1e6, lame = ((p * a) / E) * ((a * a + b * b) / (b * b - a * a) + nu), burst = await solve("pressure", "lineLoad", "Inner", { modulus: p, direction: [1, 0, 0] });
+  add("inner pressure widens the bore as Lamé's solution says", near(burst.u(id(0, n), 0), lame, 0.01), { widening: burst.u(id(0, n), 0), expected: lame });
+  const ring = await solve("ring", "pointLoad", "Edge", { modulus: 1000, direction: [0, 1, 0] });
+  add("a point load is a ring load per metre of circumference", near(ring.held, 1000 * 2 * Math.PI * b), { force: ring.held, expected: 1000 * 2 * Math.PI * b });
+  return checks;
+}
+
+async function verifyShells(run) {
+  const { checks, add } = passChecks();
+  const { structural } = out("problemtype/builtins/structural.js");
+  const L = 1, b = 0.1, h = 0.02, E = 2.1e11, F = 20, n = 10;
+  const nodes = Array.from({ length: n + 1 }, (_, i) => [[2 * i + 1, 0, 0, i / n], [2 * i + 2, b, 0, i / n]]).flat();
+  const quads = Array.from({ length: n }, (_, i) => [2 * i + 1, 2 * i + 2, 2 * i + 4, 2 * i + 3]);
+  const groups = { Fixed: (x) => x[3] === 0, Tip: (x) => x[3] === 1 };
+  const meshes = { "3D3N": blockMesh(nodes, quads.flatMap(([p, q, r, s]) => [[p, q, r], [p, r, s]]), "Element3D3N", groups), "3D4N": blockMesh(nodes, quads, "Element3D4N", groups) };
+  const formulations = structural.decl.sections.flatMap((x) => x.fields).find((f) => f.id === "elementBase").options.map((o) => o.value).filter((f) => /Shell/.test(f) && !f.startsWith("SolidShell"));
+  const laws = structural.decl.materialLaws.filter((l) => l.id !== "laminate" && l.group !== "Thermal");
+  for (const elementBase of formulations) {
+    for (const [shape, mesh] of Object.entries(meshes)) {
+      const ratios = {}, refused = [], wrong = [];
+      for (const law of laws.filter((l) => l.when.oneOf.includes(elementBase))) {
+        const s = baseStructuralState();
+        Object.assign(s.values.problem, { solverType: "static", analysisType: "linear", elementBase });
+        s.assignments = [["parts", "Parts", {}], ["displacement", "Fixed", { value: CLAMP, constrained: true }], ["rotation", "Fixed", { value: CLAMP, constrained: true }], ["pointLoad", "Tip", { modulus: F / 2, direction: [0, 1, 0] }]].map(([conditionId, smpPath, values]) => ({ conditionId, smpPath, values }));
+        s.materials = [{ smpPath: "Parts", lawId: law.id, values: { ...STEEL, THICKNESS: h, YIELD_STRESS: 2.5e8, FRACTURE_ENERGY: 1e8 } }];
+        s.output = { ...s.output, controlType: "step", interval: 1, nodalVariables: ["DISPLACEMENT"] };
+        try {
+          const { model } = await lastVtkModel((await run(`shells-${elementBase}-${shape}-${law.id}`, mesh, s)).dir);
+          ratios[law.id] = nodalValue(model, "DISPLACEMENT", 2 * n + 1, 1) / ((4 * F * L ** 3) / (E * b * h ** 3));
+          if (!(Math.abs(ratios[law.id] - 1) < 0.02)) wrong.push(law.id);
+        } catch (e) {
+          if (/has no ".*" variant/.test(e.message)) continue;
+          if (/need a (shell|plane stress) law/.test(e.message)) refused.push(law.id);
+          else wrong.push(`${law.id}: ${e.message.slice(0, 160)}`);
+        }
+      }
+      if (Object.keys(ratios).length + wrong.length + refused.length > 0) add(`${elementBase} ${shape}: every law it takes bends a strip by FL³/3EI`, wrong.length === 0 && Object.keys(ratios).length > 0, { ratios, refused, wrong });
+    }
+  }
+  return checks;
+}
+
+/** In a linear analysis a pressure does not turn with its face: pressing on the end of a bar leaves its bending as it was. */
+async function verifyPressure(run) {
+  const { checks, add } = passChecks();
+  const n = 20, h = 0.05, p = 5e7;
+  const quads = Array.from({ length: n }, (_, i) => [2 * i + 1, 2 * i + 3, 2 * i + 4, 2 * i + 2]);
+  const flat = Array.from({ length: n + 1 }, (_, i) => [[2 * i + 1, i / n, 0, 0], [2 * i + 2, i / n, h, 0]]).flat();
+  const up = 2 * n + 2, groups = { Fixed: (x) => x[1] === 0, Side: (x) => x[1] === 1 };
+  const end = (face, name) => `Begin Conditions ${name}\n1 0 ${face.join(" ")}\nEnd Conditions\nBegin SubModelPart End\nBegin SubModelPartNodes\n${face.join("\n")}\nEnd SubModelPartNodes\nBegin SubModelPartConditions\n1\nEnd SubModelPartConditions\nEnd SubModelPart\n`;
+  const [a, b] = [2 * n + 1, 2 * n + 2];
+  const cases = {
+    "plane bar": { law: "linear_elastic_plane_stress", nodes: [a, b], mesh: blockMesh(flat, quads, "Element2D4N", groups) + end([a, b], "LineCondition2D2N") },
+    "solid bar": {
+      law: "linear_elastic_3d", nodes: [a, b, a + up, b + up],
+      mesh: blockMesh([...flat, ...flat.map(([id, x, y]) => [id + up, x, y, h])], quads.map((q) => [...q, ...q.map((id) => id + up)]), "Element3D8N", groups) + end([a, b, b + up, a + up], "SurfaceCondition3D4N"),
+    },
+  };
+  for (const [label, c] of Object.entries(cases)) {
+    const bend = {};
+    for (const pressure of [0, p, -p]) {
+      const s = baseStructuralState();
+      Object.assign(s.values.problem, { solverType: "static", analysisType: "linear", elementBase: "SmallDisplacementElement" });
+      s.assignments = [["parts", "Parts", {}], ["displacement", "Fixed", { value: CLAMP, constrained: true }], ["pointLoad", "Side", { modulus: 1000, direction: [0, 1, 0] }], ...(pressure ? [["surfacePressure", "End", { value: pressure }]] : [])].map(([conditionId, smpPath, values]) => ({ conditionId, smpPath, values }));
+      s.materials = [{ smpPath: "Parts", lawId: c.law, values: { ...STEEL, THICKNESS: h } }];
+      s.output = { ...s.output, controlType: "step", interval: 1, nodalVariables: ["DISPLACEMENT"] };
+      const { model } = await lastVtkModel((await run(`pressure-${label.replace(" ", "-")}-${pressure}`, c.mesh, s)).dir);
+      bend[pressure] = c.nodes.reduce((sum, id) => sum + nodalValue(model, "DISPLACEMENT", id, 1), 0) / c.nodes.length;
+    }
+    add(`${label}: a pressure on its end leaves its sideways bending as it was`, bend[0] > 0 && [p, -p].every((q) => Math.abs(bend[q] / bend[0] - 1) < 1e-5), bend);
+  }
+  return checks;
+}
+
 async function main() {
   let opts;
   try {
@@ -1670,7 +2461,7 @@ async function main() {
     process.exitCode = 2;
     return;
   }
-  const runners = { "56": verify56, "89": verify89, "92": verify92, "95": verify95, "96": verify96, "98": verify98, "99": verify99, "103": verify103, "107": verify107, "110": verify110 };
+  const runners = { "56": verify56, "89": verify89, "92": verify92, "95": verify95, "96": verify96, "98": verify98, "99": verify99, "103": verify103, "107": verify107, "110": verify110, "120": verify120, "131": verify131, "154": verify154, "155": verify155, "158": verify158, "159": verify159, axisymmetric: verifyAxisymmetric, pressure: verifyPressure, shells: verifyShells, laws: verifyLaws };
   const run = makeRunner({ ...opts, python }, root);
   const ctx = {
     root,

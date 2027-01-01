@@ -11,9 +11,12 @@ import { embeddedFluid } from "./embeddedFluid";
 import { rans } from "./rans";
 import { twoFluids } from "./twoFluids";
 import { freeSurface } from "./freeSurface";
+import { electrostatics } from "./electrostatics";
+import { jouleHeating } from "./jouleHeating";
 import { buoyancy } from "./buoyancy";
 import { fsi } from "./fsi";
 import { cosim } from "./cosim";
+import { demStructure } from "./demStructure";
 import { conjugateHeatTransfer } from "./conjugateHeatTransfer";
 import { thermoMechanical } from "./thermoMechanical";
 import { flowgraph } from "./flowgraph";
@@ -40,11 +43,14 @@ export const BUILTIN_PROBLEMTYPES: ProblemtypeRuntime[] = [
   potentialFlow,
   shallowWater,
   convectionDiffusion,
+  electrostatics,
+  jouleHeating,
   buoyancy,
   conjugateHeatTransfer,
   thermoMechanical,
   fsi,
   cosim,
+  demStructure,
   romStructural,
   romThermal,
   romFluid,
