@@ -1845,7 +1845,7 @@ index 4c760ac..e648c72 100644
        ]
      },
 @@ -1076,7 +1568,7 @@
-     "vtkwasm:fetch": "node scripts/vtk-wasm/fetch.mjs --candidate latest-9.7.20261220",
+     "vtkwasm:fetch": "node scripts/vtk-wasm/fetch.mjs --candidate latest-9.7.20261227",
      "vtkwasm:prepare": "node scripts/vtk-wasm/prepare-assets.mjs",
      "build:tests": "tsc -p ./tsconfig.test.json",
 -    "test": "npm run build:tests && node --test \"out/test/**/*.test.js\"",
