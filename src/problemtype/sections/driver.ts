@@ -1,3 +1,4 @@
+import { sectionRecord } from "../beamSection";
 import type { GenContext } from "../types";
 
 // VTK cell averages lose the variation between integration points. Keep the
@@ -12,6 +13,8 @@ export function beamDriver(driver: string, ctx: Pick<GenContext, "domainSize" | 
   const sections = ctx.materials.map((m) => ({
     name: m.smpPath,
     design: m.values.sectionDesign ? JSON.parse(String(m.values.sectionDesign)) : null,
+    ...sectionRecord(m.values),
+    ...(typeof m.values.YOUNG_MODULUS === "number" ? { young: m.values.YOUNG_MODULUS } : {}),
   }));
   const header = JSON.stringify(JSON.stringify({ version: 1, form, dimension: d, sections }));
   const hook = `
@@ -43,6 +46,14 @@ export function beamDriver(driver: string, ctx: Pick<GenContext, "domainSize" | 
             axes = ${d === 2 ? '["z" if i in indices else "" for i in (2, 5)]' : '["".join(axis for i,axis in ((4,"y"), (5,"z")) if offset+i in indices) for offset in (0, 6)]'}
             if any(axes):
                 frame["members"][-1]["releasedAxes"] = axes` : "";
+  // Without an axis in the mesh, CrLinear takes the one the readers assume.
+  // Linear Timoshenko takes global Y, or Z for a member along Y.
+  const axisData = d === 2 ? "" : String.raw`
+        if el.Has(local_axis):
+            frame["members"][-1]["axis2"] = list(el.GetValue(local_axis))${normalizeMy ? String.raw`
+        else:
+            a, b = [(n.X0, n.Y0, n.Z0) for n in nodes]
+            frame["members"][-1]["axis2"] = [0., 0., 1.] if abs(b[0]-a[0]) + abs(b[2]-a[2]) < 1e-6*abs(b[1]-a[1]) else [0., 1., 0.]` : ""}`;
   const helpers = String.raw`
 _BEAM_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "beam-results.jsonl")
 _BEAM_HEADER = json.loads(${header})
@@ -64,7 +75,7 @@ def _beam_start():
 
 def _beam_write(part):
     km = KratosMultiphysics
-    info = part.ProcessInfo${staticLinear ? '\n    condensed = km.KratosGlobals.GetVariable("CONDENSED_DOF_LIST")' : ""}
+    info = part.ProcessInfo${staticLinear ? '\n    condensed = km.KratosGlobals.GetVariable("CONDENSED_DOF_LIST")' : ""}${d === 3 ? '\n    local_axis = km.KratosGlobals.GetVariable("LOCAL_AXIS_2")' : ""}
     frame = {"step": int(info[km.STEP]), "time": float(info[km.TIME]), "members": []}
     for el in part.Elements:
         nodes = list(el.GetNodes())
@@ -93,7 +104,7 @@ def _beam_write(part):
             "nodes": [{"id": n.Id, "x": [n.X0,n.Y0,n.Z0], "u": list(n.GetSolutionStepValue(km.DISPLACEMENT)),
                        "r": list(n.GetSolutionStepValue(km.ROTATION))} for n in nodes],
             "samples": [{"x":list(x), "values":[v[i] for v in forces]} for i,x in enumerate(points)]
-        })${releaseData}
+        })${axisData}${releaseData}
     if frame["members"]:
         with open(_BEAM_PATH, "a", encoding="utf-8") as file:
             file.write(json.dumps(frame,allow_nan=False)+"\n")

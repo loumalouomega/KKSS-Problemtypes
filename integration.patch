@@ -1,5 +1,5 @@
 diff --git b/README.md a/README.md
-index 34de3f69..4273c321 100644
+index d5d1623..929dcf4 100644
 --- b/README.md
 +++ a/README.md
 @@ -24,6 +24,8 @@ It is fully self-contained — a TypeScript parser backed by a bundled Rust/WASM
@@ -74,8 +74,8 @@ index 34de3f69..4273c321 100644
  #### Record a video
  
  ![The Record panel, set to capture a 24-frame camera turntable as a WebM video](https://raw.githubusercontent.com/loumalouomega/VSCode-MDPA-Preview/master/images/video-record.png)
-@@ -368,7 +388,7 @@ or in a generic client config:
- | `beam_section` | Analyse a bonded linear elastic section. Supply version 1, name, size (mesh spacing mm), materials [{name,E (MPa),nu,density (kg/m³)}], regions [{outline:[[z,y],…] in mm, optional holes, material:zero-based index}]. Returns mm/N section properties and SI beam material values. |
+@@ -369,7 +389,7 @@ or in a generic client config:
+ | `steel_member_check` | Check the steel members of solved beam runs to EN 1993-1-1:2005. Reads beam-results.jsonl (written by beam cases) and gives every member a utilisation with its governing check, position and load combination: the section under axial force, shear, torsion and bending together (6.2), flexural buckling (6.3.1) and compression with bending (6.3.3, Annex B, lateral-torsional buckling taken as prevented). For I, H, U, round and rectangular tubes and bars of section class 1 to 3. Class 4, angles, curved members, other materials and members without section dimensions or grade are refused by name. Each result has its formula and inputs; `notChecked` lists what is left out, always including lateral-torsional buckling where it can occur. A member is the elements in line with one section. Buckling lengths default to the member length, which is too short for a frame that can sway. `combinations` is one per line ("ULS 1: 1.35*G + 1.5*Q") or [{id, factors}] over the load cases: the named cases or steps of a run ("Step 1") or the `name` of a run in `runs`, which then counts with its last step or `frame`; without it each case is checked alone. Forces are added linearly, so large-displacement runs cannot be factored. A check aid, not an engineer's verification. Read-only; .csv outputPath writes one row per member. |
  | `plot_table_read` | Inspect a CSV/TSV table, or the member forces of a beam run (beam-results.jsonl: one row per station with frame, member, element, distance along the member and N, Vy, Mz and so on; options.frame picks one), without a mesh: delimiter/header correction, explicit numeric columns and supplied units, missing/nonfinite values as gaps. SHA-256 source revision and diagnostics; JSON defaults to 100 rows, max 10000. |
  | `plot_dataset` | Evaluate a version-1 scientific plot recipe with table/inline/mesh/history/probe/region sources. Thirteen families include line/step/area, pure scatter, bubble, bars, pie/doughnut, histogram/box, masked heatmap/contour and polar (X = angle in presentation.angleUnit deg or rad, Y = radius). Pie/doughnut require an explicit category statistic and nonnegative weights with a finite positive total; host-computed shares are returned, without claiming disjoint physical regions. Bubble requires an explicit numeric size column; missing/negative/zero sizes are not drawn. Regional entity reductions, reaction sums/moments, boundary scalar means/integrals, pressure forces/moments and vector flux share the UI's read-only quadrature, with explicit associations, normals, moment origin, thickness/density and coverage. Ordered numerical transforms (including explicit gap-aware `resample` linear/nearest/step), reference alignment and explicit masked gridding. Probe timeStep is a captured frame index; followTimeline is UI intent and never discovers an active preview. Shared cancellable host worker; styling is ignored numerically. Bounded JSON or CSV plus .kratosplot.json with ALL derived/original values and provenance; physical units/time are not inferred. Optional cacheDir (or the KRATOS_PLOT_CACHE_DIR environment variable) enables a bounded on-disk cache of mesh/probe/region/history/table and verified run-bound extractions keyed by source, companion and timeline content revisions; a changed or missing file is a miss, a settled unchanged root skips readdir/rehashing through the stat shortcut, run-bound hits still verify receipt/source/companion revisions before and after use, and the cache never serves a stale or live-snapshot extraction. |
 -| `plot_preset` | Build a named plot recipe and optionally evaluate it. Presets: profileComparison (one line sampled on several results, runs or time steps: params.results [{path, timeStep?, label?, run?}], variable, points (XYZ polyline), optional samples, component/components (field width, needed for magnitude), reference {path, x, y, label?, units?} (a CSV/TSV whose x is arc length) and baseline (result index or "reference"); evaluation returns comparisons with L2 (RMS over the shared arc length), max/mean absolute difference and relative L2; gaps are excluded, never zero) fieldDistribution (histogram of one component or the magnitude of a Nodal/Elemental/Conditional field over the mesh entities or one SubModelPart at the current frame; params.components is the field width, entities the field does not cover are excluded and reported, never zero) sectionComparison (a field's boundaryMean/mean over time for two or more SubModelParts, history scope; differences are not derived; an optional pressureDensity in kg/m³ converts a field recording SI kinematic pressure to Pa, never inferred) volumeTotal (sum of a scalar Elemental field times element length/area/volume, per SubModelPart or whole mesh; elements without a value or measure are excluded and reported, never zero) tensorComponents (one curve per component index of a tensor/vector field over time for a SubModelPart; named by index only, no Voigt or invariant meaning inferred), tensorInvariants (trace, hydrostatic, vonMises, j2, deviatoricNorm, principalMax/Mid/Min, maxShear of a tensor field over time for a SubModelPart; params.layout is REQUIRED and never inferred: "full3x3" (row-major xx,xy,xz,yx,yy,yz,zx,zy,zz), "full2x2", or explicit indices {xx,yy,zz?,xy,yz?,xz?} for a Voigt-style order; missing zz/yz/xz are zero (plane problem); shear "engineering" halves off-diagonals; operation mean/min/max; a non-finite row is a gap), heatFluxBalance (flux of a supplied nodal heat-flux vector through boundary SubModelParts over time; positive is out of the domain, no conductivity or gradient inferred), tableRelationship (one supplied table column against another, e.g. load vs displacement; x/y are the importer's column ids c0, c1, … in file order as shown by plot_table_read; units only as supplied), worstUtilisation (bar chart of the worst/maximum UTILISATION per SubModelPart; params.regions is a non-empty list of SubModelPart names, optional variable/kind/timeStep; evaluation also reports worstPart) memberForces (shear, axial force or bending moment along beam members: params.path is the run's beam-results.jsonl, component N\|Vy\|Mz and in space also Vz\|T\|My, optional frame (from 1, default last) and member (one run of connected members); values at member ends are extended from the saved stations of that member and marked as such, and the diagnostics name the largest value and where it is). With evaluate (or a threshold) the recipe runs through the same worker as plot_dataset. threshold applies a user-supplied limit and direction to the evaluated curves: equality is not a violation and gaps are counted separately, never passed or failed. With differences ([{from, to}] series ids) an evaluated run also reports from − to at exactly matching x (unmatched x or a gap is a gap; differing units are refused). Without evaluate it returns only the validated recipe for plot_dataset. |
@@ -83,7 +83,7 @@ index 34de3f69..4273c321 100644
  | `plot_runs` | Discover existing saved/tracked runs from explicit execution-receipt/latest-run-sidecar/user-supplied `.kkss-legacy-evidence.json` paths or directories (directory and immediate child run directories only; bounded scan; legacy evidence files are handled only when explicitly named). Reuses the existing run store; never infers ownership from matching filenames or an active case. Live/uncertain runs and legacy shared-output sidecars remain unresolved. Listed terminal isolated results must pass plot_run_bind before claiming ownership; explicit legacy evidence lists its recorded results as verifiable subject to plot_run_bind matching their recorded revisions. |
  | `plot_run_bind` | Pin a recorded result of an observed terminal isolated run. recordPath may name an existing `.kkss-execution.json` receipt (or a user-supplied `.kkss-legacy-evidence.json` version-1 evidence document). Verifies owning job/request/study IDs, source mesh, selected filename rank/timeline/subparts and recursive result companions by SHA-256. OpenFOAM, Elmer and MFEM directory-backed results additionally require a frozen complete inventoryRevision covering files, directory paths and timeline; marker/file hashes alone are refused. Legacy evidence requires its declared evidence source, terminal state, mesh revision and result/result-companion revisions inside its directory and never upgrades evidence from current bytes. Refuses missing/changed revisions, linked case dependencies, outside results and unsupported inventories. Returns the run binding for a mesh/history/probe/region plot source; collection verifies it before and after reading. Does not create a run or rewrite provenance. |
  | `plot_run_resolve` | Explicit ownership resolution for one result path. status "verified" only with a recordPath naming an existing .kkss-execution.json receipt or a complete user-supplied .kkss-legacy-evidence.json whose recorded run/owner/request IDs, source mesh and result/companion revisions still verify (returns the same binding as plot_run_bind). status "unverified" for a run without a receipt/evidence, a latest-run .kratosrun.json sidecar or no record: returns only a present-state snapshot revision, explicitly NOT ownership, which cannot be used as a run binding. status "unresolved" when a receipt/evidence file exists but is stale, reused, incomplete, malformed, non-terminal or lacks revisions, or the source cannot be read. Read-only; never scans for receipts and never infers past ownership from current bytes, paths, frame indices or entity IDs. |
-@@ -379,7 +399,7 @@ or in a generic client config:
+@@ -380,7 +400,7 @@ or in a generic client config:
  | `mesh_info` | An OpenFOAM `.foam` reply lists `lagrangianClouds`; create the empty `<case>/<cloud>.foamcloud` marker it names and open that with any mesh tool: particles, their parcel fields and RADIUS = d/2, stepping its time directories. Parse a mesh file and summarize it: node/element/condition counts, bounds, entity blocks, the SubModelPart tree, data fields, parser diagnostics, and — for a multi-step mesh (Exodus, GiD, XDMF, OpenFOAM time directories) — the selected step and every available time value. Six sections appear only when the mesh has the thing they describe, so an ordinary mesh's report is unchanged: `properties` (an .mdpa's parsed `Begin Properties` values — the id space blocks[].propertyIds points into, so a cell's material or section can be resolved without reading the file), `constraints` (an .mdpa's parsed `Begin Constraints` blocks — Kratos master/slave constraints: per block its name, variables, row count and id range, plus `verbatimRows` for rows this extension could not decompose and `undefinedIds` for constraint ids a SubModelPart lists that no block defines, which is a file Kratos cannot read back), `source` (a MED file's own mesh name, description and units — coordinate, time and per-field, when the file actually sets them), `spheres` (one-node/particle cells: how many, whether they carry a RADIUS, and a suggested one if not), and `beams` (line cells: `sectioned` counts those resolving a CROSS_AREA, while the stricter `elementsSectioned` counts only Elements — a mesh where the two differ sharply is usually a 2D boundary skin sharing a structural part's properties, not a frame), and `isolatedNodes` (nodes referenced by no cell connectivity — connectivity-only, so a node listed in a SubModelPart but in no block still counts: `count` plus the `ids`, capped at 1000 with `truncated: true` when capped). Pass `summary: true` to report the file shape WITHOUT parsing it, for every supported format, with an explicit `cost` saying what that took. When the mesh carries a `<stem>.kratosrules.json` sidecar (roadmap item 66), a `ruleParts` section lists each rule-defined SubModelPart with its rule, whether it is in the mesh, its live membership counts, an `empty` flag when the rule currently matches nothing, and the stored `lastEvaluation`. |
  | `mesh_quality` | Compute geometric mesh-quality metrics (edge ratio, min/max angle, size gradation) with Kratos-default thresholds; returns per-metric statistics, band percentages, and the worst element ids, plus a `watertight` section counting the boundary's holes (boundaryEdges), non-manifold junctions (nonManifoldEdges), inconsistently wound face pairs and zero-area faces — the counts rather than a bare flag, since three boundary edges is a pinhole and three thousand is an open surface. A `surfaceDefects` section says WHERE, for the mesh's own triangle/quad cells: the node-id pairs of hole-rim (boundaryEdges) and non-manifold edges, and the ids of faces wound against a neighbour or of zero area, each capped at defectLimit with the true total beside it (surfaceCellCount 0 = nothing to check; a solid's boundary is not a surface a repair changes). Fix them with mesh_transform's repairSurface op. |
  | `mesh_formula_preview` | Evaluate a field-calculator formula over a mesh's fields with its units checked, without changing anything. `units` maps a name (a field, a vector field's own name or one of its _x/_y/_z components, x/y/z, or a global) to a unit such as "MPa", or a new name to a number with a unit such as "250 MPa", which makes it a constant of the formula. Fields that record their own dimensions need no entry. Inputs are converted to SI; adding or comparing different kinds of quantity is refused; `units` is "unchecked" and `missingUnits` names what has none when any name is unstated. Celsius and Fahrenheit are refused. Returns the count, min and max of the SI result. The fieldCalc operation of mesh_transform takes the same `units`. |
@@ -92,7 +92,7 @@ index 34de3f69..4273c321 100644
  | `mesh_flow_balance` | Signed boundary flow balance of a solved mesh: the volumetric flux integral(u . n dA) through each named SubModelPart of Conditions (`sections`), the area-weighted mean of a nodal pressure on each, the net flux and imbalance across them, and an optional pressure drop between two sections. Positive flux is OUT of the domain, so an inlet reads negative and a balanced set of boundaries sums to zero. `imbalance` = net / max(total inflow, total outflow), null with a stated reason when there is no flow. This is a true flux integral, not mesh_field_integrate's measure-weighted total: each facet is fan-triangulated and contributes mean(corner velocity) . area vector, exact for a linear field, over corner nodes only. `orientation` "outward" (default) flips each facet's normal away from the single Element it belongs to — a facet with no adjacent Element, or shared by two (internal), is counted and EXCLUDED, never guessed; "winding" trusts the Conditions' own node order. A facet with a corner lacking a value is a gap: excluded from that quantity and reported as uncovered area, never read as 0. A 2D mesh (line Conditions bounding surface Elements) gives flux PER UNIT DEPTH, stated in `fluxUnit`. Mass flux exists only when you pass an explicit positive `density`. `pressureDrop` {from,to} (section names) reports mean(from) - mean(to) of the pressure field in its OWN units and gauge/absolute reference; it is unavailable, with a reason, when either section has no pressure. `pressureDensity` (a positive kg/m³, never inferred and never falling back to `density`) additionally reports the means and the drop scaled to Pa, but only when the pressure field's dimensions are exactly kinematic pressure [m²/s²] — an unknown, already-Pa or other dimension reports the conversion as unavailable with the reason; `pressureReference` (gauge/absolute) only labels it. `velocity` (default VELOCITY, a 2- or 3-component NODAL vector) and `pressure` (default PRESSURE, a nodal scalar): an absent default is a warning, an absent explicit name is an error. With allSteps it repeats over every step of the time series (a step that fails to parse is recorded and skipped, never fatal). outputPath writes a .csv (per section for one step; one row per step with allSteps). Read-only. |
  | `case_evaluate_quantity` | Evaluate one explicitly selected scalar from a solver result and return a version-1 review record bound to the run id and result-file content revision. Select the field, location, component, region, time step, reduction and unit; units are required and never guessed. Uses the mesh parser's existing field and reduction routines, reads without modifying the result, and leaves missing/non-finite values null. |
  | `mesh_intersections` | Where a SURFACE mesh (triangles/quads; a solid is refused — extract its boundary with mesh_extract_skin) intersects ITSELF, or with otherPath where two surfaces interpenetrate or touch, by exact triangle-triangle tests (meshio++ &gt;= 18.0.0). Returns clean (true = none), the number of facet pairs / triangle pairs / coplanar pairs / intersection segments, and the entity ids of the facets involved per kind (capped by idLimit; the totals are not). Read-only; to WRITE the intersection curve as a line mesh use mesh_derive kind findIntersections, and to select the offending facets in the viewer use the Mesh-analysis panel. The fix for a self-intersecting surface is not automatic: repair it (mesh_transform repairSurface) or remesh it. |
-@@ -425,8 +445,31 @@ or in a generic client config:
+@@ -427,8 +447,31 @@ or in a generic client config:
  | `companion_export_dataset` | Export existing run results or explicit mesh files as a streaming dataset (parquet, zarr or hdf5) through the optional meshioplusplus Python companion (`write_dataset`, one mesh in memory at a time). Supply paths, a pattern or resultPath; resultPath with a verified `run` binding verifies receipt/source/companion revisions before and after export and labels ownership verified, while without a binding ownership is explicitly unverified. Refuses an existing output, output overwriting/inside a source or the verified run directory, and missing dependencies named by package (pyarrow, zarr&gt;=3, h5py); returns manifest columns/entry count, storage, warnings, elapsed time and peak RSS. |
  | `companion_mesh_convert` | Convert a mesh through the optional Python companion, including Python-only formats (.pmsh, .zarr, .usd/.usda/.usdc) and other meshioplusplus formats. Uses companionPython, $MDPA_PYTHON_COMPANION or the platform default. Refuses an existing output or output inside its input, reports missing dependencies by package name, mesh counts, conversion warnings, storage, elapsed time and peak RSS. File transformation only; not a solver-run ownership claim. |
  | `companion_compare_prediction` | Load a predicted field from a separate result/dataset path and compare it with a solver result field: the reference is labelled solver-output and the prediction is labelled predicted (never solver output), with model metadata, entity-ID-matched comparison metrics (bias, MAE, RMSE, max absolute error, relative L2, R²; gaps excluded rather than zero and undefined scores null) and bounded matched samples. Requires distinct files. Companion-only predicted formats (.pmsh/.zarr/.usd) are converted through the optional Python companion; missing dependencies are named. |
@@ -125,7 +125,7 @@ index 34de3f69..4273c321 100644
  <!-- END GENERATED: mcp-tools -->
  
  MMG operations run in-process and block the server while they run; progress is streamed as MCP log messages.
-@@ -476,6 +519,7 @@ Remeshing is powered by [MMG](https://www.mmgtools.org/) through the unmodified
+@@ -478,6 +521,7 @@ Remeshing is powered by [MMG](https://www.mmgtools.org/) through the unmodified
  
  The experimental **VTK-wasm renderer** ships the [VTK](https://vtk.org/) rendering engine compiled to WebAssembly, from Kitware's [VTK-wasm](https://github.com/Kitware/vtk-wasm) distribution (VTK 9.7.20260920, fetched by commit and verified file by file). VTK is licensed under **BSD-3-Clause**; the notices of the third-party libraries compiled into the binary and of the Emscripten runtime are reproduced in `media/vtk-wasm/THIRD_PARTY_NOTICES.md`.
  
@@ -133,7 +133,7 @@ index 34de3f69..4273c321 100644
  
  </details>
  
-@@ -488,3 +532,36 @@ Bundled third-party dependencies keep their own licenses and notices: in particu
+@@ -490,3 +534,36 @@ Bundled third-party dependencies keep their own licenses and notices: in particu
  Extended mesh-format support comes from [`@meshioplusplus/wasm`](https://www.npmjs.com/package/@meshioplusplus/wasm) 23.1.1 — meshio++'s C++ core compiled to WebAssembly, shipped verbatim under `dist/meshio/` as lean and full artifact pairs (sequential and multi-threaded builds). The **lean** pair is licensed **MIT AND MPL-2.0** — meshio++ 17.13.0 compiles Eigen into the lean build for the MED transpose, and Eigen's MPL-2.0 is file-level copyleft, so its own source stays available under that licence. The **full** pair (the one the CAD reads, the fitted STEP export and the codec fallbacks use) adds OpenCASCADE, Netgen and MMG (meshio++ 18.0.0 links the last two statically for `tetrahedralize` and the kernel's MMG operations) and is licensed **MIT AND (LGPL-2.1-only WITH OCCT-exception-1.0) AND LGPL-2.1-only AND LGPL-3.0-or-later**, the expression the package itself carries; MMG is linked without its GPL-3.0 ELAS library, so the kernel's `move` is unavailable. The extension's own in-place remeshing keeps using the separate `@loumalouomega/mmg-wasm` package. Both pairs' exact component list, versions and licences are reproduced in `dist/meshio/THIRD_PARTY_NOTICES.md`. New structural routes cover Code_Aster, Elmer, FEBio, Femap, libMesh, Marc reads, MFEM, COMSOL binary, Patran, Radioss reads, and Z88; bzip2 libMesh files are decoded in the host because the lean WASM build does not link bzip2.
  
  Copyright © 2026 Vicente Mataix Ferrándiz and contributors.
@@ -171,7 +171,7 @@ index 34de3f69..4273c321 100644
 +
 +KKSS provides `../problemtypes` as a sibling of this viewer. For a standalone build, run `git clone https://github.com/loumalouomega/KKSS-Problemtypes.git ../problemtypes` from the viewer root if that checkout is absent. Edit shared sources in [KKSS-Problemtypes](https://github.com/loumalouomega/KKSS-Problemtypes). See the [Problemtypes roadmap](https://github.com/loumalouomega/KKSS-Problemtypes/blob/master/doc/roadmap.md) for open solver and case work. Run `npm run problemtypes:stage` after editing the submodule. The staged paths in `mesh-files.json` are generated copies.
 diff --git b/doc/.vitepress/config.ts a/doc/.vitepress/config.ts
-index b1751720..d687c2fc 100644
+index b175172..d687c2f 100644
 --- b/doc/.vitepress/config.ts
 +++ a/doc/.vitepress/config.ts
 @@ -49,11 +49,13 @@ export default defineConfig({
@@ -309,7 +309,7 @@ index b1751720..d687c2fc 100644
          },
          {
 diff --git b/doc/es/guide/cad-import-export.md a/doc/es/guide/cad-import-export.md
-index eefcba55..05d6b9c6 100644
+index eefcba5..05d6b9c 100644
 --- b/doc/es/guide/cad-import-export.md
 +++ a/doc/es/guide/cad-import-export.md
 @@ -53,6 +53,7 @@ La geometría final de una corrida de optimización pasa por la misma canalizaci
@@ -321,7 +321,7 @@ index eefcba55..05d6b9c6 100644
  ## IGA: refinar y muestrear NURBS
  
 diff --git b/doc/es/guide/command-line.md a/doc/es/guide/command-line.md
-index 3bc7955e..d599b72f 100644
+index 3bc7955..d599b72 100644
 --- b/doc/es/guide/command-line.md
 +++ a/doc/es/guide/command-line.md
 @@ -199,6 +199,15 @@ Para las tablas completas generadas de parámetros y ejemplos, véanse [Referenc
@@ -349,7 +349,7 @@ index 3bc7955e..d599b72f 100644
  
  ## Rutas de archivo
 diff --git b/doc/es/guide/development.md a/doc/es/guide/development.md
-index 1f4f616e..ec321c0e 100644
+index 1f4f616..ec321c0 100644
 --- b/doc/es/guide/development.md
 +++ a/doc/es/guide/development.md
 @@ -52,3 +52,5 @@ La tabla de nombres de tipo Kratos → tipo de celda VTK refleja el núcleo `kra
@@ -359,7 +359,7 @@ index 1f4f616e..ec321c0e 100644
 +
 +Los issues y pull requests son bienvenidos en [GitHub](https://github.com/loumalouomega/VSCode-MDPA-Preview). La extensión se libera bajo la [GNU AGPL-3.0-o-posterior](https://github.com/loumalouomega/VSCode-MDPA-Preview/blob/master/LICENSE) (incluye el editor [Flowgraph](https://www.npmjs.com/package/@kratos-flowgraph/flowgraph) con AGPL-3.0).
 diff --git b/doc/es/guide/embedder-contracts.md a/doc/es/guide/embedder-contracts.md
-index b75659b4..8332cbaa 100644
+index b75659b..8332cba 100644
 --- b/doc/es/guide/embedder-contracts.md
 +++ a/doc/es/guide/embedder-contracts.md
 @@ -26,6 +26,7 @@ Kratos MDPA Preview expone seis grupos de mensajes del protocolo webview/host ad
@@ -371,10 +371,10 @@ index b75659b4..8332cbaa 100644
  ## 5. Presets de cámara y navegación (`setCamera` / `cameraChanged` / `setNavPreset`)
  
 diff --git b/doc/es/guide/mcp.md a/doc/es/guide/mcp.md
-index d47b4cc9..2beab066 100644
+index 8de263e..ee3a6b4 100644
 --- b/doc/es/guide/mcp.md
 +++ a/doc/es/guide/mcp.md
-@@ -44,7 +44,7 @@ Véase también la [referencia de herramientas MCP](/es/reference/tools) generad
+@@ -45,7 +45,7 @@ Véase también la [referencia de herramientas MCP](/es/reference/tools) generad
  | `plot_time_cursor` | Resuelve el tiempo físico en su corrida propietaria verificada: unidades/mapeo suministrados, exacto o el más cercano acotado por tolerancia. Los empates a igual distancia y los tiempos sin coincidencia devuelven `matched:false`; la propiedad cambiada falla. Devuelve un índice de fotograma, nunca correspondencia inferida de entidades entre mallas ni redirección de vista previa. |
  | `plot_run_target` | Resuelve un `frameIndex` explícito en una línea temporal fijada de fuente/rango, opcionalmente comprobando un `entityKind` + `entityId` o un `submodelpart` en ese fotograma exacto. Devuelve las rutas y la etiqueta propietarias de vista previa/fotograma tras verificación antes/después. Compartido con la entrega del proveedor de la UI; nunca abre una vista previa, usa el caso activo, ni equipara ids coincidentes entre mallas. |
  | `plot_dataset` | Evalúa una receta de gráfico científico versión 1 a través del worker del host compartido cancelable: extracción de tabla/en línea/malla/historial/sonda/región, incluidas reducciones/reacciones regionales e integrales de presión/flujo de frontera, estadísticas, transformaciones numéricas ordenadas, alineación de referencias y reticulado enmascarado explícito. Una sonda usa su `timeStep` capturado explícito; `followTimeline` es intención de UI, nunca una búsqueda de vista previa activa. Las muestras JSON están acotadas (predeterminadas 100, máximo 10 000 por serie); el CSV opcional y la procedencia `.kratosplot.json` conservan todos los valores derivados/originales y las convenciones/cobertura regionales. Véase [Gráficos científicos y posproceso FEM](/guide/scientific-plots) (en inglés). |
@@ -383,7 +383,7 @@ index d47b4cc9..2beab066 100644
  | `mesh_flow_balance` | **Balance de flujo de frontera** con signo: el flujo `∫u·n dA` a través de cada SubModelPart nombrado de Conditions (positivo = hacia fuera del dominio, así que una entrada lee negativa), la media ponderada por área de una presión nodal en cada uno, flujo neto, `imbalance = net / max(inflow, outflow)` (nulo con un motivo cuando no hay flujo) y un `pressureDrop` opcional entre dos secciones en las unidades propias del campo. `orientation` `outward` (predeterminado) voltea cada faceta lejos del Element al que pertenece y excluye facetas que no puede orientar o que son internas; `winding` confía en el archivo. Una esquina sin valor es un hueco, informado como área descubierta, nunca 0; las facetas de orden superior se integran como su esqueleto lineal y lo dicen; las mallas 2D dan flujo por unidad de profundidad; el mass flux necesita una `density` explícita. `pressureDensity` informa además medias/caída en Pa solo para un campo de presión cinemática. `allSteps` repite sobre la serie completa; `outputPath` escribe un `.csv` |
  | `mesh_split` | Divide una malla en **varios archivos** que conservan ids, clases, Properties, SubModelParts y campos de la fuente: `partition` escribe N mallas por parte con **capas fantasma** opcionales (cada celda poseída por exactamente una parte, fantasmas marcados, pesos por un campo elemental, nodos de interfaz e imbalance en el manifiesto —`method`: curva de espacio llenante por defecto, `kahip` para minimizar el corte de aristas, `auto` para KaHIP cuando está disponible), o división `component` / `type` / `field` en cuerpos conexos, tipos de elemento o valores de campo |
  | `mesh_transform` | Aplica una secuencia de operaciones de malla (escalar/trasladar/rotar, fusionar nodos, eliminar huérfanos, lineal→cuadrático, eliminar/renombrar SubModelPart, reorganizar el árbol de SubModelParts (crear / mover / fusionar / agregar / eliminar entidades), escribir campos de tamaño de malla, fijar/escalar el `RADIUS` de elementos esfera, remallado MMG y división por level set, suavizar, reordenar, particionar, refinar, simplicificar, lineal→solo-lineal (cuadrático→lineal), recortar, calculadora de campos + promediado nodal/elemental, gradiente/divergencia/curl de campo, Hessiano de campo, estimación de error Zienkiewicz-Zhu, distancia con signo a una superficie importada, transferencia de campo preservando masa desde otra malla, fusionar otro archivo de malla) en línea o desde una receta guardada de la barra lateral Edit —devuelve un **informe de exportación** (qué hizo cada clase de dato: retained / transformed / omitted / unverified); `provenance` (`auto` / `sidecar` / `none`) y `verify` (releer y calificar el informe) |
-@@ -58,7 +58,25 @@ Véase también la [referencia de herramientas MCP](/es/reference/tools) generad
+@@ -59,7 +59,25 @@ Véase también la [referencia de herramientas MCP](/es/reference/tools) generad
  | `mesh_resample` | Exporta una **línea temporal remuestreada** como `.pvd` (más un `.vtu` por paso nuevo) o un único `.vtu`, para que una corrida guardada en tiempos inconvenientes se vuelva los tiempos que pidió. Dé `times` explícitos o un `range` (`start`/`stop`/`step`); `sourceTimes` y `useStepLabels` conservan los valores temporales propios de la fuente, que es lo que mantiene los números de paso de Kratos en el eje en lugar de 0…N−1. `method` es `linear` (predeterminado), `previous` o `nearest`: la mezcla lineal necesita topología y metadatos coincidentes entre los pasos fuente y se rechaza para una malla que cambia de forma. **Los campos enteros nunca se mezclan**, y un campo desconocido debe nombrarse en `continuousFields` (o recurrir a `nearest`). `extrapolate: "error"` (predeterminado) rechaza un tiempo objetivo fuera del rango fuente; `clamp` reutiliza el extremo más cercano. Los archivos fuente nunca se modifican, y cada fotograma nuevo devuelve su propio informe de exportación (`sidecar` agrega un roll-up de colección) |
  | `mesh_find_entity` | Localiza un nodo/elemento/condición/geometría por id (coordenadas, conectividad, SubModelParts poseedores) |
  | `mesh_capabilities` | Inventario de capacidades de meshio++: lectores/escritores de la build WASM instalada, conciencia de opciones por lector, backend y cgnslib —junto al enrutamiento de la extensión (candidatos de lectura, objetivos de escritura, líneas temporales en el archivo vs por nombre de archivo, conjunto de metadatos de solo encabezado, claves sin enrutar con motivos) y una sección `fidelity` (las claves portadoras del adaptador carry/adopt, el prefijo de región de SubModelPart, y qué ranuras del modelo conserva). Sin argumentos y una sección `exportFidelity` (qué midió cada escritor que conserva) |
@@ -410,7 +410,7 @@ index d47b4cc9..2beab066 100644
  
  Las operaciones MMG corren en proceso y bloquean el servidor mientras corren; el progreso se transmite como mensajes de log MCP.
 diff --git b/doc/es/guide/openfoam.md a/doc/es/guide/openfoam.md
-index a919f1c0..7dce8ade 100644
+index a919f1c..7dce8ad 100644
 --- b/doc/es/guide/openfoam.md
 +++ a/doc/es/guide/openfoam.md
 @@ -23,6 +23,7 @@ Un caso exportado desde esta extensión ya tiene uno.
@@ -422,7 +422,7 @@ index a919f1c0..7dce8ade 100644
  `points.gz`, `faces.gz` y demás se descomprimen automáticamente, así que un caso escrito con `writeCompression on` se abre normalmente.
  
 diff --git b/doc/es/guide/opening-a-preview.md a/doc/es/guide/opening-a-preview.md
-index 1d16c7d2..2160bbb5 100644
+index 1d16c7d..2160bbb 100644
 --- b/doc/es/guide/opening-a-preview.md
 +++ a/doc/es/guide/opening-a-preview.md
 @@ -20,6 +20,7 @@ El icono **Kratos** de la barra de actividades abre un panel que funciona desde
@@ -450,7 +450,7 @@ index 1d16c7d2..2160bbb5 100644
  
  Todo lo que hace en las secciones **Edit** / **Mesh Modification** es lo que Save y Export escriben: la malla editada, no el texto del archivo original.
 diff --git b/doc/es/guide/scientific-plots.md a/doc/es/guide/scientific-plots.md
-index 42020887..8c2f87aa 100644
+index 4202088..8c2f87a 100644
 --- b/doc/es/guide/scientific-plots.md
 +++ a/doc/es/guide/scientific-plots.md
 @@ -10,6 +10,7 @@ El panel **Plots** es un espacio de trabajo de análisis de solo lectura **dentr
@@ -462,7 +462,7 @@ index 42020887..8c2f87aa 100644
  - Sin una malla, ejecute **Kratos Mesh: Scientific Plot Builder** en la Paleta de comandos. Elija **Add source**, luego un archivo CSV/TSV. La vista previa vacía de malla existente permanece un lanzador de malla; no se requiere para graficar tablas.
  
 diff --git b/doc/es/guide/settings.md a/doc/es/guide/settings.md
-index f359b504..c0b22c13 100644
+index f359b50..c0b22c1 100644
 --- b/doc/es/guide/settings.md
 +++ a/doc/es/guide/settings.md
 @@ -7,10 +7,19 @@ Cada ajuste que lee la extensión, en un solo lugar. Cada entrada indica el pred
@@ -486,7 +486,7 @@ index f359b504..c0b22c13 100644
 +| `kratos.run.launchMode` | `"output"` | Cómo lanza **Run case** el solver. `output` lo ejecuta como proceso hijo rastreado con su salida en un canal Output: código de salida real, progreso en vivo, Stop funcional. `terminal` lo ejecuta en el terminal integrado de VS Code: interactivo (indicadores, conda activate), aún rastreado mediante el sidecar y archivo de parada del driver generado para que la vista muestre progreso, convergencia y Stop; un terminal matado se lee `orphaned`. Véase [Running a Case](/guide/running-a-case) (en inglés). |
 +| `kratos.run.stopOnWindowClose` | `true` | Detener los solvers en ejecución al cerrar o recargar la ventana. Desactívelo para dejar que un cálculo continúe en segundo plano: quedará desconectado y la extensión ya no podrá informar su código de salida. Véase [Running a Case](/guide/running-a-case) (en inglés). |
 diff --git b/doc/es/guide/vtk-preview.md a/doc/es/guide/vtk-preview.md
-index 9be4b7b6..1067404e 100644
+index 9be4b7b..1067404 100644
 --- b/doc/es/guide/vtk-preview.md
 +++ a/doc/es/guide/vtk-preview.md
 @@ -45,6 +45,7 @@ Kratos escribe un archivo VTK por model-part por paso temporal (p. ej. `Main_0_2
@@ -498,10 +498,10 @@ index 9be4b7b6..1067404e 100644
  ## Limitaciones conocidas
  
 diff --git b/doc/es/reference/commands.md a/doc/es/reference/commands.md
-index 3c576c5c..c904629e 100644
+index dc01aa3..2666726 100644
 --- b/doc/es/reference/commands.md
 +++ a/doc/es/reference/commands.md
-@@ -170,6 +170,7 @@ Cada comando que acepta la línea de comandos. La tabla siguiente se genera desd
+@@ -171,6 +171,7 @@ Cada comando que acepta la línea de comandos. La tabla siguiente se genera desd
  | `spheres` | Panel de renderizado esfera/partícula | `state` (enum: on/off) | `spheres` |
  | `beams` | Panel de renderizado de vigas | `state` (enum: on/off) | `beams` |
  | `beamDesigner` | Design a beam section and inspect Timoshenko results | — | `beamDesigner` |
@@ -509,7 +509,7 @@ index 3c576c5c..c904629e 100644
  | `shells` | Panel de losa de secciones de lámina | `state` (enum: on/off) | `shells` |
  | `axes` | Panel de ejes locales | `state` (enum: on/off) | `axes` |
  | `normals` | Superposición de normales de cara | `state` (enum: on/off) | `normals` |
-@@ -183,6 +184,7 @@ Cada comando que acepta la línea de comandos. La tabla siguiente se genera desd
+@@ -184,6 +185,7 @@ Cada comando que acepta la línea de comandos. La tabla siguiente se genera desd
  | `loadCombine` | Panel de combinaciones de casos de carga y envolventes | `state` (enum: on/off) | `loadCombine` |
  | `aleQuality` | Panel de calidad de malla ALE (calidad por elemento de la malla deformada por fotograma) | `state` (enum: on/off) | `aleQuality` |
  | `shapeHistory` | Panel de historial de forma (contorno de frontera sobre una corrida, coloreado por tiempo) | `state` (enum: on/off) | `shapeHistory` |
@@ -517,7 +517,7 @@ index 3c576c5c..c904629e 100644
  | `linkPreviews` | Vincular dos vistas previas | `state` (enum: on/off) | `linkPreviews` |
  | `compareSplit` | Comparar una segunda malla en un panel dividido | `state` (enum: on/off) | `compareSplit` |
  | `exportReport` | Inspector del informe de exportación | `state` (enum: on/off) | `exportReport` |
-@@ -218,6 +220,15 @@ Cada comando que acepta la línea de comandos. La tabla siguiente se genera desd
+@@ -219,6 +221,15 @@ Cada comando que acepta la línea de comandos. La tabla siguiente se genera desd
  | `saveProblem` | Guardar el archivo de problema (.kratosproblem.zip) | `to` (string), `overwrite` (bool) | `saveProblem to=case.kratosproblem.zip` |
  | `loadProblem` | Cargar un archivo de problema | `file` (string), `into` (string) | `loadProblem case.kratosproblem.zip into=unpacked` |
  
@@ -534,10 +534,10 @@ index 3c576c5c..c904629e 100644
  
  | Comando | Resumen | Parámetros | Ejemplo |
 diff --git b/doc/es/reference/tools.md a/doc/es/reference/tools.md
-index 37b5e158..586f50b2 100644
+index 63c80fa..e858613 100644
 --- b/doc/es/reference/tools.md
 +++ a/doc/es/reference/tools.md
-@@ -69,4 +69,27 @@ Cada herramienta registrada por el servidor MCP independiente (`src/mcp/register
+@@ -71,4 +71,27 @@ Cada herramienta registrada por el servidor MCP independiente (`src/mcp/register
  | `companion_compare_prediction` | Load a predicted field from a separate result/dataset path and compare it with a solver result field: the reference is labelled solver-output and the prediction is labelled predicted (never solver output), with model metadata, entity-ID-matched comparison metrics (bias, MAE, RMSE, max absolute error, relative L2, R²; gaps excluded rather than zero and undefined scores null) and bounded matched samples. Requires distinct files. Companion-only predicted formats (.pmsh/.zarr/.usd) are converted through the optional Python companion; missing dependencies are named. |
  | `problem_pack` | Empaqueta el problema completo (malla + receta de edición + estado del caso + archivos generados) en un zip. |
  | `problem_unpack` | Extrae un archivo de problema empaquetado. |
@@ -566,7 +566,7 @@ index 37b5e158..586f50b2 100644
 +| `case_monitors` | Monitores guardados de un caso (acciones `list`, `set`, `remove`, `evaluate`) y flujo vivo opcional del solver con `liveInterval`; la evaluación devuelve filas acotadas o un `.csv` completo, con huecos `null` nunca 0 y razones de fuentes vivas no soportadas. |
  <!-- END GENERATED: mcp-tools -->
 diff --git b/doc/guide/cad-import-export.md a/doc/guide/cad-import-export.md
-index 6a16c408..40e9e8aa 100644
+index 6a16c40..40e9e8a 100644
 --- b/doc/guide/cad-import-export.md
 +++ a/doc/guide/cad-import-export.md
 @@ -55,6 +55,7 @@ Before asking for a threshold, **Export** cuts the densities at 30, 50 and 70 %
@@ -578,7 +578,7 @@ index 6a16c408..40e9e8aa 100644
  ## IGA: refining and sampling NURBS
  
 diff --git b/doc/guide/command-line.md a/doc/guide/command-line.md
-index 5a3f3dc4..2ed8049c 100644
+index 5a3f3dc..2ed8049 100644
 --- b/doc/guide/command-line.md
 +++ a/doc/guide/command-line.md
 @@ -197,6 +197,15 @@ For the full, generated parameter and example tables, see [Command reference](..
@@ -606,7 +606,7 @@ index 5a3f3dc4..2ed8049c 100644
  
  ## File paths
 diff --git b/doc/guide/development.md a/doc/guide/development.md
-index eefabca9..673a60f1 100644
+index eefabca..673a60f 100644
 --- b/doc/guide/development.md
 +++ a/doc/guide/development.md
 @@ -58,3 +58,5 @@ The Kratos type name → VTK cell-type table mirrors the core `kratos/input_outp
@@ -616,7 +616,7 @@ index eefabca9..673a60f1 100644
 +
 +Issues and pull requests are welcome on [GitHub](https://github.com/loumalouomega/VSCode-MDPA-Preview). The extension is released under the [GNU AGPL-3.0-or-later](https://github.com/loumalouomega/VSCode-MDPA-Preview/blob/master/LICENSE) (it bundles the AGPL-3.0 [Flowgraph](https://www.npmjs.com/package/@kratos-flowgraph/flowgraph) editor).
 diff --git b/doc/guide/embedder-contracts.md a/doc/guide/embedder-contracts.md
-index ec85caa0..23dcadc6 100644
+index ec85caa..23dcadc 100644
 --- b/doc/guide/embedder-contracts.md
 +++ a/doc/guide/embedder-contracts.md
 @@ -24,6 +24,7 @@ Kratos MDPA Preview exposes six additive, versioned (`version: 1`) webview/host
@@ -628,10 +628,10 @@ index ec85caa0..23dcadc6 100644
  ## 5. Camera & navigation presets (`setCamera` / `cameraChanged` / `setNavPreset`)
  
 diff --git b/doc/guide/mcp.md a/doc/guide/mcp.md
-index bf95a4f2..0881f102 100644
+index eb45a34..129b120 100644
 --- b/doc/guide/mcp.md
 +++ a/doc/guide/mcp.md
-@@ -42,7 +42,7 @@ See also the generated [MCP tool reference](../reference/tools) for every regist
+@@ -43,7 +43,7 @@ See also the generated [MCP tool reference](../reference/tools) for every regist
  | `plot_time_cursor` | Resolve physical time in its verified owning run: supplied units/mapping, exact or tolerance-bound nearest. Equal-distance ties and unmatched times return `matched:false`; changed ownership fails. Returns a frame index, never inferred cross-mesh entity correspondence or preview redirection. |
  | `plot_run_target` | Resolve an explicit `frameIndex` in a pinned source/rank timeline, optionally checking an `entityKind` + `entityId` or `submodelpart` in that exact frame. Returns the owning preview/frame paths and label after before/after verification. Shared with the UI's provider handoff; never opens a preview, uses the active case, or equates matching IDs across meshes. |
  | `plot_dataset` | Evaluate a version-1 scientific plot recipe through the shared cancellable host worker: table/inline/mesh/history/probe/region extraction, including regional reductions/reactions and boundary pressure/flux integrals, statistics, ordered numerical transforms, reference alignment and explicit masked gridding. A probe uses its explicit captured `timeStep`; `followTimeline` is UI intent, never an active-preview lookup. JSON samples are bounded (default 100, max 10,000 per series); optional CSV and `.kratosplot.json` provenance retain all derived/original values and regional conventions/coverage. See [Scientific plots and FEM postprocessing](./scientific-plots). |
@@ -640,7 +640,7 @@ index bf95a4f2..0881f102 100644
  | `mesh_flow_balance` | Signed **boundary flow balance**: the flux `∫u·n dA` through each named SubModelPart of Conditions (positive = out of the domain, so an inlet reads negative), the area-weighted mean of a nodal pressure on each, net flux, `imbalance = net / max(inflow, outflow)` (null with a reason when there is no flow) and an optional `pressureDrop` between two sections in the field's own units. `orientation` `outward` (default) flips each facet away from the Element it belongs to and excludes facets it cannot orient or that are internal; `winding` trusts the file. A corner with no value is a gap, reported as uncovered area, never 0; higher-order facets integrate as their linear skeleton and say so; 2D meshes give flux per unit depth; mass flux needs an explicit `density`. `pressureDensity` additionally reports means/drop in Pa for a kinematic-pressure field only. `allSteps` repeats over the whole series; `outputPath` writes a `.csv` |
  | `mesh_split` | Split one mesh into **several files** that keep the source's ids, kinds, Properties, SubModelParts and fields: `partition` writes N per-part meshes with optional **ghost layers** (every cell owned by exactly one part, ghosts flagged, weights by an elemental field, interface nodes and imbalance in the manifest — `method`: space-filling curve by default, `kahip` to minimize the edge cut, `auto` for KaHIP when available), or `component` / `type` / `field` split into connected bodies, element types or field values |
  | `mesh_formula_preview` | Evaluate a field-calculator formula with its units checked, without changing the mesh |
-@@ -60,7 +60,25 @@ See also the generated [MCP tool reference](../reference/tools) for every regist
+@@ -61,7 +61,25 @@ See also the generated [MCP tool reference](../reference/tools) for every regist
  | `companion_export_dataset` | Export explicit mesh/result paths, a glob pattern, or a run result path (with an optional verified `run` binding) as a streaming companion dataset (`parquet`, `zarr` or `hdf5`) through the optional meshioplusplus Python environment. `write_dataset` keeps one mesh in memory at a time; the reply reports columns, entry count and preview, storage, warnings, elapsed time, peak RSS, and `ownership` (`verified` only when a run binding was verified before and after, with tamper cleanup). Refuses existing outputs, output inside a source/verified run directory, and missing dependencies by package name (`pyarrow`, `zarr>=3`, `h5py`). |
  | `companion_mesh_convert` | Convert a mesh through the optional Python companion, including Python-only formats `.pmsh`, `.zarr` and `.usd/.usda/.usdc`. Refuses an existing output or output inside its input, reports missing dependencies by package name, mesh counts, warnings, storage, elapsed time and peak RSS; file transformation only, no solver-run ownership claim. |
  | `companion_compare_prediction` | Load a predicted field from a separate mesh/dataset path and compare it with a solver result field. Reference is labelled `solver-output`, prediction `predicted` (never solver output); returns model metadata, entity-ID-matched metrics (bias, MAE, RMSE, max absolute error, relative L2, R²; gaps excluded, undefined scores null) and bounded samples. Requires distinct files; companion-only predicted formats are converted through the optional Python companion and missing dependencies are named. |
@@ -667,7 +667,7 @@ index bf95a4f2..0881f102 100644
  
  MMG operations run in-process and block the server while they run; progress is streamed as MCP log messages.
 diff --git b/doc/guide/openfoam.md a/doc/guide/openfoam.md
-index b1b3b757..9df41a09 100644
+index b1b3b75..9df41a0 100644
 --- b/doc/guide/openfoam.md
 +++ a/doc/guide/openfoam.md
 @@ -21,6 +21,7 @@ A case exported from this extension already has one.
@@ -679,7 +679,7 @@ index b1b3b757..9df41a09 100644
  `points.gz`, `faces.gz` and friends are decompressed automatically, so a case written with `writeCompression on` opens normally.
  
 diff --git b/doc/guide/opening-a-preview.md a/doc/guide/opening-a-preview.md
-index 697e2cf7..743643dc 100644
+index 697e2cf..743643d 100644
 --- b/doc/guide/opening-a-preview.md
 +++ a/doc/guide/opening-a-preview.md
 @@ -18,6 +18,7 @@ The **Kratos** icon in the activity bar opens a panel that works from a cold win
@@ -707,7 +707,7 @@ index 697e2cf7..743643dc 100644
  
  Everything you do in the **Edit** / **Mesh Modification** sections is what Save and Export write — the edited mesh, not the original file text.
 diff --git b/doc/guide/scientific-plots.md a/doc/guide/scientific-plots.md
-index 9bcd25a1..0fd87673 100644
+index 9bcd25a..0fd8767 100644
 --- b/doc/guide/scientific-plots.md
 +++ a/doc/guide/scientific-plots.md
 @@ -8,6 +8,7 @@ The **Plots** pane is a read-only analysis workspace **inside the mesh editor**,
@@ -719,7 +719,7 @@ index 9bcd25a1..0fd87673 100644
  - Without a mesh, run **Kratos Mesh: Scientific Plot Builder** in the Command Palette. Choose **Add source**, then a CSV/TSV file. The existing empty-mesh preview remains a mesh launcher; it is not required for table plotting.
  
 diff --git b/doc/guide/settings.md a/doc/guide/settings.md
-index b4593794..0e3af446 100644
+index b459379..0e3af44 100644
 --- b/doc/guide/settings.md
 +++ a/doc/guide/settings.md
 @@ -5,10 +5,19 @@ Every setting the extension reads, in one place. Each entry gives the default an
@@ -743,7 +743,7 @@ index b4593794..0e3af446 100644
 +| `kratos.run.launchMode` | `"output"` | How **Run case** launches the solver. `output` runs it as a tracked child process with its output in an Output channel: real exit code, live progress, working Stop. `terminal` runs it in VS Code's integrated terminal: interactive (prompts, conda activate), still tracked through the generated driver's sidecar and stop file so the view shows progress, convergence and Stop; a killed terminal reads `orphaned`. See [Running a Case](./running-a-case). |
 +| `kratos.run.stopOnWindowClose` | `true` | Stop running solvers when the window closes or reloads. Turn it off to let a solve continue in the background — it is then detached, and the extension can no longer report its exit code. See [Running a Case](./running-a-case). |
 diff --git b/doc/guide/view-layers.md a/doc/guide/view-layers.md
-index ecd227c5..d11a823a 100644
+index ecd227c..d11a823 100644
 --- b/doc/guide/view-layers.md
 +++ a/doc/guide/view-layers.md
 @@ -32,6 +32,7 @@ Layers live in `<stem>.kratosview.json` beside the mesh, under a versioned `laye
@@ -755,7 +755,7 @@ index ecd227c5..d11a823a 100644
  ## Saved view
  
 diff --git b/doc/guide/vtk-preview.md a/doc/guide/vtk-preview.md
-index 8cb1a2f0..beb06a13 100644
+index 8cb1a2f..beb06a1 100644
 --- b/doc/guide/vtk-preview.md
 +++ a/doc/guide/vtk-preview.md
 @@ -43,6 +43,7 @@ Kratos writes one VTK file per model-part per time step (e.g. `Main_0_2.vtk`, `M
@@ -767,7 +767,7 @@ index 8cb1a2f0..beb06a13 100644
  ## Known limitations
  
 diff --git b/doc/index.md a/doc/index.md
-index f75bccb3..fdb12ab9 100644
+index f75bccb..fdb12ab 100644
 --- b/doc/index.md
 +++ a/doc/index.md
 @@ -79,9 +79,13 @@ features:
@@ -785,7 +785,7 @@ index f75bccb3..fdb12ab9 100644
  
  ![The MDPA preview: 3D mesh, ModelPart / SubModelPart outline, stats, and toolbar](https://raw.githubusercontent.com/loumalouomega/VSCode-MDPA-Preview/master/images/preview-overview.png)
 diff --git b/doc/plotting-library.md a/doc/plotting-library.md
-index af1506db..ac499736 100644
+index af1506d..ac49973 100644
 --- b/doc/plotting-library.md
 +++ a/doc/plotting-library.md
 @@ -63,6 +63,7 @@ CHROMIUM_PATH=/home/vicente/.cache/ms-playwright/chromium-1243/chrome-linux64/ch
@@ -813,10 +813,10 @@ index af1506db..ac499736 100644
  ```json
  {
 diff --git b/doc/reference/commands.md a/doc/reference/commands.md
-index 009a8a01..169341a2 100644
+index 173d590..07e6096 100644
 --- b/doc/reference/commands.md
 +++ a/doc/reference/commands.md
-@@ -168,6 +168,7 @@ Every command accepted by the command line. The table below is generated from `C
+@@ -169,6 +169,7 @@ Every command accepted by the command line. The table below is generated from `C
  | `spheres` | Sphere/particle rendering panel | `state` (enum: on/off) | `spheres` |
  | `beams` | Beam rendering panel | `state` (enum: on/off) | `beams` |
  | `beamDesigner` | Design a beam section and inspect Timoshenko results | — | `beamDesigner` |
@@ -824,7 +824,7 @@ index 009a8a01..169341a2 100644
  | `shells` | Shell section slab panel | `state` (enum: on/off) | `shells` |
  | `axes` | Local axes panel | `state` (enum: on/off) | `axes` |
  | `normals` | Face normals overlay | `state` (enum: on/off) | `normals` |
-@@ -181,6 +182,7 @@ Every command accepted by the command line. The table below is generated from `C
+@@ -182,6 +183,7 @@ Every command accepted by the command line. The table below is generated from `C
  | `loadCombine` | Load-case combination and envelope panel | `state` (enum: on/off) | `loadCombine` |
  | `aleQuality` | ALE mesh quality panel (per-frame element quality of the deformed mesh) | `state` (enum: on/off) | `aleQuality` |
  | `shapeHistory` | Shape history panel (boundary outline over a run, coloured by time) | `state` (enum: on/off) | `shapeHistory` |
@@ -832,7 +832,7 @@ index 009a8a01..169341a2 100644
  | `linkPreviews` | Link two previews | `state` (enum: on/off) | `linkPreviews` |
  | `compareSplit` | Compare a second mesh in a split pane | `state` (enum: on/off) | `compareSplit` |
  | `exportReport` | Export report inspector | `state` (enum: on/off) | `exportReport` |
-@@ -216,6 +218,15 @@ Every command accepted by the command line. The table below is generated from `C
+@@ -217,6 +219,15 @@ Every command accepted by the command line. The table below is generated from `C
  | `saveProblem` | Save the problem archive (.kratosproblem.zip) | `to` (string), `overwrite` (bool) | `saveProblem to=case.kratosproblem.zip` |
  | `loadProblem` | Load a problem archive | `file` (string), `into` (string) | `loadProblem case.kratosproblem.zip into=unpacked` |
  
@@ -849,11 +849,11 @@ index 009a8a01..169341a2 100644
  
  | Command | Summary | Parameters | Example |
 diff --git b/doc/reference/tools.md a/doc/reference/tools.md
-index 6398ef68..b7328e73 100644
+index 5ba3674..48a4e64 100644
 --- b/doc/reference/tools.md
 +++ a/doc/reference/tools.md
-@@ -8,7 +8,7 @@ Every tool registered by the standalone MCP server (`src/mcp/register.ts`). Run
- | `beam_section` | Analyse a bonded linear elastic section. Supply version 1, name, size (mesh spacing mm), materials [{name,E (MPa),nu,density (kg/m³)}], regions [{outline:[[z,y],…] in mm, optional holes, material:zero-based index}]. Returns mm/N section properties and SI beam material values. |
+@@ -9,7 +9,7 @@ Every tool registered by the standalone MCP server (`src/mcp/register.ts`). Run
+ | `steel_member_check` | Check the steel members of solved beam runs to EN 1993-1-1:2005. Reads beam-results.jsonl (written by beam cases) and gives every member a utilisation with its governing check, position and load combination: the section under axial force, shear, torsion and bending together (6.2), flexural buckling (6.3.1) and compression with bending (6.3.3, Annex B, lateral-torsional buckling taken as prevented). For I, H, U, round and rectangular tubes and bars of section class 1 to 3. Class 4, angles, curved members, other materials and members without section dimensions or grade are refused by name. Each result has its formula and inputs; `notChecked` lists what is left out, always including lateral-torsional buckling where it can occur. A member is the elements in line with one section. Buckling lengths default to the member length, which is too short for a frame that can sway. `combinations` is one per line ("ULS 1: 1.35*G + 1.5*Q") or [{id, factors}] over the load cases: the named cases or steps of a run ("Step 1") or the `name` of a run in `runs`, which then counts with its last step or `frame`; without it each case is checked alone. Forces are added linearly, so large-displacement runs cannot be factored. A check aid, not an engineer's verification. Read-only; .csv outputPath writes one row per member. |
  | `plot_table_read` | Inspect a CSV/TSV table, or the member forces of a beam run (beam-results.jsonl: one row per station with frame, member, element, distance along the member and N, Vy, Mz and so on; options.frame picks one), without a mesh: delimiter/header correction, explicit numeric columns and supplied units, missing/nonfinite values as gaps. SHA-256 source revision and diagnostics; JSON defaults to 100 rows, max 10000. |
  | `plot_dataset` | Evaluate a version-1 scientific plot recipe with table/inline/mesh/history/probe/region sources. Thirteen families include line/step/area, pure scatter, bubble, bars, pie/doughnut, histogram/box, masked heatmap/contour and polar (X = angle in presentation.angleUnit deg or rad, Y = radius). Pie/doughnut require an explicit category statistic and nonnegative weights with a finite positive total; host-computed shares are returned, without claiming disjoint physical regions. Bubble requires an explicit numeric size column; missing/negative/zero sizes are not drawn. Regional entity reductions, reaction sums/moments, boundary scalar means/integrals, pressure forces/moments and vector flux share the UI's read-only quadrature, with explicit associations, normals, moment origin, thickness/density and coverage. Ordered numerical transforms (including explicit gap-aware `resample` linear/nearest/step), reference alignment and explicit masked gridding. Probe timeStep is a captured frame index; followTimeline is UI intent and never discovers an active preview. Shared cancellable host worker; styling is ignored numerically. Bounded JSON or CSV plus .kratosplot.json with ALL derived/original values and provenance; physical units/time are not inferred. Optional cacheDir (or the KRATOS_PLOT_CACHE_DIR environment variable) enables a bounded on-disk cache of mesh/probe/region/history/table and verified run-bound extractions keyed by source, companion and timeline content revisions; a changed or missing file is a miss, a settled unchanged root skips readdir/rehashing through the stat shortcut, run-bound hits still verify receipt/source/companion revisions before and after use, and the cache never serves a stale or live-snapshot extraction. |
 -| `plot_preset` | Build a named plot recipe and optionally evaluate it. Presets: profileComparison (one line sampled on several results, runs or time steps: params.results [{path, timeStep?, label?, run?}], variable, points (XYZ polyline), optional samples, component/components (field width, needed for magnitude), reference {path, x, y, label?, units?} (a CSV/TSV whose x is arc length) and baseline (result index or "reference"); evaluation returns comparisons with L2 (RMS over the shared arc length), max/mean absolute difference and relative L2; gaps are excluded, never zero) fieldDistribution (histogram of one component or the magnitude of a Nodal/Elemental/Conditional field over the mesh entities or one SubModelPart at the current frame; params.components is the field width, entities the field does not cover are excluded and reported, never zero) sectionComparison (a field's boundaryMean/mean over time for two or more SubModelParts, history scope; differences are not derived; an optional pressureDensity in kg/m³ converts a field recording SI kinematic pressure to Pa, never inferred) volumeTotal (sum of a scalar Elemental field times element length/area/volume, per SubModelPart or whole mesh; elements without a value or measure are excluded and reported, never zero) tensorComponents (one curve per component index of a tensor/vector field over time for a SubModelPart; named by index only, no Voigt or invariant meaning inferred), tensorInvariants (trace, hydrostatic, vonMises, j2, deviatoricNorm, principalMax/Mid/Min, maxShear of a tensor field over time for a SubModelPart; params.layout is REQUIRED and never inferred: "full3x3" (row-major xx,xy,xz,yx,yy,yz,zx,zy,zz), "full2x2", or explicit indices {xx,yy,zz?,xy,yz?,xz?} for a Voigt-style order; missing zz/yz/xz are zero (plane problem); shear "engineering" halves off-diagonals; operation mean/min/max; a non-finite row is a gap), heatFluxBalance (flux of a supplied nodal heat-flux vector through boundary SubModelParts over time; positive is out of the domain, no conductivity or gradient inferred), tableRelationship (one supplied table column against another, e.g. load vs displacement; x/y are the importer's column ids c0, c1, … in file order as shown by plot_table_read; units only as supplied), worstUtilisation (bar chart of the worst/maximum UTILISATION per SubModelPart; params.regions is a non-empty list of SubModelPart names, optional variable/kind/timeStep; evaluation also reports worstPart) memberForces (shear, axial force or bending moment along beam members: params.path is the run's beam-results.jsonl, component N\|Vy\|Mz and in space also Vz\|T\|My, optional frame (from 1, default last) and member (one run of connected members); values at member ends are extended from the saved stations of that member and marked as such, and the diagnostics name the largest value and where it is). With evaluate (or a threshold) the recipe runs through the same worker as plot_dataset. threshold applies a user-supplied limit and direction to the evaluated curves: equality is not a violation and gaps are counted separately, never passed or failed. With differences ([{from, to}] series ids) an evaluated run also reports from − to at exactly matching x (unmatched x or a gap is a gap; differing units are refused). Without evaluate it returns only the validated recipe for plot_dataset. |
@@ -861,7 +861,7 @@ index 6398ef68..b7328e73 100644
  | `plot_runs` | Discover existing saved/tracked runs from explicit execution-receipt/latest-run-sidecar/user-supplied `.kkss-legacy-evidence.json` paths or directories (directory and immediate child run directories only; bounded scan; legacy evidence files are handled only when explicitly named). Reuses the existing run store; never infers ownership from matching filenames or an active case. Live/uncertain runs and legacy shared-output sidecars remain unresolved. Listed terminal isolated results must pass plot_run_bind before claiming ownership; explicit legacy evidence lists its recorded results as verifiable subject to plot_run_bind matching their recorded revisions. |
  | `plot_run_bind` | Pin a recorded result of an observed terminal isolated run. recordPath may name an existing `.kkss-execution.json` receipt (or a user-supplied `.kkss-legacy-evidence.json` version-1 evidence document). Verifies owning job/request/study IDs, source mesh, selected filename rank/timeline/subparts and recursive result companions by SHA-256. OpenFOAM, Elmer and MFEM directory-backed results additionally require a frozen complete inventoryRevision covering files, directory paths and timeline; marker/file hashes alone are refused. Legacy evidence requires its declared evidence source, terminal state, mesh revision and result/result-companion revisions inside its directory and never upgrades evidence from current bytes. Refuses missing/changed revisions, linked case dependencies, outside results and unsupported inventories. Returns the run binding for a mesh/history/probe/region plot source; collection verifies it before and after reading. Does not create a run or rewrite provenance. |
  | `plot_run_resolve` | Explicit ownership resolution for one result path. status "verified" only with a recordPath naming an existing .kkss-execution.json receipt or a complete user-supplied .kkss-legacy-evidence.json whose recorded run/owner/request IDs, source mesh and result/companion revisions still verify (returns the same binding as plot_run_bind). status "unverified" for a run without a receipt/evidence, a latest-run .kratosrun.json sidecar or no record: returns only a present-state snapshot revision, explicitly NOT ownership, which cannot be used as a run binding. status "unresolved" when a receipt/evidence file exists but is stale, reused, incomplete, malformed, non-terminal or lacks revisions, or the source cannot be read. Read-only; never scans for receipts and never infers past ownership from current bytes, paths, frame indices or entity IDs. |
-@@ -19,7 +19,7 @@ Every tool registered by the standalone MCP server (`src/mcp/register.ts`). Run
+@@ -20,7 +20,7 @@ Every tool registered by the standalone MCP server (`src/mcp/register.ts`). Run
  | `mesh_info` | An OpenFOAM `.foam` reply lists `lagrangianClouds`; create the empty `<case>/<cloud>.foamcloud` marker it names and open that with any mesh tool: particles, their parcel fields and RADIUS = d/2, stepping its time directories. Parse a mesh file and summarize it: node/element/condition counts, bounds, entity blocks, the SubModelPart tree, data fields, parser diagnostics, and — for a multi-step mesh (Exodus, GiD, XDMF, OpenFOAM time directories) — the selected step and every available time value. Six sections appear only when the mesh has the thing they describe, so an ordinary mesh's report is unchanged: `properties` (an .mdpa's parsed `Begin Properties` values — the id space blocks[].propertyIds points into, so a cell's material or section can be resolved without reading the file), `constraints` (an .mdpa's parsed `Begin Constraints` blocks — Kratos master/slave constraints: per block its name, variables, row count and id range, plus `verbatimRows` for rows this extension could not decompose and `undefinedIds` for constraint ids a SubModelPart lists that no block defines, which is a file Kratos cannot read back), `source` (a MED file's own mesh name, description and units — coordinate, time and per-field, when the file actually sets them), `spheres` (one-node/particle cells: how many, whether they carry a RADIUS, and a suggested one if not), and `beams` (line cells: `sectioned` counts those resolving a CROSS_AREA, while the stricter `elementsSectioned` counts only Elements — a mesh where the two differ sharply is usually a 2D boundary skin sharing a structural part's properties, not a frame), and `isolatedNodes` (nodes referenced by no cell connectivity — connectivity-only, so a node listed in a SubModelPart but in no block still counts: `count` plus the `ids`, capped at 1000 with `truncated: true` when capped). Pass `summary: true` to report the file shape WITHOUT parsing it, for every supported format, with an explicit `cost` saying what that took. When the mesh carries a `<stem>.kratosrules.json` sidecar (roadmap item 66), a `ruleParts` section lists each rule-defined SubModelPart with its rule, whether it is in the mesh, its live membership counts, an `empty` flag when the rule currently matches nothing, and the stored `lastEvaluation`. |
  | `mesh_quality` | Compute geometric mesh-quality metrics (edge ratio, min/max angle, size gradation) with Kratos-default thresholds; returns per-metric statistics, band percentages, and the worst element ids, plus a `watertight` section counting the boundary's holes (boundaryEdges), non-manifold junctions (nonManifoldEdges), inconsistently wound face pairs and zero-area faces — the counts rather than a bare flag, since three boundary edges is a pinhole and three thousand is an open surface. A `surfaceDefects` section says WHERE, for the mesh's own triangle/quad cells: the node-id pairs of hole-rim (boundaryEdges) and non-manifold edges, and the ids of faces wound against a neighbour or of zero area, each capped at defectLimit with the true total beside it (surfaceCellCount 0 = nothing to check; a solid's boundary is not a surface a repair changes). Fix them with mesh_transform's repairSurface op. |
  | `mesh_formula_preview` | Evaluate a field-calculator formula over a mesh's fields with its units checked, without changing anything. `units` maps a name (a field, a vector field's own name or one of its _x/_y/_z components, x/y/z, or a global) to a unit such as "MPa", or a new name to a number with a unit such as "250 MPa", which makes it a constant of the formula. Fields that record their own dimensions need no entry. Inputs are converted to SI; adding or comparing different kinds of quantity is refused; `units` is "unchecked" and `missingUnits` names what has none when any name is unstated. Celsius and Fahrenheit are refused. Returns the count, min and max of the SI result. The fieldCalc operation of mesh_transform takes the same `units`. |
@@ -870,7 +870,7 @@ index 6398ef68..b7328e73 100644
  | `mesh_flow_balance` | Signed boundary flow balance of a solved mesh: the volumetric flux integral(u . n dA) through each named SubModelPart of Conditions (`sections`), the area-weighted mean of a nodal pressure on each, the net flux and imbalance across them, and an optional pressure drop between two sections. Positive flux is OUT of the domain, so an inlet reads negative and a balanced set of boundaries sums to zero. `imbalance` = net / max(total inflow, total outflow), null with a stated reason when there is no flow. This is a true flux integral, not mesh_field_integrate's measure-weighted total: each facet is fan-triangulated and contributes mean(corner velocity) . area vector, exact for a linear field, over corner nodes only. `orientation` "outward" (default) flips each facet's normal away from the single Element it belongs to — a facet with no adjacent Element, or shared by two (internal), is counted and EXCLUDED, never guessed; "winding" trusts the Conditions' own node order. A facet with a corner lacking a value is a gap: excluded from that quantity and reported as uncovered area, never read as 0. A 2D mesh (line Conditions bounding surface Elements) gives flux PER UNIT DEPTH, stated in `fluxUnit`. Mass flux exists only when you pass an explicit positive `density`. `pressureDrop` {from,to} (section names) reports mean(from) - mean(to) of the pressure field in its OWN units and gauge/absolute reference; it is unavailable, with a reason, when either section has no pressure. `pressureDensity` (a positive kg/m³, never inferred and never falling back to `density`) additionally reports the means and the drop scaled to Pa, but only when the pressure field's dimensions are exactly kinematic pressure [m²/s²] — an unknown, already-Pa or other dimension reports the conversion as unavailable with the reason; `pressureReference` (gauge/absolute) only labels it. `velocity` (default VELOCITY, a 2- or 3-component NODAL vector) and `pressure` (default PRESSURE, a nodal scalar): an absent default is a warning, an absent explicit name is an error. With allSteps it repeats over every step of the time series (a step that fails to parse is recorded and skipped, never fatal). outputPath writes a .csv (per section for one step; one row per step with allSteps). Read-only. |
  | `case_evaluate_quantity` | Evaluate one explicitly selected scalar from a solver result and return a version-1 review record bound to the run id and result-file content revision. Select the field, location, component, region, time step, reduction and unit; units are required and never guessed. Uses the mesh parser's existing field and reduction routines, reads without modifying the result, and leaves missing/non-finite values null. |
  | `mesh_intersections` | Where a SURFACE mesh (triangles/quads; a solid is refused — extract its boundary with mesh_extract_skin) intersects ITSELF, or with otherPath where two surfaces interpenetrate or touch, by exact triangle-triangle tests (meshio++ &gt;= 18.0.0). Returns clean (true = none), the number of facet pairs / triangle pairs / coplanar pairs / intersection segments, and the entity ids of the facets involved per kind (capped by idLimit; the totals are not). Read-only; to WRITE the intersection curve as a line mesh use mesh_derive kind findIntersections, and to select the offending facets in the viewer use the Mesh-analysis panel. The fix for a self-intersecting surface is not automatic: repair it (mesh_transform repairSurface) or remesh it. |
-@@ -65,6 +65,29 @@ Every tool registered by the standalone MCP server (`src/mcp/register.ts`). Run
+@@ -67,6 +67,29 @@ Every tool registered by the standalone MCP server (`src/mcp/register.ts`). Run
  | `companion_export_dataset` | Export existing run results or explicit mesh files as a streaming dataset (parquet, zarr or hdf5) through the optional meshioplusplus Python companion (`write_dataset`, one mesh in memory at a time). Supply paths, a pattern or resultPath; resultPath with a verified `run` binding verifies receipt/source/companion revisions before and after export and labels ownership verified, while without a binding ownership is explicitly unverified. Refuses an existing output, output overwriting/inside a source or the verified run directory, and missing dependencies named by package (pyarrow, zarr&gt;=3, h5py); returns manifest columns/entry count, storage, warnings, elapsed time and peak RSS. |
  | `companion_mesh_convert` | Convert a mesh through the optional Python companion, including Python-only formats (.pmsh, .zarr, .usd/.usda/.usdc) and other meshioplusplus formats. Uses companionPython, $MDPA_PYTHON_COMPANION or the platform default. Refuses an existing output or output inside its input, reports missing dependencies by package name, mesh counts, conversion warnings, storage, elapsed time and peak RSS. File transformation only; not a solver-run ownership claim. |
  | `companion_compare_prediction` | Load a predicted field from a separate result/dataset path and compare it with a solver result field: the reference is labelled solver-output and the prediction is labelled predicted (never solver output), with model metadata, entity-ID-matched comparison metrics (bias, MAE, RMSE, max absolute error, relative L2, R²; gaps excluded rather than zero and undefined scores null) and bounded matched samples. Requires distinct files. Companion-only predicted formats (.pmsh/.zarr/.usd) are converted through the optional Python companion; missing dependencies are named. |
@@ -902,7 +902,7 @@ index 6398ef68..b7328e73 100644
 +| `case_monitors` | Saved monitors of a case: named quantities stored in &lt;stem&gt;.kratosmonitors.json beside the mesh and evaluated over the case's SAVED result frames with the plotting library's own extraction, plus an optional solver-live stream written by the generated driver (`liveInterval` samples a monitor every Nth solver step independently of the VTK cadence). A monitor is a point value at an entity (source.type "history": kind Nodal/Elemental/Conditional, entityId, variable), a Nodal field interpolated at fixed coordinates (source.type "point": variable, coordinates [x,y,z]; survives remeshing, a gap where the point is outside the mesh), a regional quantity (source.type "region": kind, variable, operation min\|max\|mean\|sum\|boundaryMean\|boundaryIntegral\|pressureForce\|pressureMoment\|flux\|reactionMoment, optional submodelpart, component, orientation, referencePoint, thickness, pressureOffset, pressureDensity), or a virtual strain gauge (source.type "strainGauge": variable (Nodal displacement), coordinates [x,y,z], direction [x,y,z], exactly one of radius or gaugeLength; the uniform strain best fitting the region's displacements, with axial/principal strains, angle and fit error). Optional `stride` thins the saved frames after the fact (every Nth, first and last always kept); optional `unit` is a label only and nothing is converted. Actions: `list` (default), `set` (add or replace by id, validated), `remove` (by id), `evaluate` (all monitors, or `ids`). Evaluation reads the case's CURRENT saved outputs and returns `live` (the solver-live stream, or `liveAvailable: false` with a reason): it makes no run-ownership claim (the runId is only a label from the latest-run sidecar), and when the latest run did not finish its newest saved frame is left out and `partial` is true. The solver-live hook samples `history` monitors and region sources boundaryMean/boundaryIntegral/mean/min/max/sum; `point` and `strainGauge` monitors stay saved-frame sources and are reported as unsupported with a reason rather than given invented live values. To evaluate a specific isolated run instead, pass `run` (the binding returned by plot_run_bind) and `resultPath` (the bound result file): the receipt and the source/companion content revisions are verified before and after the scan, a changed or substituted run fails, and `verifiedRun` is returned. A field, entity, region or frame that is missing is a null gap, never 0; diagnostics say which. `rows` is at most `limit` per monitor (default 200); `outputPath` ending in .csv writes the full-resolution table for all evaluated monitors. Only set/remove write the sidecar (never over a file this version cannot parse or that a newer version wrote); evaluate is read-only. |
  <!-- END GENERATED: mcp-tools -->
 diff --git b/doc/roadmap-notes.md a/doc/roadmap-notes.md
-index f15a8e4f..8b4b09a7 100644
+index f15a8e4..8b4b09a 100644
 --- b/doc/roadmap-notes.md
 +++ a/doc/roadmap-notes.md
 @@ -49,8 +49,10 @@ Implementation review at `af8d059`: read the result exporters, transient-control
@@ -1002,7 +1002,7 @@ index f15a8e4f..8b4b09a7 100644
  - **Rust/WASM core performance pass (2026-12-22).** Profiling showed the facet walks limited by cache misses in a scattering hash map, and the VTK writers by one heap string per number. Fixed with a locality-preserving facet table, dense id lookups, streamed writers, a one-multiplication path for the 7-digit number format and a single vectorised line scan; results are in `CHANGELOG.md`. Measured and not adopted: building with `-C target-feature=+simd128` (1.26× on the header summary, nothing elsewhere, and older runtimes would lose the core). A new hash finish alone gave 1.0–1.3×. Passing bulk inputs by value removed a copy but did not lower the peak memory of the benchmark. Not ported: `criticalPoints`, `findHangingNodes` and `modelToMeshio`, where flat arrays in TypeScript gave 7.9×, about 2× and about 1.9×; CSV export (2.8 s for 975k rows, mostly V8 number formatting) and `mergePartitions` (2.3 s for 2 × 487k cells) were timed only and remain candidates.
  - **Parallel pass, CPU and GPU (2026-12-22, four-core machine).** Adopted, with figures in `CHANGELOG.md`: a worker pool for filename time series (16 files of 1M tetrahedra: 2.1× for ASCII, 2.0× for zlib, start-up included; break-even near 40 MB of input) and for streamline seeds (1.8× at 1,000 seeds, 1.9× at 3,000), and shader deformation in vtk.js (71.1 to 1.3 ms of main-thread time per step on 125,000 triangles). Not adopted: WASM threads (they need a rebuilt standard library, which would change the reproducible build shared with KKSS); solver metrics on several threads (the kernel is only about half of the 1.1 s call, so four threads could give about 1.5×, below the 1.8× bar); ASCII decoding, zlib inflation and text writing on several threads (each is at most a few hundred milliseconds of a synchronous call after the previous pass; estimated, not built); two files at once in a batch transform (not tried: the heavy meshio++ operations already use a threaded build); WebGPU compute (no GPU API in the extension host, and item 119 is still open). GPU frame rates were not measured: the browser here renders in software, so only main-thread time and image equality are known.
 diff --git b/doc/roadmap.md a/doc/roadmap.md
-index ada318f4..56504d74 100644
+index ff6ae20..63ec60b 100644
 --- b/doc/roadmap.md
 +++ a/doc/roadmap.md
 @@ -63,6 +63,7 @@ Detection is automated by `.github/workflows/meshio-watch.yml`: a weekly job com
@@ -1012,8 +1012,8 @@ index ada318f4..56504d74 100644
 +Mesh owns geometry, mesh processing and result visualisation. The [Problemtypes roadmap](https://github.com/loumalouomega/KKSS-Problemtypes/blob/master/doc/roadmap.md) tracks solver declarations, materials, loads, contact and generation. Moved items retain their original numbers.
  
  
- Start with load sliders (152). Probe local hexahedral refinement (144) before committing to it.
-@@ -218,4 +219,6 @@ Standing exclusions. Each says what would change our mind; where a narrower vers
+ Start with load sliders (152) or lateral-torsional buckling (168). Probe local hexahedral refinement (144) before committing to it.
+@@ -233,4 +234,6 @@ Standing exclusions. Each says what would change our mind; where a narrower vers
  - **A dedicated Bolt pretension condition** is deferred (former item 98, probe recorded 2026-12-14): the paired-opposite-Point-loads route is authorable today, and a dedicated condition would have to synthesize load assignments, which generation cannot do from one card. *Would change our mind:* a generation path that can synthesize assignments from one card.
  - **Thermal primal in Structural Optimization (former item 77, closed 2026-12-19 as blocked upstream).** The probe `scripts/verify-optimization-rom/probe-thermal-response.mjs` against Kratos 10.4.4 enumerates OptimizationApplication's `ResponsesController.supported_responses` (no thermal/ConvectionDiffusion response type) and shows ConvectionDiffusionApplication's `point_temperature` response is a standalone `AdjointResponseFunction`, not an OptimizationApplication `BaseResponseFunction`. Coupled-solver ANN modes also remain unoffered with coupled ROM training. *Would change our mind:* upstream adds a thermal response type to OptimizationApplication's ResponsesController/base response factory.
  - **Face-to-face cavity radiation.** Kratos 10.4.3's `apply_thermal_face_process.py` exchanges heat with one ambient temperature only and takes no view factors, so FreeCAD's `ccx_cavity_radiation.py` example cannot be reproduced. Radiation to ambient ships. *Would change our mind:* an upstream condition with view factors.
@@ -1021,7 +1021,7 @@ index ada318f4..56504d74 100644
  - **Translating machine-facing contracts.** MCP tool, parameter and result names, recipes, sidecars, `.mdpa` keywords and exported numbers stay English and `.`-decimal in every locale (former item 15).
 +- **MCP tools for embedded editors and launchers.** The Flowgraph node editor, the Kratos sidebar, What's New and the command line are ways of reaching capabilities MCP already exposes by path, so they have no headless mirror. Rendering a picture of a view (`view_render`, former item 64) is not such a mirror: no other tool can produce an image, and it drives no editor.
 diff --git b/doc/ui-design-system.md a/doc/ui-design-system.md
-index 800fa599..0a647f5f 100644
+index 800fa59..0a647f5 100644
 --- b/doc/ui-design-system.md
 +++ a/doc/ui-design-system.md
 @@ -44,6 +44,7 @@ The written, canonical description of "the look" shared by the Kratos preview fa
@@ -1041,7 +1041,7 @@ index 800fa599..0a647f5f 100644
  - z-ladder (low→high): canvas overlays (5) → floating bars/pills (10–12) → toolbar (15) → menubar (20) → floating panels (20–22) → dropdowns (30) → loading overlay (100).
  
 diff --git b/esbuild.js a/esbuild.js
-index f60a649e..419fa416 100644
+index f60a649..419fa41 100644
 --- b/esbuild.js
 +++ a/esbuild.js
 @@ -78,10 +78,42 @@ const copyMdpaCorePlugin = {
@@ -1176,7 +1176,7 @@ index f60a649e..419fa416 100644
    ];
    const missing = need.filter((f) => !fs.existsSync(path.join(__dirname, f)));
 diff --git b/icons/README.md a/icons/README.md
-index b9ad3c32..7afaf253 100644
+index b9ad3c3..7afaf25 100644
 --- b/icons/README.md
 +++ a/icons/README.md
 @@ -30,6 +30,7 @@ To add a new toolbar icon: create `tikz-ui/<newId>.tex`, run `make ts` (the scri
@@ -1188,7 +1188,7 @@ index b9ad3c32..7afaf253 100644
  ## Icons
  
 diff --git b/icons/icon-sheet.mjs a/icons/icon-sheet.mjs
-index 04cb14cf..82f02639 100644
+index 04cb14c..82f0263 100644
 --- b/icons/icon-sheet.mjs
 +++ a/icons/icon-sheet.mjs
 @@ -53,6 +53,7 @@ function checkReferences(toolbarIcons, uiGlyphs) {
@@ -1200,7 +1200,7 @@ index 04cb14cf..82f02639 100644
      if (!file.endsWith(".ts")) continue;
      const text = fs.readFileSync(path.join(builtinsDir, file), "utf8");
 diff --git b/package.json a/package.json
-index 4c760ace..c0a51aff 100644
+index 33429d2..bdb17bc 100644
 --- b/package.json
 +++ a/package.json
 @@ -5,7 +5,7 @@
@@ -1865,7 +1865,7 @@ index 4c760ace..c0a51aff 100644
        "minimatch": "^11.0.1"
      }
 diff --git b/package.nls.de.json a/package.nls.de.json
-index b67ae540..589468e9 100644
+index b67ae54..589468e 100644
 --- b/package.nls.de.json
 +++ a/package.nls.de.json
 @@ -1,4 +1,5 @@
@@ -1966,7 +1966,7 @@ index b67ae540..589468e9 100644
    "command.kratos.mdpa.editConstraints.title": "Mehrpunktbedingungen"
  }
 diff --git b/package.nls.es.json a/package.nls.es.json
-index 361ffcb7..5465c0ec 100644
+index 361ffcb..5465c0e 100644
 --- b/package.nls.es.json
 +++ a/package.nls.es.json
 @@ -1,4 +1,5 @@
@@ -2067,7 +2067,7 @@ index 361ffcb7..5465c0ec 100644
    "command.kratos.mdpa.editConstraints.title": "Restricciones multipunto"
  }
 diff --git b/package.nls.fr.json a/package.nls.fr.json
-index f56c8269..42789e68 100644
+index f56c826..42789e6 100644
 --- b/package.nls.fr.json
 +++ a/package.nls.fr.json
 @@ -1,4 +1,5 @@
@@ -2168,7 +2168,7 @@ index f56c8269..42789e68 100644
    "command.kratos.mdpa.editConstraints.title": "Contraintes multipoints"
  }
 diff --git b/package.nls.json a/package.nls.json
-index d7da1c5a..1ff8bb0b 100644
+index d7da1c5..1ff8bb0 100644
 --- b/package.nls.json
 +++ a/package.nls.json
 @@ -1,6 +1,7 @@
@@ -2276,7 +2276,7 @@ index d7da1c5a..1ff8bb0b 100644
    "command.kratos.mdpa.editConstraints.title": "Multi-point constraints"
  }
 diff --git b/package.nls.pt-br.json a/package.nls.pt-br.json
-index 9d1aa62c..d43e5977 100644
+index 9d1aa62..d43e597 100644
 --- b/package.nls.pt-br.json
 +++ a/package.nls.pt-br.json
 @@ -1,4 +1,5 @@
@@ -2377,7 +2377,7 @@ index 9d1aa62c..d43e5977 100644
    "command.kratos.mdpa.editConstraints.title": "Restrições multiponto"
  }
 diff --git b/scripts/beam-catalogue.cjs a/scripts/beam-catalogue.cjs
-index 2d74e8a0..694b778b 100644
+index 2d74e8a..694b778 100644
 --- b/scripts/beam-catalogue.cjs
 +++ a/scripts/beam-catalogue.cjs
 @@ -1,6 +1,6 @@
@@ -2390,7 +2390,7 @@ index 2d74e8a0..694b778b 100644
    const { A, I22, I33, J } = analyse(profile(shape, b, h, t, f, name)).properties;
    return [A, I22, I33, J].map((v) => Number(v.toPrecision(7)));
 diff --git b/scripts/screenshots/build-harness.mjs a/scripts/screenshots/build-harness.mjs
-index 3155838f..c18719ff 100644
+index 3155838..c18719f 100644
 --- b/scripts/screenshots/build-harness.mjs
 +++ a/scripts/screenshots/build-harness.mjs
 @@ -3,12 +3,14 @@
@@ -2497,7 +2497,7 @@ index 3155838f..c18719ff 100644
    fs.writeFileSync(
      path.join(OUT_DIR, "harness-data.js"),
 diff --git b/scripts/screenshots/capture-data-table.mjs a/scripts/screenshots/capture-data-table.mjs
-index 8433863e..fa657bb8 100644
+index 8433863..fa657bb 100644
 --- b/scripts/screenshots/capture-data-table.mjs
 +++ a/scripts/screenshots/capture-data-table.mjs
 @@ -55,7 +55,7 @@ async function main() {
@@ -2510,7 +2510,7 @@ index 8433863e..fa657bb8 100644
          .querySelector(`.sb-section[data-section="${name}"] .sb-section-header .panel-chevron`)
          ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 diff --git b/scripts/screenshots/capture-mesh-operations.mjs a/scripts/screenshots/capture-mesh-operations.mjs
-index e5a126f2..151d35dd 100644
+index e5a126f..151d35d 100644
 --- b/scripts/screenshots/capture-mesh-operations.mjs
 +++ a/scripts/screenshots/capture-mesh-operations.mjs
 @@ -60,12 +60,13 @@ async function main() {
@@ -2529,7 +2529,7 @@ index e5a126f2..151d35dd 100644
          .querySelector(`.sb-section[data-section="${name}"] .sb-section-header .panel-chevron`)
          ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 diff --git b/scripts/screenshots/capture-meshio181-forms.mjs a/scripts/screenshots/capture-meshio181-forms.mjs
-index 2a895eb9..f1b277f0 100644
+index 2a895eb..f1b277f 100644
 --- b/scripts/screenshots/capture-meshio181-forms.mjs
 +++ a/scripts/screenshots/capture-meshio181-forms.mjs
 @@ -41,7 +41,7 @@ await page.waitForTimeout(3500);
@@ -2542,7 +2542,7 @@ index 2a895eb9..f1b277f0 100644
    if (host?.classList.contains("collapsed")) click(host.querySelector(".sb-subsection-header"));
    const set = (id, v) => { const el = document.getElementById(id); if (!el) throw new Error(`no #${id}`); if (el.type === "checkbox") el.checked = v; else el.value = v; el.dispatchEvent(new Event("input", { bubbles: true })); };
 diff --git b/scripts/screenshots/capture-normals.mjs a/scripts/screenshots/capture-normals.mjs
-index ca8da5e4..99d2e639 100644
+index ca8da5e..99d2e63 100644
 --- b/scripts/screenshots/capture-normals.mjs
 +++ a/scripts/screenshots/capture-normals.mjs
 @@ -60,7 +60,7 @@ async function main() {
@@ -2555,7 +2555,7 @@ index ca8da5e4..99d2e639 100644
          .querySelector(`.sb-section[data-section="${name}"] .sb-section-header .panel-chevron`)
          ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 diff --git b/scripts/screenshots/capture-op.mjs a/scripts/screenshots/capture-op.mjs
-index 6ea5e9f1..22d740b5 100644
+index 6ea5e9f..22d740b 100644
 --- b/scripts/screenshots/capture-op.mjs
 +++ a/scripts/screenshots/capture-op.mjs
 @@ -208,9 +208,13 @@ async function stageAndShoot(page, spec, errors) {
@@ -2573,7 +2573,7 @@ index 6ea5e9f1..22d740b5 100644
        .querySelector(`.sb-subsection[data-subsection="${s.sub}"] .sb-subsection-header`)
        ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 diff --git b/scripts/screenshots/capture-organize.mjs a/scripts/screenshots/capture-organize.mjs
-index 1add2075..b0627285 100644
+index 1add207..b062728 100644
 --- b/scripts/screenshots/capture-organize.mjs
 +++ a/scripts/screenshots/capture-organize.mjs
 @@ -51,7 +51,7 @@ async function main() {
@@ -2595,7 +2595,7 @@ index 1add2075..b0627285 100644
          .querySelector(`.sb-section[data-section="${name}"] .sb-section-header .panel-chevron`)
          ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 diff --git b/scripts/screenshots/capture-queue.mjs a/scripts/screenshots/capture-queue.mjs
-index a3acba82..02dc3d39 100644
+index a3acba8..02dc3d3 100644
 --- b/scripts/screenshots/capture-queue.mjs
 +++ a/scripts/screenshots/capture-queue.mjs
 @@ -58,7 +58,7 @@ async function main() {
@@ -2608,7 +2608,7 @@ index a3acba82..02dc3d39 100644
          .querySelector(`.sb-section[data-section="${name}"] .sb-section-header .panel-chevron`)
          ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 diff --git b/scripts/screenshots/capture-record-panel.mjs a/scripts/screenshots/capture-record-panel.mjs
-index 8d303c62..1e989257 100644
+index 8d303c6..1e98925 100644
 --- b/scripts/screenshots/capture-record-panel.mjs
 +++ a/scripts/screenshots/capture-record-panel.mjs
 @@ -37,7 +37,7 @@ async function main() {
@@ -2630,7 +2630,7 @@ index 8d303c62..1e989257 100644
          .querySelector(`.sb-section[data-section="${name}"] .sb-section-header .panel-chevron`)
          ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 diff --git b/scripts/screenshots/capture-split-fields.mjs a/scripts/screenshots/capture-split-fields.mjs
-index 0a6eca8d..9dff7a85 100644
+index 0a6eca8..9dff7a8 100644
 --- b/scripts/screenshots/capture-split-fields.mjs
 +++ a/scripts/screenshots/capture-split-fields.mjs
 @@ -54,7 +54,7 @@ async function main() {
@@ -2643,7 +2643,7 @@ index 0a6eca8d..9dff7a85 100644
          .querySelector(`.sb-section[data-section="${name}"] .sb-section-header .panel-chevron`)
          ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 diff --git b/scripts/screenshots/capture-split-legends.mjs a/scripts/screenshots/capture-split-legends.mjs
-index 40780e51..6eb29452 100644
+index 40780e5..6eb2945 100644
 --- b/scripts/screenshots/capture-split-legends.mjs
 +++ a/scripts/screenshots/capture-split-legends.mjs
 @@ -61,7 +61,7 @@ async function main() {
@@ -2656,7 +2656,7 @@ index 40780e51..6eb29452 100644
          .querySelector(`.sb-section[data-section="${name}"] .sb-section-header .panel-chevron`)
          ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 diff --git b/scripts/screenshots/capture-split-view.mjs a/scripts/screenshots/capture-split-view.mjs
-index 7bcd498e..09bcc0a3 100644
+index 7bcd498..09bcc0a 100644
 --- b/scripts/screenshots/capture-split-view.mjs
 +++ a/scripts/screenshots/capture-split-view.mjs
 @@ -49,7 +49,7 @@ async function main() {
@@ -2669,7 +2669,7 @@ index 7bcd498e..09bcc0a3 100644
          .querySelector(`.sb-section[data-section="${name}"] .sb-section-header .panel-chevron`)
          ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 diff --git b/scripts/spike/serve-spike.mjs a/scripts/spike/serve-spike.mjs
-index f425eb35..52c0cf8d 100644
+index f425eb3..52c0cf8 100644
 --- b/scripts/spike/serve-spike.mjs
 +++ a/scripts/spike/serve-spike.mjs
 @@ -1,6 +1,7 @@
@@ -2681,7 +2681,7 @@ index f425eb35..52c0cf8d 100644
  // file:// cannot serve this spike: @kitware/vtk-wasm's loader does a real
  // fetch() of the glue .mjs/.wasm, and Chromium blocks fetch() of file:// URLs
 diff --git b/scripts/staged/check-staged-mcp.mjs a/scripts/staged/check-staged-mcp.mjs
-index 53839716..f9db5b83 100644
+index 5383971..f9db5b8 100644
 --- b/scripts/staged/check-staged-mcp.mjs
 +++ a/scripts/staged/check-staged-mcp.mjs
 @@ -166,6 +166,8 @@ try {
@@ -2694,7 +2694,7 @@ index 53839716..f9db5b83 100644
      for (const f of full.files.filter(reachable)) {
        const un = unexpectedRequires(readFileSync(join(full.root, f), "utf8"));
 diff --git b/scripts/staged/stage.mjs a/scripts/staged/stage.mjs
-index 9ea86ef2..ec07fc78 100644
+index 9ea86ef..ec07fc7 100644
 --- b/scripts/staged/stage.mjs
 +++ a/scripts/staged/stage.mjs
 @@ -9,6 +9,9 @@ import { tmpdir } from "node:os";
@@ -2726,7 +2726,7 @@ index 9ea86ef2..ec07fc78 100644
        if (existsSync(from)) cpSync(from, join(root, dir), { recursive: true, filter: skipMaps });
      }
 diff --git b/scripts/staged/stagedCheck.mjs a/scripts/staged/stagedCheck.mjs
-index 79c0652f..65c33772 100644
+index 79c0652..65c3377 100644
 --- b/scripts/staged/stagedCheck.mjs
 +++ a/scripts/staged/stagedCheck.mjs
 @@ -43,6 +43,7 @@ export const REQUIRED_EXTENSION_ARTIFACTS = [
@@ -2754,7 +2754,7 @@ index 79c0652f..65c33772 100644
    "ajv-formats": "string inside the bundled validator's code generator",
  };
 diff --git b/scripts/vscode-host/README.md a/scripts/vscode-host/README.md
-index 26390cf0..9c2123de 100644
+index 26390cf..9c2123d 100644
 --- b/scripts/vscode-host/README.md
 +++ a/scripts/vscode-host/README.md
 @@ -38,12 +38,12 @@ node scripts/vscode-host/<check>.mjs
@@ -2773,7 +2773,7 @@ index 26390cf0..9c2123de 100644
  There is no aggregate runner: each script prints `PASS`/`FAIL` lines and exits
  non-zero on failure. Keep the script's evidence summary with its feature entry
 diff --git b/src/emptyPreview.ts a/src/emptyPreview.ts
-index f460107a..85ecd211 100644
+index f460107..85ecd21 100644
 --- b/src/emptyPreview.ts
 +++ a/src/emptyPreview.ts
 @@ -12,7 +12,7 @@
@@ -2885,7 +2885,7 @@ index f460107a..85ecd211 100644
        await runFieldSeries(msg as Record<string, unknown>);
      } else if (msg?.type === "fieldSeriesCancel") {
 diff --git b/src/engineActivity.ts a/src/engineActivity.ts
-index 6e953515..064e66d7 100644
+index 6e95351..064e66d 100644
 --- b/src/engineActivity.ts
 +++ a/src/engineActivity.ts
 @@ -3,13 +3,15 @@
@@ -2906,7 +2906,7 @@ index 6e953515..064e66d7 100644
  
  import {
 diff --git b/src/extension.ts a/src/extension.ts
-index 03682f4e..c8cf94f5 100644
+index 03682f4..c8cf94f 100644
 --- b/src/extension.ts
 +++ a/src/extension.ts
 @@ -1,5 +1,6 @@
@@ -3140,10 +3140,10 @@ index 03682f4e..c8cf94f5 100644
        ] as const
      ).map(([action, what]) =>
 diff --git b/src/mcp/register.ts a/src/mcp/register.ts
-index d03816a4..dd71ef9b 100644
+index e4676cb..9cc4a43 100644
 --- b/src/mcp/register.ts
 +++ a/src/mcp/register.ts
-@@ -72,6 +72,7 @@ import {
+@@ -74,6 +74,7 @@ import {
    problemPack,
    problemUnpack,
  } from "./tools";
@@ -3151,7 +3151,7 @@ index d03816a4..dd71ef9b 100644
  import { GENERATOR_SHAPES } from "../parser/kernelMeshes";
  import { GLOBAL_REDUCTIONS, type GlobalReduction } from "../parser/globalReduce";
  import { EXPORTABLE_EXTENSIONS } from "../parser/writers/exportFormats";
-@@ -185,6 +186,7 @@ export function registerAllTools(server: McpServer): void {
+@@ -188,6 +189,7 @@ export function registerAllTools(server: McpServer): void {
      const progressToken = extra._meta?.progressToken;
      if (progressToken !== undefined) void extra.sendNotification({ method: "notifications/progress", params: { progressToken, progress: done, total, message: label } }).catch(() => undefined);
    } });
@@ -3159,7 +3159,7 @@ index d03816a4..dd71ef9b 100644
    server.registerTool("beam_section", {
      description: "Analyse a bonded linear elastic section. Supply version 1, name, size (mesh spacing mm), materials [{name,E (MPa),nu,density (kg/m³)}], regions [{outline:[[z,y],…] in mm, optional holes, material:zero-based index}]. Returns mm/N section properties and SI beam material values.",
      inputSchema: { section: z.object({}).passthrough() },
-@@ -212,8 +214,8 @@ export function registerAllTools(server: McpServer): void {
+@@ -237,8 +239,8 @@ export function registerAllTools(server: McpServer): void {
      catch (e) { return { content: [{ type: "text", text: e instanceof Error ? e.message : String(e) }], isError: true }; }
    });
    server.registerTool("plot_preset", {
@@ -3170,7 +3170,7 @@ index d03816a4..dd71ef9b 100644
    }, async (args, extra) => {
      try { return { content: [{ type: "text", text: JSON.stringify(await plotPreset(args, plottingExecution(extra))) }] }; }
      catch (e) { return { content: [{ type: "text", text: e instanceof Error ? e.message : String(e) }], isError: true }; }
-@@ -394,7 +396,7 @@ export function registerAllTools(server: McpServer): void {
+@@ -419,7 +421,7 @@ export function registerAllTools(server: McpServer): void {
          "`beams` (line cells: `sectioned` counts those resolving a CROSS_AREA, while the stricter `elementsSectioned` counts only Elements — a mesh where the two differ sharply is usually a 2D boundary skin sharing a structural part's properties, not a frame), and " +
          "`isolatedNodes` (nodes referenced by no cell connectivity — connectivity-only, so a node listed in a SubModelPart but in no block still counts: `count` plus the `ids`, capped at 1000 with `truncated: true` when capped). Pass `summary: true` to report the file shape WITHOUT parsing it, for every supported format, with an explicit `cost` saying what that took. " +
          "When the mesh carries a `<stem>.kratosrules.json` sidecar (roadmap item 66), a `ruleParts` section lists each rule-defined SubModelPart with its rule, whether it is in the mesh, its live membership counts, an `empty` flag when the rule currently matches nothing, and the stored `lastEvaluation`.",
@@ -3179,7 +3179,7 @@ index d03816a4..dd71ef9b 100644
      },
      runCancellable(meshInfo)
    );
-@@ -438,7 +440,7 @@ export function registerAllTools(server: McpServer): void {
+@@ -463,7 +465,7 @@ export function registerAllTools(server: McpServer): void {
      "mesh_field_integrate",
      {
        description:
@@ -3188,7 +3188,7 @@ index d03816a4..dd71ef9b 100644
        inputSchema: {
          path: meshPath,
          variables: z.array(z.string()).optional()
-@@ -468,7 +470,7 @@ export function registerAllTools(server: McpServer): void {
+@@ -493,7 +495,7 @@ export function registerAllTools(server: McpServer): void {
          pressureDrop: z.object({ from: z.string(), to: z.string() }).optional().describe("Section names: reports mean pressure(from) - mean pressure(to)"),
          pressureDensity: z.number().positive().optional().describe("Explicit density in kg/m³ to also report pressure means/drop scaled to Pa; only converts a kinematic-pressure field, otherwise reported unavailable"),
          pressureReference: z.enum(["gauge", "absolute"]).optional().describe("Label for a converted pressure; never inferred"),
@@ -3197,7 +3197,7 @@ index d03816a4..dd71ef9b 100644
          timeStep,
          allSteps: z.boolean().optional().describe("Repeat over every step of the time series (excludes timeStep)"),
          outputPath: z.string().optional().describe("Write the table as .csv"),
-@@ -898,6 +900,9 @@ export function registerAllTools(server: McpServer): void {
+@@ -940,6 +942,9 @@ export function registerAllTools(server: McpServer): void {
        "Re-read the written file and grade every claim in `report` against it (verified true/false per category, discrepancies under `report.unexpected`). Costs one extra read; without it categories are the format's measured expectation, `unverified` where no measurement covers this mesh."
      );
  
@@ -3207,7 +3207,7 @@ index d03816a4..dd71ef9b 100644
    server.registerTool(
      "mesh_derive",
      {
-@@ -1529,11 +1534,13 @@ export function registerAllTools(server: McpServer): void {
+@@ -1571,11 +1576,13 @@ export function registerAllTools(server: McpServer): void {
      run(companionComparePrediction as never) as never
    );
  
@@ -3223,7 +3223,7 @@ index d03816a4..dd71ef9b 100644
          meshPath: meshPath,
          outputPath: z.string().optional()
 diff --git b/src/mcp/tools.ts a/src/mcp/tools.ts
-index 1f6236cf..9aa7222f 100644
+index ab1ad01..12c5eec 100644
 --- b/src/mcp/tools.ts
 +++ a/src/mcp/tools.ts
 @@ -1,4 +1,5 @@
@@ -3265,7 +3265,7 @@ index 1f6236cf..9aa7222f 100644
  import { MdpaModel, EntityBlock, SubModelPart, EntityKind, FieldData } from "../parser/types";
  import { parseMdpa } from "../parser/mdpaParser";
  import { isMdpaWasmAvailable, mdpaWasmRetiredReason } from "../parser/mdpaWasm";
-@@ -218,6 +223,7 @@ import { beamStats, defaultBeamRadius } from "../parser/beamElementsHost";
+@@ -219,6 +224,7 @@ import { beamStats, defaultBeamRadius } from "../parser/beamElementsHost";
  import { sectionRecords } from "../parser/render/sections";
  import { beamLocalAxes, shellCells } from "../parser/render/sectionsHost";
  import { findIsolatedNodeIds } from "../parser/isolatedNodes";
@@ -3273,7 +3273,7 @@ index 1f6236cf..9aa7222f 100644
  import {
    RuleChange,
    SavedRulePart,
-@@ -230,6 +236,10 @@ import {
+@@ -231,6 +237,10 @@ import {
  } from "../parser/ruleParts";
  import { applyRulesAndPersist, loadRuleParts, saveRuleParts } from "../rulePartsIO";
  import { writeMdpa } from "../parser/writers/mdpaWriter";
@@ -3284,7 +3284,7 @@ index 1f6236cf..9aa7222f 100644
  import {
    PROBLEM_MANIFEST_NAME,
    buildProblemZip,
-@@ -444,10 +454,6 @@ function blockSummary(b: EntityBlock): object {
+@@ -447,10 +457,6 @@ function blockSummary(b: EntityBlock): object {
    return { kind: b.kind, name: b.name, count: b.count, stride: b.stride, vtkCellType: b.vtkCellType };
  }
  
@@ -3295,7 +3295,7 @@ index 1f6236cf..9aa7222f 100644
  function smpTree(p: SubModelPart, measures?: PartMeasures): object {
    const m = measures?.parts[p.path];
    return {
-@@ -732,7 +738,7 @@ export async function meshInfo(args: {
+@@ -735,7 +741,7 @@ export async function meshInfo(args: {
    const beams = beamStats(model);
    const sections = sectionRecords(model);
    const shellData = shellCells(model);
@@ -3304,7 +3304,7 @@ index 1f6236cf..9aa7222f 100644
    const measures = computePartMeasures(model, infoRevolve ? { revolveAbout: infoRevolve } : {});
    // Nodes referenced by no cell connectivity (connectivity-only: a node listed
    // in a SubModelPart but in no block still counts — see isolatedNodes.ts).
-@@ -769,6 +775,7 @@ export async function meshInfo(args: {
+@@ -772,6 +778,7 @@ export async function meshInfo(args: {
            },
          }
        : {}),
@@ -3312,7 +3312,7 @@ index 1f6236cf..9aa7222f 100644
      // Real/imaginary pairs by the listed name rules only (roadmap item 48); omitted when none.
      ...(() => {
        const pairs = pairComplexFields(model.fields.map((f) => f.variable));
-@@ -1026,7 +1033,6 @@ export async function meshQuality(args: {
+@@ -1029,7 +1036,6 @@ export async function meshQuality(args: {
    };
  }
  
@@ -3320,7 +3320,7 @@ index 1f6236cf..9aa7222f 100644
  /** Evaluates a field-calculator formula with its units checked, writing nothing. */
  export async function meshFormulaPreview(args: {
    path: string;
-@@ -1068,14 +1074,16 @@ export async function meshFieldIntegrate(args: {
+@@ -1071,14 +1077,16 @@ export async function meshFieldIntegrate(args: {
    revolveAbout?: string;
  }, execution: PlotExecution = {}): Promise<object> {
    const { model } = await loadMesh(args.path, undefined, undefined, undefined, undefined, undefined, execution.signal);
@@ -3339,7 +3339,7 @@ index 1f6236cf..9aa7222f 100644
      integrals,
      // Regions are not a partition — a cell in two of them contributes fully to
      // both — so the region totals need not sum to the domain total. Said here
-@@ -1131,7 +1139,7 @@ export async function meshFlowBalance(args: {
+@@ -1134,7 +1142,7 @@ export async function meshFlowBalance(args: {
    allSteps?: boolean;
    outputPath?: string;
  }, execution: PlotExecution = {}): Promise<object> {
@@ -3348,7 +3348,7 @@ index 1f6236cf..9aa7222f 100644
    const spec: FlowBalanceSpec = {
      sections: args.sections,
      velocity: args.velocity,
-@@ -1156,7 +1164,7 @@ export async function meshFlowBalance(args: {
+@@ -1159,7 +1167,7 @@ export async function meshFlowBalance(args: {
      const { model } = await loadMesh(args.path, undefined, args.timeStep, undefined, undefined, undefined, execution.signal);
      const result = flowBalance(model, spec);
      writeCsv(flowBalanceToCsv(result));
@@ -3357,7 +3357,7 @@ index 1f6236cf..9aa7222f 100644
    }
    const abs = path.resolve(args.path);
    if (!fs.existsSync(abs)) throw new Error(`File not found: ${abs}`);
-@@ -1169,6 +1177,7 @@ export async function meshFlowBalance(args: {
+@@ -1172,6 +1180,7 @@ export async function meshFlowBalance(args: {
    return {
      path: abs,
      source,
@@ -3365,7 +3365,7 @@ index 1f6236cf..9aa7222f 100644
      totalSteps: steps.length,
      steps: series.rows.map((r) => ({ label: r.label, ...(r.result ? { summary: describeFlowBalance(r.result), sections: r.result.sections, netFlux: r.result.netFlux, imbalance: r.result.imbalance, pressureDrop: r.result.pressureDrop, warnings: r.result.warnings } : { error: r.error }) })),
      outputPath: written,
-@@ -3764,7 +3773,7 @@ export async function viewRender(args: {
+@@ -3775,7 +3784,7 @@ export async function viewRender(args: {
        dirty: false,
        unsavedEdits: 0,
      },
@@ -3374,7 +3374,7 @@ index 1f6236cf..9aa7222f 100644
      { type: "model", model, fileName },
      ...(view.view ? [{ type: "viewLayers", layers: [], view: view.view }] : [{ type: "viewLayers", layers: [] }]),
    ];
-@@ -4415,6 +4424,15 @@ export async function meshCapabilities(args: { companionPython?: string } = {}):
+@@ -4426,6 +4435,15 @@ export async function meshCapabilities(args: { companionPython?: string } = {}):
        complexNameRules: COMPLEX_NAME_RULES.map(([real, imag]) => ({ real, imag })),
        complexViews: COMPLEX_VIEWS,
      },
@@ -3390,7 +3390,7 @@ index 1f6236cf..9aa7222f 100644
    };
  }
  
-@@ -4479,8 +4497,37 @@ export async function plotDataset(args: { recipe: unknown; outputPath?: string;
+@@ -4536,8 +4554,37 @@ export async function plotDataset(args: { recipe: unknown; outputPath?: string;
  export async function plotPreset(args: { preset: string; params: unknown; evaluate?: boolean; threshold?: { limit: number; direction: "above" | "below"; series?: string }; differences?: { from: string; to: string }[]; outputPath?: string; limit?: number; cacheDir?: string }, execution: PlotExecution = {}): Promise<object> {
    let recipe: PlotRecipe;
    let pairNotes: string[] = [];
@@ -3430,7 +3430,7 @@ index 1f6236cf..9aa7222f 100644
      // peaks ride an inline log-log recipe (roadmap item 110).
      const p = (args.params ?? {}) as { path?: unknown; variable?: unknown; stressVariable?: unknown; regions?: unknown; layout?: unknown; shear?: unknown; eigenFrequencies?: unknown };
      if (typeof p.path !== "string" || !p.path) throw new Error("frequencyResponse needs params.path (mesh or result file).");
-@@ -4651,19 +4698,3 @@ export async function meshPeriodic(args: PeriodicOptions & { path: string; outpu
+@@ -4708,19 +4755,3 @@ export async function meshPeriodic(args: PeriodicOptions & { path: string; outpu
  export async function meshResample(args: ResampleOptions & ResampleSourceOptions & { path: string; outputPath: string; provenance?: string }): Promise<object> {
    return exportResampled(await sequenceSource(args.path,args),args,args.outputPath,undefined,provenanceModeOf(args.provenance));
  }
@@ -3451,7 +3451,7 @@ index 1f6236cf..9aa7222f 100644
 -  }
 -}
 diff --git b/src/mcpServer.ts a/src/mcpServer.ts
-index 10338c8a..3af6a4fe 100644
+index 10338c8..3af6a4f 100644
 --- b/src/mcpServer.ts
 +++ a/src/mcpServer.ts
 @@ -1,7 +1,7 @@
@@ -3464,7 +3464,7 @@ index 10338c8a..3af6a4fe 100644
   *
   *   claude mcp add kratos-mdpa -- node <repo>/dist/mcpServer.js
 diff --git b/src/mdpaEditorProvider.ts a/src/mdpaEditorProvider.ts
-index a3d3ea0e..c5caea82 100644
+index a3d3ea0..c5caea8 100644
 --- b/src/mdpaEditorProvider.ts
 +++ a/src/mdpaEditorProvider.ts
 @@ -6,6 +6,7 @@ import { runPlotWorker } from "./plotWorkerClient";
@@ -3603,7 +3603,7 @@ index a3d3ea0e..c5caea82 100644
    }
  }
 diff --git b/src/meshDocument.ts a/src/meshDocument.ts
-index 6db6d39f..f9d064c0 100644
+index 6db6d39..f9d064c 100644
 --- b/src/meshDocument.ts
 +++ a/src/meshDocument.ts
 @@ -7,7 +7,7 @@
@@ -3616,7 +3616,7 @@ index 6db6d39f..f9d064c0 100644
   * `vtkEditorProvider` puts into `panelsByPath`.
   *
 diff --git b/src/parser/commandSpec.ts a/src/parser/commandSpec.ts
-index e8636a42..7d2e7051 100644
+index 3a02793..6c881b7 100644
 --- b/src/parser/commandSpec.ts
 +++ a/src/parser/commandSpec.ts
 @@ -43,6 +43,7 @@ export type CommandCategory =
@@ -3627,7 +3627,7 @@ index e8636a42..7d2e7051 100644
    | "help";
  
  export type CommandExec =
-@@ -452,6 +453,7 @@ const PANELS: CommandSpec[] = [
+@@ -453,6 +454,7 @@ const PANELS: CommandSpec[] = [
    ui("spheres", "panel", "Sphere/particle rendering panel", "spheres"),
    ui("beams", "panel", "Beam rendering panel", "beams"),
    ui("beamDesigner", "panel", "Design a beam section and inspect Timoshenko results", "beamDesigner", { toggle: false }),
@@ -3635,7 +3635,7 @@ index e8636a42..7d2e7051 100644
    ui("shells", "panel", "Shell section slab panel", "shells"),
    ui("axes", "panel", "Local axes panel", "axes"),
    ui("normals", "panel", "Face normals overlay", "normals"),
-@@ -465,6 +467,7 @@ const PANELS: CommandSpec[] = [
+@@ -466,6 +468,7 @@ const PANELS: CommandSpec[] = [
    ui("loadCombine", "panel", "Load-case combination and envelope panel", "loadCombine"),
    ui("aleQuality", "panel", "ALE mesh quality panel (per-frame element quality of the deformed mesh)", "aleQuality"),
    ui("shapeHistory", "panel", "Shape history panel (boundary outline over a run, coloured by time)", "shapeHistory"),
@@ -3643,7 +3643,7 @@ index e8636a42..7d2e7051 100644
    ui("linkPreviews", "panel", "Link two previews", "linkPreviews"),
    ui("compareSplit", "panel", "Compare a second mesh in a split pane", "compareSplit"),
    ui("exportReport", "panel", "Export report inspector", "exportReport"),
-@@ -506,6 +509,13 @@ const FILES: CommandSpec[] = [
+@@ -507,6 +510,13 @@ const FILES: CommandSpec[] = [
    post("loadProblem", "file", "Load a problem archive", "menuLoadProblem", "file:string into:string", "loadProblem case.kratosproblem.zip into=unpacked", { positional: ["file"] }),
  ];
  
@@ -3657,7 +3657,7 @@ index e8636a42..7d2e7051 100644
  const META: CommandSpec[] = [
    cmd("help", "help", "Show usage of a command (or a summary)", "command", { kind: "meta", fn: "help" }, "help translate", { positional: ["command"], aliases: ["?"] }),
    cmd("list", "help", "List commands (optionally of one category)", "category", { kind: "meta", fn: "list" }, "list operation", { positional: ["category"] }),
-@@ -517,6 +527,7 @@ export const COMMANDS: readonly CommandSpec[] = [
+@@ -518,6 +528,7 @@ export const COMMANDS: readonly CommandSpec[] = [
    ...VIEW,
    ...PANELS,
    ...FILES,
@@ -3665,7 +3665,7 @@ index e8636a42..7d2e7051 100644
    ...META,
  ];
  
-@@ -526,6 +537,7 @@ export const COMMAND_CATEGORIES: readonly CommandCategory[] = [
+@@ -527,6 +538,7 @@ export const COMMAND_CATEGORIES: readonly CommandCategory[] = [
    "view",
    "panel",
    "file",
@@ -3674,7 +3674,7 @@ index e8636a42..7d2e7051 100644
  ];
  
 diff --git b/src/parser/embedderContract.ts a/src/parser/embedderContract.ts
-index bc3ddd34..c1be1919 100644
+index bc3ddd3..c1be191 100644
 --- b/src/parser/embedderContract.ts
 +++ a/src/parser/embedderContract.ts
 @@ -37,6 +37,7 @@ export interface EmbedderAvailabilityContext {
@@ -3715,7 +3715,7 @@ index bc3ddd34..c1be1919 100644
  
  export interface PanelFocusedPayload {
 diff --git b/src/parser/fieldDimensions.ts a/src/parser/fieldDimensions.ts
-index 021d1c3a..54adebd0 100644
+index 021d1c3..54adebd 100644
 --- b/src/parser/fieldDimensions.ts
 +++ a/src/parser/fieldDimensions.ts
 @@ -5,7 +5,7 @@
@@ -3728,7 +3728,7 @@ index 021d1c3a..54adebd0 100644
   */
  import type { FieldData, FieldDimensions } from "./types";
 diff --git b/src/parser/freeMotions.ts a/src/parser/freeMotions.ts
-index 17ce727b..82533f54 100644
+index 17ce727..82533f5 100644
 --- b/src/parser/freeMotions.ts
 +++ a/src/parser/freeMotions.ts
 @@ -8,6 +8,7 @@
@@ -3763,7 +3763,7 @@ index 17ce727b..82533f54 100644
 +  return out;
 +}
 diff --git b/src/parser/headlessRender.ts a/src/parser/headlessRender.ts
-index 9096311a..608cbc86 100644
+index 9096311..608cbc8 100644
 --- b/src/parser/headlessRender.ts
 +++ a/src/parser/headlessRender.ts
 @@ -25,6 +25,7 @@ import {
@@ -3783,7 +3783,7 @@ index 9096311a..608cbc86 100644
      </div>
      </div>
 diff --git b/src/parser/i18n/messages.ts a/src/parser/i18n/messages.ts
-index ce527216..d252d734 100644
+index ce52721..d252d73 100644
 --- b/src/parser/i18n/messages.ts
 +++ a/src/parser/i18n/messages.ts
 @@ -14,6 +14,10 @@ import { es } from "./locales/es";
@@ -3812,7 +3812,7 @@ index ce527216..d252d734 100644
  export interface LocaleChoice {
    catalogue: Catalogue;
 diff --git b/src/parser/meshio.ts a/src/parser/meshio.ts
-index 153d607c..08344369 100644
+index 153d607..0834436 100644
 --- b/src/parser/meshio.ts
 +++ a/src/parser/meshio.ts
 @@ -31,7 +31,8 @@ import type {
@@ -3826,7 +3826,7 @@ index 153d607c..08344369 100644
   *  2. `{ wasmBinary }` does NOT work here (Emscripten pruned it from this
   *     build's INCOMING_MODULE_JS_API — it is silently ignored, so the mmg
 diff --git b/src/parser/plot/runs.ts a/src/parser/plot/runs.ts
-index 55ccff63..c8da7a6d 100644
+index 55ccff6..c8da7a6 100644
 --- b/src/parser/plot/runs.ts
 +++ a/src/parser/plot/runs.ts
 @@ -3,8 +3,8 @@
@@ -3841,7 +3841,7 @@ index 55ccff63..c8da7a6d 100644
  import { matchPlotTime } from "./timeCursor";
  import type { PlotRunBinding } from "./types";
 diff --git b/src/parser/problemZip.ts a/src/parser/problemZip.ts
-index 138102c8..88118072 100644
+index 138102c..8811807 100644
 --- b/src/parser/problemZip.ts
 +++ a/src/parser/problemZip.ts
 @@ -1,7 +1,7 @@
@@ -3910,7 +3910,7 @@ index 138102c8..88118072 100644
              ? parsed.generated.filter((g: unknown) => typeof g === "string")
              : [],
 diff --git b/src/parser/referenceDocs.ts a/src/parser/referenceDocs.ts
-index 51d76ed5..202fb208 100644
+index 51d76ed..202fb20 100644
 --- b/src/parser/referenceDocs.ts
 +++ a/src/parser/referenceDocs.ts
 @@ -8,6 +8,8 @@
@@ -3986,7 +3986,7 @@ index 51d76ed5..202fb208 100644
  
  /** The MCP tool table, rendered from `server.registerTool` calls in `src/mcp/register.ts`. */
 diff --git b/src/parser/referenceDocsEs.ts a/src/parser/referenceDocsEs.ts
-index 9208df0e..2f22ac70 100644
+index 305d3e1..787f31e 100644
 --- b/src/parser/referenceDocsEs.ts
 +++ a/src/parser/referenceDocsEs.ts
 @@ -7,13 +7,16 @@
@@ -4006,7 +4006,7 @@ index 9208df0e..2f22ac70 100644
  import type { McpToolDoc } from "./mcpToolExtract";
  
  const COMMAND_SUMMARY_ES: Record<string, string> = {
-@@ -167,6 +170,7 @@ const COMMAND_SUMMARY_ES: Record<string, string> = {
+@@ -168,6 +171,7 @@ const COMMAND_SUMMARY_ES: Record<string, string> = {
    loadCombine: "Panel de combinaciones de casos de carga y envolventes",
    aleQuality: "Panel de calidad de malla ALE (calidad por elemento de la malla deformada por fotograma)",
    shapeHistory: "Panel de historial de forma (contorno de frontera sobre una corrida, coloreado por tiempo)",
@@ -4014,7 +4014,7 @@ index 9208df0e..2f22ac70 100644
    linkPreviews: "Vincular dos vistas previas",
    compareSplit: "Comparar una segunda malla en un panel dividido",
    exportReport: "Inspector del informe de exportación",
-@@ -196,6 +200,10 @@ const COMMAND_SUMMARY_ES: Record<string, string> = {
+@@ -197,6 +201,10 @@ const COMMAND_SUMMARY_ES: Record<string, string> = {
    exportTable: "Exportar la tabla de datos como CSV/XLSX",
    saveProblem: "Guardar el archivo de problema (.kratosproblem.zip)",
    loadProblem: "Cargar un archivo de problema",
@@ -4025,7 +4025,7 @@ index 9208df0e..2f22ac70 100644
    help: "Mostrar el uso de un comando (o un resumen)",
    list: "Listar comandos (opcionalmente de una categoría)",
  };
-@@ -341,8 +349,30 @@ const TOOL_DESC_ES: Record<string, string> = {
+@@ -343,8 +351,30 @@ const TOOL_DESC_ES: Record<string, string> = {
    mesh_symmetry_plane: "El plano sobre el que una malla o exploración es más casi simétrica: origen, normal unitaria, RMS de los puntos reflejados y cuota dentro de tolerancia.",
    mesh_fit_cad_iterate: "Reconstruye un sólido CAD desde una exploración de superficie en rondas: segmenta, ajusta primitivas, construye un sólido y vuelve a medir la desviación.",
    mesh_adapt: "Receta de remallado adaptativo: calcula un indicador de error o curvatura Hessiana, acota el tamaño objetivo, adapta con MMG y escribe la malla adaptada.",
@@ -4056,7 +4056,7 @@ index 9208df0e..2f22ac70 100644
    problem_pack: "Empaqueta el problema completo (malla + receta de edición + estado del caso + archivos generados) en un zip.",
    problem_unpack: "Extrae un archivo de problema empaquetado.",
    mesh_section_resultant: "Integra la tracción σ·n sobre un plano de corte a través de un resultado sólido (o suma directamente fuerzas de sección viga/lámina cuando se da `sectionForceField`) para calcular la fuerza total y el momento sobre `referencePoint`, por SubModelPart cruzado. Solo lectura; `outputPath` opcional escribe `.csv`.",
-@@ -352,16 +382,29 @@ const TOOL_DESC_ES: Record<string, string> = {
+@@ -354,16 +384,29 @@ const TOOL_DESC_ES: Record<string, string> = {
    mesh_select: "Evalúa un predicado de selección sobre una malla y devuelve los ids de entidad POR CLASE —la materia prima para `assignProperty` y `createSubModelPartFromSelection` de `mesh_transform`—.",
  };
  
@@ -4087,7 +4087,7 @@ index 9208df0e..2f22ac70 100644
  };
  
  const HEADER_ES: Record<string, string> = {
-@@ -391,6 +434,13 @@ export const ES_REFERENCE_LOCALE: ReferenceLocale = {
+@@ -393,6 +436,13 @@ export const ES_REFERENCE_LOCALE: ReferenceLocale = {
  /** The Spanish reference pages: same islands, localized rendering. */
  export function esReferencePages(tools: readonly McpToolDoc[]): ReferencePage[] {
    const loc = ES_REFERENCE_LOCALE;
@@ -4101,7 +4101,7 @@ index 9208df0e..2f22ac70 100644
    return [
      {
        file: "doc/es/reference/commands.md",
-@@ -413,5 +463,6 @@ export function esReferencePages(tools: readonly McpToolDoc[]): ReferencePage[]
+@@ -415,5 +465,6 @@ export function esReferencePages(tools: readonly McpToolDoc[]): ReferencePage[]
        islandId: "mcp-tools",
        render: () => renderMcpToolsIsland(tools, loc),
      },
@@ -4109,7 +4109,7 @@ index 9208df0e..2f22ac70 100644
    ];
  }
 diff --git b/src/parser/ribbonSpec.ts a/src/parser/ribbonSpec.ts
-index 7c804661..0e216c0d 100644
+index 7c80466..0e216c0 100644
 --- b/src/parser/ribbonSpec.ts
 +++ a/src/parser/ribbonSpec.ts
 @@ -90,10 +90,10 @@ export const RIBBON_GROUPS: Record<RibbonTabId, RibbonGroup[]> = {
@@ -4150,7 +4150,7 @@ index 7c804661..0e216c0d 100644
        ],
      },
 diff --git b/src/parser/subModelPartExtract.ts a/src/parser/subModelPartExtract.ts
-index 70f8c9d2..9781408e 100644
+index 70f8c9d..9781408 100644
 --- b/src/parser/subModelPartExtract.ts
 +++ a/src/parser/subModelPartExtract.ts
 @@ -213,7 +213,7 @@ export function extractSubModelPart(
@@ -4163,7 +4163,7 @@ index 70f8c9d2..9781408e 100644
  export function extractSubModelParts(
    model: MdpaModel,
 diff --git b/src/parser/viewState.ts a/src/parser/viewState.ts
-index b602f9ea..e314b400 100644
+index b602f9e..e314b40 100644
 --- b/src/parser/viewState.ts
 +++ a/src/parser/viewState.ts
 @@ -186,6 +186,7 @@ export const PANEL_IDS = [
@@ -4175,7 +4175,7 @@ index b602f9ea..e314b400 100644
  export type PanelId = (typeof PANEL_IDS)[number];
  
 diff --git b/src/plotController.ts a/src/plotController.ts
-index 24e358cc..04f20519 100644
+index 24e358c..04f2051 100644
 --- b/src/plotController.ts
 +++ a/src/plotController.ts
 @@ -13,7 +13,7 @@ import type { MdpaModel } from "./parser/types";
@@ -4188,7 +4188,7 @@ index 24e358cc..04f20519 100644
  import { femPlotContext } from "./parser/plot/fem";
  import { planPlotFollow, plotSnapshotOnTimeline } from "./parser/plot/follow";
 diff --git b/src/previewHtml.ts a/src/previewHtml.ts
-index c210fa80..ae3e71ee 100644
+index c210fa8..ae3e71e 100644
 --- b/src/previewHtml.ts
 +++ a/src/previewHtml.ts
 @@ -5,7 +5,7 @@
@@ -4226,7 +4226,7 @@ index c210fa80..ae3e71ee 100644
      ribbon: parseRibbonSetting(vscode.workspace.getConfiguration("kratos.preview").get<boolean>("ribbon")),
      ribbonCommands: parseRibbonCommands(vscode.workspace.getConfiguration("kratos.preview").get<string>("ribbonCommands")),
 diff --git b/src/previewSession.ts a/src/previewSession.ts
-index 720a5567..8fa49142 100644
+index 720a556..8fa4914 100644
 --- b/src/previewSession.ts
 +++ a/src/previewSession.ts
 @@ -1,18 +1,23 @@
@@ -4490,7 +4490,7 @@ index 720a5567..8fa49142 100644
      this.disposables.length = 0;
    }
 diff --git b/src/problemArchive.ts a/src/problemArchive.ts
-index f90777c8..ec77df7b 100644
+index f90777c..ec77df7 100644
 --- b/src/problemArchive.ts
 +++ a/src/problemArchive.ts
 @@ -1,5 +1,7 @@
@@ -4529,7 +4529,7 @@ index f90777c8..ec77df7b 100644
   * Load problem… — extract an archive and open its mesh. Returns the opened uri
   * (undefined if cancelled or refused) so the standalone empty panel can close
 diff --git b/src/problemFiles.ts a/src/problemFiles.ts
-index 9b0f048a..d47bf0b1 100644
+index 9b0f048..d47bf0b 100644
 --- b/src/problemFiles.ts
 +++ a/src/problemFiles.ts
 @@ -1,11 +1,17 @@
@@ -4646,7 +4646,7 @@ index 9b0f048a..d47bf0b1 100644
    // Carry an existing conversion report with the source, without fabricating a
    // new fidelity claim for an archive that merely copies its bytes.
 diff --git b/src/recentMeshes.ts a/src/recentMeshes.ts
-index adcb97dd..f31b0c4f 100644
+index adcb97d..f31b0c4 100644
 --- b/src/recentMeshes.ts
 +++ a/src/recentMeshes.ts
 @@ -3,7 +3,7 @@
@@ -4659,7 +4659,7 @@ index adcb97dd..f31b0c4f 100644
   */
  
 diff --git b/src/recentMeshesCore.ts a/src/recentMeshesCore.ts
-index f69f541a..c14c8ac0 100644
+index f69f541..c14c8ac 100644
 --- b/src/recentMeshesCore.ts
 +++ a/src/recentMeshesCore.ts
 @@ -4,7 +4,8 @@
@@ -4673,7 +4673,7 @@ index f69f541a..c14c8ac0 100644
   */
  
 diff --git b/src/recipePresetLibrary.ts a/src/recipePresetLibrary.ts
-index d2cc6503..b2c9dfc0 100644
+index d2cc650..b2c9dfc 100644
 --- b/src/recipePresetLibrary.ts
 +++ a/src/recipePresetLibrary.ts
 @@ -1,7 +1,9 @@
@@ -4688,7 +4688,7 @@ index d2cc6503..b2c9dfc0 100644
   *
   * `node:fs` only, and therefore NOT importable from the webview: the pure
 diff --git b/src/rulePartsIO.ts a/src/rulePartsIO.ts
-index 48fe4693..586b7f8e 100644
+index 48fe469..586b7f8 100644
 --- b/src/rulePartsIO.ts
 +++ a/src/rulePartsIO.ts
 @@ -16,7 +16,7 @@
@@ -4712,7 +4712,7 @@ index 48fe4693..586b7f8e 100644
  export function rulePreflightStates(
    model: MdpaModel,
 diff --git b/src/sidebarViews.ts a/src/sidebarViews.ts
-index 51545728..650f4811 100644
+index 5154572..650f481 100644
 --- b/src/sidebarViews.ts
 +++ a/src/sidebarViews.ts
 @@ -6,7 +6,8 @@
@@ -4726,7 +4726,7 @@ index 51545728..650f4811 100644
   */
  
 diff --git b/src/statusStats.ts a/src/statusStats.ts
-index af85dda1..980e07c7 100644
+index af85dda..980e07c 100644
 --- b/src/statusStats.ts
 +++ a/src/statusStats.ts
 @@ -11,17 +11,23 @@
@@ -4782,7 +4782,7 @@ index af85dda1..980e07c7 100644
  
  export type EngineEvent =
 diff --git b/src/test/commandSpec.test.ts a/src/test/commandSpec.test.ts
-index 2ce49de5..834469b9 100644
+index 2ce49de..834469b 100644
 --- b/src/test/commandSpec.test.ts
 +++ a/src/test/commandSpec.test.ts
 @@ -118,7 +118,7 @@ test("view commands are implemented by the executor", () => {
@@ -4795,7 +4795,7 @@ index 2ce49de5..834469b9 100644
      if (c.exec.kind !== "post") continue;
      assert.ok(host.includes(`"${c.exec.type}"`), `${c.name}: no host handler mentions "${c.exec.type}"`);
 diff --git b/src/test/docLanguages.test.ts a/src/test/docLanguages.test.ts
-index 4cd3ad51..fc8f2031 100644
+index 4cd3ad5..fc8f203 100644
 --- b/src/test/docLanguages.test.ts
 +++ a/src/test/docLanguages.test.ts
 @@ -18,8 +18,8 @@ const filesIn = (dir: string, ext = ".md"): string[] =>
@@ -4819,7 +4819,7 @@ index 4cd3ad51..fc8f2031 100644
      const content = fs.readFileSync(path.join(root, page.file), "utf8");
      const head = content.split("\n").slice(0, 8).join("\n");
 diff --git b/src/test/engineActivity.test.ts a/src/test/engineActivity.test.ts
-index c574014b..c9c16524 100644
+index c574014..c9c1652 100644
 --- b/src/test/engineActivity.test.ts
 +++ a/src/test/engineActivity.test.ts
 @@ -37,9 +37,9 @@ test("a failing call rethrows unchanged and leaves the engine idle", async () =>
@@ -4836,7 +4836,7 @@ index c574014b..c9c16524 100644
    off();
    reportEngine({ type: "success", engine: "mmg" });
 diff --git b/src/test/iconReferences.test.ts a/src/test/iconReferences.test.ts
-index b9e70239..5d367ef6 100644
+index b9e7023..5d367ef 100644
 --- b/src/test/iconReferences.test.ts
 +++ a/src/test/iconReferences.test.ts
 @@ -7,9 +7,24 @@ import test from "node:test";
@@ -4865,7 +4865,7 @@ index b9e70239..5d367ef6 100644
  
  test("no toolbar icon or UI glyph is structurally blank", () => {
 diff --git b/src/test/mcpToolsHeavy.test.ts a/src/test/mcpToolsHeavy.test.ts
-index d1994f82..9460eb31 100644
+index d1994f8..9460eb3 100644
 --- b/src/test/mcpToolsHeavy.test.ts
 +++ a/src/test/mcpToolsHeavy.test.ts
 @@ -44,6 +44,7 @@ function tmpDir(): string {
@@ -4877,7 +4877,7 @@ index d1994f82..9460eb31 100644
  const MDPA_3D = `Begin Properties 0
  End Properties
 diff --git b/src/test/packageContributes.test.ts a/src/test/packageContributes.test.ts
-index 761636f1..9c7c1121 100644
+index 761636f..9c7c112 100644
 --- b/src/test/packageContributes.test.ts
 +++ a/src/test/packageContributes.test.ts
 @@ -59,6 +59,34 @@ test("view ids are globally unique across every container", () => {
@@ -4916,7 +4916,7 @@ index 761636f1..9c7c1121 100644
    const declared = new Set(contributes.commands.map((c: any) => c.command));
    const welcome = contributes.viewsWelcome.find((w: any) => w.view === "kratos.start");
 diff --git b/src/test/plotDirectoryInventory.test.ts a/src/test/plotDirectoryInventory.test.ts
-index 670ff2f7..ef1780f6 100644
+index 670ff2f..ef1780f 100644
 --- b/src/test/plotDirectoryInventory.test.ts
 +++ a/src/test/plotDirectoryInventory.test.ts
 @@ -1,4 +1,3 @@
@@ -4933,7 +4933,7 @@ index 670ff2f7..ef1780f6 100644
  import { PlotWorkerSession } from "../plotWorkerClient";
  import { plotRunBind, plotDataset } from "../mcp/tools";
 diff --git b/src/test/plotRuns.test.ts a/src/test/plotRuns.test.ts
-index f052223d..bb118da8 100644
+index f052223..bb118da 100644
 --- b/src/test/plotRuns.test.ts
 +++ a/src/test/plotRuns.test.ts
 @@ -14,7 +14,7 @@ import { parseVtk } from "../parser/vtkLegacyParser";
@@ -4946,7 +4946,7 @@ index f052223d..bb118da8 100644
  const vtk=(value:number)=>`# vtk DataFile Version 3.0\nOwned fixture\nASCII\nDATASET UNSTRUCTURED_GRID\nPOINTS 3 float\n0 0 0\n1 0 0\n0 1 0\nCELLS 1 4\n3 0 1 2\nCELL_TYPES 1\n5\nPOINT_DATA 3\nSCALARS PRESSURE float 1\nLOOKUP_TABLE default\n${value} ${value+1} ${value+2}\n`;
  async function fixture() {
 diff --git b/src/test/previewHtml.test.ts a/src/test/previewHtml.test.ts
-index 7decf3cf..d3a4c3ee 100644
+index 7decf3c..d3a4c3e 100644
 --- b/src/test/previewHtml.test.ts
 +++ a/src/test/previewHtml.test.ts
 @@ -43,6 +43,17 @@ test("the shell carries the chrome, the script and the loading overlay", () => {
@@ -5029,7 +5029,7 @@ index 7decf3cf..d3a4c3ee 100644
  
  test("the sidebar resizer is a focusable separator", () => {
 diff --git b/src/test/problemZip.test.ts a/src/test/problemZip.test.ts
-index f1a5bf40..39ca070f 100644
+index f1a5bf4..39ca070 100644
 --- b/src/test/problemZip.test.ts
 +++ a/src/test/problemZip.test.ts
 @@ -7,6 +7,7 @@ import {
@@ -5102,7 +5102,7 @@ index f1a5bf40..39ca070f 100644
 +  assert.deepEqual(materialsFileNamesFrom("{}"), []);
 +});
 diff --git b/src/test/ribbonSpec.test.ts a/src/test/ribbonSpec.test.ts
-index 608e1448..58498ee1 100644
+index 608e144..58498ee 100644
 --- b/src/test/ribbonSpec.test.ts
 +++ a/src/test/ribbonSpec.test.ts
 @@ -50,7 +50,7 @@ test("the bar holds the everyday commands; the rest are behind each section's ar
@@ -5115,7 +5115,7 @@ index 608e1448..58498ee1 100644
    for (const t of RIBBON_TABS) for (const g of RIBBON_GROUPS[t]) assert.ok(g.items.some((i) => !i.more), `${t}/${g.label} would show an empty section`);
  });
 diff --git b/src/test/ruleParts.test.ts a/src/test/ruleParts.test.ts
-index feaff7b6..c04c610b 100644
+index feaff7b..c04c610 100644
 --- b/src/test/ruleParts.test.ts
 +++ a/src/test/ruleParts.test.ts
 @@ -1,7 +1,8 @@
@@ -5193,7 +5193,7 @@ index feaff7b6..c04c610b 100644
 +  }
 +});
 diff --git b/src/test/runtimeI18n.test.ts a/src/test/runtimeI18n.test.ts
-index 4df307a0..dd5a418c 100644
+index 4df307a..dd5a418 100644
 --- b/src/test/runtimeI18n.test.ts
 +++ a/src/test/runtimeI18n.test.ts
 @@ -42,7 +42,7 @@ test("every shipped language names every ribbon tab, group and command", () => {
@@ -5206,7 +5206,7 @@ index 4df307a0..dd5a418c 100644
    const literals = new Set([...src.matchAll(/\btr?\("((?:[^"\\\n]|\\.)*)"/g)].map((m) => JSON.parse(`"${m[1]}"`)).concat(ribbonText()));
    const chrome = buildPreviewHtml({ scriptUri: "s", designSystemUri: "d", styleUri: "c", cspSource: "x", nonce: "n", title: "T", theme: "dark" });
 diff --git b/src/test/sectionDesigner.test.ts a/src/test/sectionDesigner.test.ts
-index bb43570b..ec34789d 100644
+index bb43570..ec34789 100644
 --- b/src/test/sectionDesigner.test.ts
 +++ a/src/test/sectionDesigner.test.ts
 @@ -1,8 +1,8 @@
@@ -5231,7 +5231,7 @@ index bb43570b..ec34789d 100644
    assert.ok(Math.abs(v - ref) <= tol * Math.max(1, Math.abs(ref)), v + " vs " + ref);
  test("rectangle exact moments, shear and Saint-Venant torsion, SI conversion", () => {
 diff --git b/src/test/stagedArtifacts.test.ts a/src/test/stagedArtifacts.test.ts
-index 06d6960d..eda2c7d1 100644
+index 06d6960..eda2c7d 100644
 --- b/src/test/stagedArtifacts.test.ts
 +++ a/src/test/stagedArtifacts.test.ts
 @@ -47,7 +47,7 @@ test("extension stages require the provider host, workers, media and wasm artifa
@@ -5265,7 +5265,7 @@ index 06d6960d..eda2c7d1 100644
  
  test("paths under the repo root are found, siblings with the same prefix are not", async () => {
 diff --git b/src/test/statusStats.test.ts a/src/test/statusStats.test.ts
-index 79c3c54e..01e06dd0 100644
+index 79c3c54..01e06dd 100644
 --- b/src/test/statusStats.test.ts
 +++ a/src/test/statusStats.test.ts
 @@ -137,19 +137,23 @@ test("a warm engine is never demoted, and a late failure does not undo a success
@@ -5297,7 +5297,7 @@ index 79c3c54e..01e06dd0 100644
 +  assert.ok(!isEngineState({ meshio: "idle", mmg: "idle", pyodide: "busy" }));
  });
 diff --git b/src/test/styleTokens.test.ts a/src/test/styleTokens.test.ts
-index d15d5eb0..b905403d 100644
+index d15d5eb..b905403 100644
 --- b/src/test/styleTokens.test.ts
 +++ a/src/test/styleTokens.test.ts
 @@ -43,6 +43,7 @@ test("style.css: no bare hex colours outside var(..., #...) fallbacks", () => {
@@ -5309,7 +5309,7 @@ index d15d5eb0..b905403d 100644
    const valHits = (withoutFallbacks.match(/:\s*[^;{}]*#[0-9a-fA-F]{3,8}\b/g) ?? []);
    assert.deepStrictEqual(valHits, []);
 diff --git b/src/test/toolbarIcons.test.ts a/src/test/toolbarIcons.test.ts
-index 63d5d042..f0fffcce 100644
+index 63d5d04..f0fffcc 100644
 --- b/src/test/toolbarIcons.test.ts
 +++ a/src/test/toolbarIcons.test.ts
 @@ -20,7 +20,7 @@ const EXPECTED_IDS: ToolbarIconId[] = [
@@ -5342,7 +5342,7 @@ index 63d5d042..f0fffcce 100644
    "spheres", "stop", "transferField", "translate", "tree", "undo",
    // the View ▾ toolbar dropdown's trigger glyph, copied verbatim from the
 diff --git b/src/test/viewLayersIO.test.ts a/src/test/viewLayersIO.test.ts
-index 0dd046e4..e98f2329 100644
+index 0dd046e..e98f232 100644
 --- b/src/test/viewLayersIO.test.ts
 +++ a/src/test/viewLayersIO.test.ts
 @@ -10,7 +10,7 @@ import * as os from "node:os";
@@ -5355,7 +5355,7 @@ index 0dd046e4..e98f2329 100644
  import { refreshSelection } from "../parser/selectionCore";
  import { validateViewState } from "../parser/viewState";
 diff --git b/src/test/webviewMessages.test.ts a/src/test/webviewMessages.test.ts
-index 3e9854d8..c02e4b9b 100644
+index 3e9854d..c02e4b9 100644
 --- b/src/test/webviewMessages.test.ts
 +++ a/src/test/webviewMessages.test.ts
 @@ -21,7 +21,7 @@ test("English output is byte-identical with and without an explicit en/unknown l
@@ -5368,7 +5368,7 @@ index 3e9854d8..c02e4b9b 100644
    for (const loc of shippedLocales()) {
      for (const key of Object.keys(catalogueFor(loc)!)) {
 diff --git b/src/toolbarIcons.ts a/src/toolbarIcons.ts
-index 2636f1bb..09deb047 100644
+index 2636f1b..09deb04 100644
 --- b/src/toolbarIcons.ts
 +++ a/src/toolbarIcons.ts
 @@ -41,6 +41,7 @@ export type ToolbarIconId =
@@ -5474,7 +5474,7 @@ index 2636f1bb..09deb047 100644
    saveAs: "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" viewBox=\"0 0 63.159 63.159\">\n<path fill=\"none\" stroke-width=\"0.79701\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"currentColor\" stroke-opacity=\"1\" stroke-miterlimit=\"10\" d=\"M -25.510981 -25.510043 L -25.510981 25.511981 L 14.174574 25.511981 L 25.511043 14.171555 L 25.511043 -25.510043 Z M -25.510981 -25.510043 \" transform=\"matrix(0.986859, 0, 0, -0.986859, 31.164032, 31.165019)\"/>\n<path fill=\"none\" stroke-width=\"0.79701\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"currentColor\" stroke-opacity=\"1\" stroke-miterlimit=\"10\" d=\"M -11.340396 25.511981 L -11.340396 8.503321 L 8.502382 8.503321 L 8.502382 25.511981 \" transform=\"matrix(0.986859, 0, 0, -0.986859, 31.164032, 31.165019)\"/>\n<path fill=\"none\" stroke-width=\"0.79701\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"currentColor\" stroke-opacity=\"1\" stroke-miterlimit=\"10\" d=\"M 0.0000307003 -22.675926 L 0.0000307003 -6.945784 \" transform=\"matrix(0.986859, 0, 0, -0.986859, 31.164032, 31.165019)\"/>\n<path fill-rule=\"nonzero\" fill=\"currentColor\" fill-opacity=\"1\" stroke-width=\"0.79701\" stroke-linecap=\"round\" stroke-linejoin=\"miter\" stroke=\"currentColor\" stroke-opacity=\"1\" stroke-miterlimit=\"10\" d=\"M 5.44093 -0.0000307003 L 1.288711 1.5714 L 2.666187 -0.0000307003 L 1.288711 -1.571462 Z M 5.44093 -0.0000307003 \" transform=\"matrix(0, -0.986859, -0.986859, 0, 31.164032, 40.451464)\"/>\n</svg>",
    scale: "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" viewBox=\"0 0 58.884 58.884\">\n<defs>\n<clipPath id=\"clip-0\">\n<path clip-rule=\"nonzero\" d=\"M 0 21 L 37 21 L 37 58.769531 L 0 58.769531 Z M 0 21 \"/>\n</clipPath>\n<clipPath id=\"clip-1\">\n<path clip-rule=\"nonzero\" d=\"M 21 0 L 58.769531 0 L 58.769531 37 L 21 37 Z M 21 0 \"/>\n</clipPath>\n</defs>\n<path fill=\"none\" stroke-width=\"2.1918\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"currentColor\" stroke-opacity=\"1\" stroke-miterlimit=\"10\" d=\"M -17.0087 -17.006092 L -17.0087 11.3387 L 11.340005 11.3387 L 11.340005 -17.006092 Z M -17.0087 -17.006092 \" transform=\"matrix(0.998034, 0, 0, -0.998034, 32.21354, 26.554688)\"/>\n<path fill=\"none\" stroke-width=\"2.1918\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"currentColor\" stroke-opacity=\"1\" stroke-miterlimit=\"10\" d=\"M -21.263158 -21.264464 L 15.594464 15.593158 \" transform=\"matrix(0.998034, 0, 0, -0.998034, 32.21354, 26.554688)\"/>\n<path fill-rule=\"nonzero\" fill=\"currentColor\" fill-opacity=\"1\" d=\"M 8.433594 50.332031 L 13.144531 48.222656 L 10.695312 48.070312 L 10.546875 45.625 Z M 8.433594 50.332031 \"/>\n<g clip-path=\"url(#clip-0)\">\n<path fill=\"none\" stroke-width=\"1.67422\" stroke-linecap=\"round\" stroke-linejoin=\"miter\" stroke=\"currentColor\" stroke-opacity=\"1\" stroke-miterlimit=\"10\" d=\"M 7.536371 -0.00184429 L 2.704135 1.84138 L 4.331486 -0.00184429 L 2.704135 -1.839533 Z M 7.536371 -0.00184429 \" transform=\"matrix(-0.70571, 0.70571, 0.70571, 0.70571, 13.753386, 45.014842)\"/>\n</g>\n<path fill-rule=\"nonzero\" fill=\"currentColor\" fill-opacity=\"1\" d=\"M 50.335938 8.433594 L 45.625 10.546875 L 48.074219 10.695312 L 48.222656 13.144531 Z M 50.335938 8.433594 \"/>\n<g clip-path=\"url(#clip-1)\">\n<path fill=\"none\" stroke-width=\"1.67422\" stroke-linecap=\"round\" stroke-linejoin=\"miter\" stroke=\"currentColor\" stroke-opacity=\"1\" stroke-miterlimit=\"10\" d=\"M 7.538177 -0.000923313 L 2.703174 1.839533 L 4.333292 -0.000923313 L 2.703174 -1.84138 Z M 7.538177 -0.000923313 \" transform=\"matrix(0.70571, -0.70571, -0.70571, -0.70571, 45.015521, 13.752708)\"/>\n</g>\n</svg>",
 diff --git b/src/viewLayersIO.ts a/src/viewLayersIO.ts
-index 027ff10d..3f58e805 100644
+index 027ff10..3f58e80 100644
 --- b/src/viewLayersIO.ts
 +++ a/src/viewLayersIO.ts
 @@ -26,7 +26,7 @@ import {
@@ -5487,7 +5487,7 @@ index 027ff10d..3f58e805 100644
  /**
   * Loads the sidecar for `meshFsPath`; missing/unreadable → empty + warning.
 diff --git b/src/vtkEditorProvider.ts a/src/vtkEditorProvider.ts
-index 9738ae80..ecde3c79 100644
+index 9738ae8..ecde3c7 100644
 --- b/src/vtkEditorProvider.ts
 +++ a/src/vtkEditorProvider.ts
 @@ -1,3 +1,4 @@
@@ -5630,7 +5630,7 @@ index 9738ae80..ecde3c79 100644
      });
    }
 diff --git b/src/webviewChrome.ts a/src/webviewChrome.ts
-index 70700314..e687e21a 100644
+index 3ce4c94..da6c284 100644
 --- b/src/webviewChrome.ts
 +++ a/src/webviewChrome.ts
 @@ -44,7 +44,8 @@ const exportItems = EXPORT_MENU_GROUPS.map(
@@ -5761,7 +5761,7 @@ index 70700314..e687e21a 100644
   */
  export const SIDEBAR_HTML = `<aside id="sidebar">
        <section class="sb-section" data-section="layers">
-@@ -1617,6 +1649,36 @@ ${FORMS_181.map((f) => form181Html(f, ic(f.icon as never), ic("play"), ic("stop"
+@@ -1618,6 +1650,36 @@ ${FORMS_181.map((f) => form181Html(f, ic(f.icon as never), ic("play"), ic("stop"
            </div>
          </div>
        </section>
@@ -5798,7 +5798,7 @@ index 70700314..e687e21a 100644
        <!-- Advanced: the read-only / diagnostic sections, folded behind one
             collapsed group so the sidebar's top level holds only what EDITS the
             model (the split rule CAD-Preview's sidebar uses). Each child keeps
-@@ -1684,6 +1746,12 @@ export interface PreviewHtmlOptions {
+@@ -1685,6 +1747,12 @@ export interface PreviewHtmlOptions {
    title: string;
    /** The persisted scene theme, as `data-theme`. */
    theme: string;
@@ -5811,7 +5811,7 @@ index 70700314..e687e21a 100644
    /**
     * Start with the chrome visible and no mesh, instead of behind the loading
     * overlay. An attribute rather than a message: a host round-trip would flash
-@@ -1730,6 +1798,13 @@ export function buildCsp(o: { cspSource: string; nonce: string; renderer?: "vtkj
+@@ -1731,6 +1799,13 @@ export function buildCsp(o: { cspSource: string; nonce: string; renderer?: "vtkj
      `style-src ${o.cspSource} 'unsafe-inline'`,
      `script-src 'nonce-${o.nonce}' 'wasm-unsafe-eval'`,
      `worker-src blob:`,
@@ -5825,7 +5825,7 @@ index 70700314..e687e21a 100644
      `child-src blob:`,
      `connect-src ${o.cspSource}`,
    ].join("; ");
-@@ -1748,6 +1823,10 @@ export function buildCsp(o: { cspSource: string; nonce: string; renderer?: "vtkj
+@@ -1749,6 +1824,10 @@ export function buildCsp(o: { cspSource: string; nonce: string; renderer?: "vtkj
  export function buildPreviewHtml(o: PreviewHtmlOptions): string {
    const csp = buildCsp(o);
  
@@ -5836,7 +5836,7 @@ index 70700314..e687e21a 100644
    const startEmptyAttr = o.startEmpty ? ` data-start-empty="1"` : "";
    const rendererAttr =
      (o.renderer === "vtkwasm" ? ` data-renderer="vtkwasm" data-vtk-wasm-base="${o.vtkWasmBaseUri ?? ""}"` : "") +
-@@ -1768,7 +1847,7 @@ export function buildPreviewHtml(o: PreviewHtmlOptions): string {
+@@ -1769,7 +1848,7 @@ export function buildPreviewHtml(o: PreviewHtmlOptions): string {
     ${o.plotStyleUri ? `<link href="${o.plotStyleUri}" rel="stylesheet" />` : ""}
    <title>${o.title}</title>
  </head>
@@ -5845,7 +5845,7 @@ index 70700314..e687e21a 100644
    ${LOADING_HTML}
    <div id="app" style="display:none">
      ${MENUBAR_HTML}
-@@ -1807,6 +1886,7 @@ export function buildPreviewHtml(o: PreviewHtmlOptions): string {
+@@ -1808,6 +1887,7 @@ export function buildPreviewHtml(o: PreviewHtmlOptions): string {
        </div>
        <div id="render-root"></div>${emptyHint}
        </div>
@@ -5854,7 +5854,7 @@ index 70700314..e687e21a 100644
      </div>
      </div>
 diff --git b/webview/beamFrame.ts a/webview/beamFrame.ts
-index d5eb8c3f..098f211a 100644
+index 096b066..9e7dbf6 100644
 --- b/webview/beamFrame.ts
 +++ a/webview/beamFrame.ts
 @@ -1,4 +1,4 @@
@@ -5864,7 +5864,7 @@ index d5eb8c3f..098f211a 100644
  
  const fmt = (x: number) => Number(x.toPrecision(4)).toString();
 diff --git b/webview/beamPanel.ts a/webview/beamPanel.ts
-index 7401b7a7..9b6293eb 100644
+index 7401b7a..9b6293e 100644
 --- b/webview/beamPanel.ts
 +++ a/webview/beamPanel.ts
 @@ -47,6 +47,7 @@ export interface BeamPanelState {
@@ -5926,7 +5926,7 @@ index 7401b7a7..9b6293eb 100644
      if (info.shapes.circle > 0) parts.push(`${info.shapes.circle.toLocaleString()} circular`);
      if (info.shapes.rect > 0) parts.push(`${info.shapes.rect.toLocaleString()} rectangular`);
 diff --git b/webview/inspectPanel.ts a/webview/inspectPanel.ts
-index 8c573974..273957a1 100644
+index 8c57397..273957a 100644
 --- b/webview/inspectPanel.ts
 +++ a/webview/inspectPanel.ts
 @@ -106,6 +106,15 @@ export interface InspectPanelHandlers {
@@ -6025,7 +6025,7 @@ index 8c573974..273957a1 100644
  
    if (sel.constraint) {
 diff --git b/webview/main.ts a/webview/main.ts
-index 7d649800..083225bc 100644
+index 7d64980..083225b 100644
 --- b/webview/main.ts
 +++ a/webview/main.ts
 @@ -1,4 +1,6 @@
@@ -6654,7 +6654,7 @@ index 7d649800..083225bc 100644
  }
  
 diff --git b/webview/plots/pane.ts a/webview/plots/pane.ts
-index 7377fb99..3f26a253 100644
+index 7377fb9..3f26a25 100644
 --- b/webview/plots/pane.ts
 +++ a/webview/plots/pane.ts
 @@ -44,6 +44,7 @@ export function initPlotPane(bridge:PlotBridge,getContext:()=>FemPlotContext,han
@@ -6666,7 +6666,7 @@ index 7377fb99..3f26a253 100644
    let dragging=false;
    sash.addEventListener("pointerdown",e=>{dragging=true;sash.setPointerCapture(e.pointerId);e.preventDefault();});
 diff --git b/webview/sectionDesigner.ts a/webview/sectionDesigner.ts
-index 59c22e4e..25aca869 100644
+index 9b580c6..4fe2c55 100644
 --- b/webview/sectionDesigner.ts
 +++ a/webview/sectionDesigner.ts
 @@ -1,4 +1,4 @@
@@ -6696,7 +6696,7 @@ index 59c22e4e..25aca869 100644
  import { colour, sweep } from "./sectionView";
  import { nominal } from "./nominal";
 diff --git b/webview/sectionView.ts a/webview/sectionView.ts
-index e2c1fef4..6d5df65a 100644
+index e2c1fef..6d5df65 100644
 --- b/webview/sectionView.ts
 +++ a/webview/sectionView.ts
 @@ -1,5 +1,5 @@
@@ -6708,7 +6708,7 @@ index e2c1fef4..6d5df65a 100644
  export function colour(value: number, limit: number, signed: boolean) {
    const t = limit ? (signed ? 0.5 + (0.5 * value) / limit : value / limit) : 0.5;
 diff --git b/webview/sidebar.ts a/webview/sidebar.ts
-index cbf63231..a5b472e0 100644
+index cbf6323..a5b472e 100644
 --- b/webview/sidebar.ts
 +++ a/webview/sidebar.ts
 @@ -1,4 +1,5 @@
@@ -6718,7 +6718,7 @@ index cbf63231..a5b472e0 100644
  // (Element order & topology / Remeshing (MMG) / Smoothing & renumbering /
  // Selection & combination / Fields / Sphere elements). Pure DOM — the markup is
 diff --git b/webview/sidebarResize.ts a/webview/sidebarResize.ts
-index ce2c22f9..1e34f52d 100644
+index ce2c22f..1e34f52 100644
 --- b/webview/sidebarResize.ts
 +++ a/webview/sidebarResize.ts
 @@ -10,7 +10,7 @@
@@ -6731,7 +6731,7 @@ index ce2c22f9..1e34f52d 100644
   * the older, wider ceiling.
   */
 diff --git b/webview/style.css a/webview/style.css
-index 102409ae..c9800657 100644
+index 102409a..c980065 100644
 --- b/webview/style.css
 +++ a/webview/style.css
 @@ -307,7 +307,7 @@ body {
@@ -6846,7 +6846,7 @@ index 102409ae..c9800657 100644
    background: var(--vscode-button-secondaryBackground, #45494e); color: var(--vscode-button-secondaryForeground, white);
  }
 diff --git b/webview/timeline.ts a/webview/timeline.ts
-index 037a7950..c413fd72 100644
+index 037a795..c413fd7 100644
 --- b/webview/timeline.ts
 +++ a/webview/timeline.ts
 @@ -3,7 +3,7 @@ import { resampleControls } from "./resampleControls";

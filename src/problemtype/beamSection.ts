@@ -2,10 +2,11 @@
 // the height, so I33 = ∫y² dA is the bending inertia in the x-y plane (the one
 // a 2D beam uses) and I22 = ∫z² dA the other.
 
+import { steelConstants, STEEL_GRADES, type SteelProfile } from "./sections/steelSection";
 import type { FieldSpec, JsonValue } from "./types";
 
 export const SECTION_SHAPE = "sectionShape";
-const DIMENSIONS = ["sectionWidth", "sectionHeight", "sectionDiameter", "sectionWall"] as const;
+const DIMENSIONS = ["sectionWidth", "sectionHeight", "sectionDiameter", "sectionWall", "sectionFlange", "sectionRadius"] as const;
 const TYPED = { visibleWhen: { field: SECTION_SHAPE, equals: "custom" } };
 
 export const SECTION_FIELDS: FieldSpec[] = [
@@ -21,13 +22,26 @@ export const SECTION_FIELDS: FieldSpec[] = [
       { value: "pipe", label: "Pipe" },
       { value: "ellipse", label: "Ellipse" },
       { value: "box", label: "Box" },
+      { value: "i", label: "I or H" },
+      { value: "u", label: "Channel" },
     ],
   },
-  { id: "sectionWidth", label: "Width b [m]", type: "number", default: 0.1, unit: "m", visibleWhen: { field: SECTION_SHAPE, oneOf: ["rectangle", "ellipse", "box"] } },
-  { id: "sectionHeight", label: "Height h [m]", type: "number", default: 0.1, unit: "m", visibleWhen: { field: SECTION_SHAPE, oneOf: ["rectangle", "ellipse", "box"] } },
+  { id: "sectionWidth", label: "Width b [m]", type: "number", default: 0.1, unit: "m", visibleWhen: { field: SECTION_SHAPE, oneOf: ["rectangle", "ellipse", "box", "i", "u"] } },
+  { id: "sectionHeight", label: "Height h [m]", type: "number", default: 0.1, unit: "m", visibleWhen: { field: SECTION_SHAPE, oneOf: ["rectangle", "ellipse", "box", "i", "u"] } },
   { id: "sectionDiameter", label: "Outer diameter [m]", type: "number", default: 0.1, unit: "m", visibleWhen: { field: SECTION_SHAPE, oneOf: ["circle", "pipe"] } },
-  { id: "sectionWall", label: "Wall thickness [m]", type: "number", default: 0.005, unit: "m", visibleWhen: { field: SECTION_SHAPE, oneOf: ["pipe", "box"] } },
+  { id: "sectionWall", label: "Wall or web thickness [m]", type: "number", default: 0.005, unit: "m", visibleWhen: { field: SECTION_SHAPE, oneOf: ["pipe", "box", "i", "u"] } },
+  { id: "sectionFlange", label: "Flange thickness [m]", type: "number", default: 0.008, unit: "m", visibleWhen: { field: SECTION_SHAPE, oneOf: ["i", "u"] } },
+  { id: "sectionRadius", label: "Root radius [m]", type: "number", default: 0, unit: "m", visibleWhen: { field: SECTION_SHAPE, oneOf: ["i", "u"] } },
 ];
+
+/** Steel grade of a beam, kept with its results for the steel member check. Kratos does not read it. */
+export const STEEL_GRADE_FIELD: FieldSpec = {
+  id: "steelGrade",
+  label: "Steel grade (for the steel member check)",
+  type: "enum",
+  default: "",
+  options: [{ value: "", label: "Not given" }, ...STEEL_GRADES.map((value) => ({ value, label: value }))],
+};
 
 /** The typed section constants, shown only while no shape is chosen. */
 export const typedSectionField = <F extends FieldSpec>(field: F): F => ({ ...field, ...TYPED });
@@ -44,6 +58,13 @@ const rectangleTorsion = (a: number, b: number): number => {
   const long = Math.max(a, b), short = Math.min(a, b), r = short / long;
   return long * short ** 3 * (1 / 3 - 0.21 * r * (1 - r ** 4 / 12));
 };
+
+/** Root radius of an I, H or channel section; zero stands for sharp corners. */
+function rootRadius(values: Record<string, JsonValue>): number {
+  const r = values.sectionRadius ?? 0;
+  if (typeof r !== "number" || !(r >= 0) || !Number.isFinite(r)) throw new Error("Root radius [m] must be zero or a positive number.");
+  return r;
+}
 
 /** The constants of the chosen shape; undefined for typed values; throws naming a bad dimension. */
 export function sectionProperties(values: Record<string, JsonValue>): SectionProperties | undefined {
@@ -68,6 +89,10 @@ export function sectionProperties(values: Record<string, JsonValue>): SectionPro
     return { CROSS_AREA: (Math.PI * (d ** 2 - inner ** 2)) / 4, I22: inertia, I33: inertia, TORSIONAL_INERTIA: 2 * inertia };
   }
   const b = size("sectionWidth"), h = size("sectionHeight");
+  if (shape === "i" || shape === "u") {
+    const k = steelConstants({ shape, name: shape === "i" ? "I section" : "Channel", b, h, t: size("sectionWall"), f: size("sectionFlange"), r: rootRadius(values) });
+    return { CROSS_AREA: k.A, I22: k.Iw, I33: k.Is, TORSIONAL_INERTIA: k.It };
+  }
   if (shape === "rectangle") {
     return { CROSS_AREA: b * h, I22: (h * b ** 3) / 12, I33: (b * h ** 3) / 12, TORSIONAL_INERTIA: rectangleTorsion(b, h) };
   }
@@ -96,11 +121,46 @@ export function sectionProperties(values: Record<string, JsonValue>): SectionPro
 /** Replaces the shape and its dimensions by the constants in the written material. */
 export function writeSection(variables: Record<string, JsonValue>, values: Record<string, JsonValue>): void {
   const section = sectionProperties(values);
-  for (const key of [SECTION_SHAPE, ...DIMENSIONS]) delete variables[key];
+  for (const key of [SECTION_SHAPE, ...DIMENSIONS, STEEL_GRADE_FIELD.id]) delete variables[key];
   if (!section) return;
   for (const [key, value] of Object.entries(section)) {
     if (key === "CROSS_AREA" || key in variables) variables[key] = value;
   }
+}
+
+/** Dimensions and steel grade of a section as the beam results keep them, in metres. */
+export function sectionRecord(values: Record<string, JsonValue>): { profile?: Record<string, JsonValue>; grade?: string } {
+  const shape = values[SECTION_SHAPE] ?? "custom", grade = values.steelGrade;
+  const out: { profile?: Record<string, JsonValue>; grade?: string } = typeof grade === "string" && grade ? { grade } : {};
+  if (shape === "custom") return out;
+  const profile: Record<string, JsonValue> = { shape };
+  for (const id of DIMENSIONS) {
+    const field = SECTION_FIELDS.find((f) => f.id === id)!;
+    const shapes = (field.visibleWhen as { oneOf: JsonValue[] }).oneOf;
+    if (shapes.includes(shape)) profile[id.slice("section".length).toLowerCase()] = values[id] ?? field.default!;
+  }
+  return { ...out, profile };
+}
+
+/** Outline of an I, H or channel section about its centroid, as [y, z]; a channel has its web on the +z side. */
+function openOutline(p: SteelProfile): Array<[number, number]> {
+  const { b, h, t, f, r } = p, top = h / 2, inner = top - f, arc = r > 0 ? 4 : 0;
+  // The half above the middle, from the web on the -z side over the flange to the +z side.
+  const fillet = (side: 1 | -1, web: number): Array<[number, number]> => {
+    const list = Array.from({ length: arc + 1 }, (_, i): [number, number] => {
+      const a = (i * Math.PI) / (2 * (arc || 1));
+      return [inner - r + r * Math.sin(a), side * (web + r - r * Math.cos(a))];
+    });
+    return side < 0 ? list : list.reverse();
+  };
+  let half: Array<[number, number]>;
+  if (p.shape === "i") half = [...fillet(-1, t / 2), [inner, -b / 2], [top, -b / 2], [top, b / 2], [inner, b / 2], ...fillet(1, t / 2)];
+  else {
+    const k = steelConstants(p), af = (1 - Math.PI / 4) * r * r, arm = r ? (r * (10 - 3 * Math.PI)) / (3 * (4 - Math.PI)) : 0;
+    const back = (b * b * f + ((h - 2 * f) * t * t) / 2 + 2 * af * (t + arm)) / k.A;
+    half = [...fillet(-1, 0).map(([y, z]): [number, number] => [y, z + back - t]), [inner, back - b], [top, back - b], [top, back]];
+  }
+  return [...half, ...half.map(([y, z]): [number, number] => [-y, z]).reverse()];
 }
 
 export interface SectionProfile {
@@ -148,6 +208,11 @@ export function sectionProfilePolygon(
   const b = num("sectionWidth");
   const h = num("sectionHeight");
   if (!(b > 0 && h > 0)) return undefined;
+  if (shape === "i" || shape === "u") {
+    try {
+      return { outer: openOutline({ shape, b, h, t: num("sectionWall"), f: num("sectionFlange"), r: rootRadius(values) }) };
+    } catch { return undefined; }
+  }
   if (shape === "rectangle") return { outer: rect(h, b) };
   if (shape === "ellipse") return { outer: ring(h / 2, b / 2) };
   if (shape === "box") {

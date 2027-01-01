@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { parseMdpa } from "../parser/mdpaParser";
 import { beamLocalAxes, buildBeamDrawing } from "../parser/render/sections";
 import { caseBeamProfiles, matchBeamProfiles, sweepBeamProfiles } from "../parser/caseBeamProfiles";
+import { sectionProperties } from "../problemtype/beamSection";
 import type { MaterialAssignment } from "../problemtype/types";
 
 const model = parseMdpa(`Begin Nodes
@@ -58,6 +59,27 @@ test("a rolled hollow section replaces just its element, skipping degenerate lin
   }
   assert.equal(edges.size, 96);
   for (const edge of edges) assert.ok(edges.has(edge.split(":").reverse().join(":")));
+});
+
+test("an I and a channel section sweep to closed solids of their own volume", () => {
+  const dimensions = { sectionWidth: 0.2, sectionHeight: 0.4, sectionWall: 0.02, sectionFlange: 0.03 };
+  for (const [sectionShape, sectionRadius, corners] of [["i", 0, 12], ["i", 0.02, 28], ["u", 0, 8], ["u", 0.02, 16]] as const) {
+    const values = { ...dimensions, sectionShape, sectionRadius };
+    const matched = matchBeamProfiles(caseBeamProfiles(model, [{ ...material, values }], 16), frames, drawing.profiles.length);
+    const { points, polys } = sweepBeamProfiles(drawing, frames, matched, 1);
+    const used = new Set(polys.filter((_, i) => i % 4)), at = (i: number): number[] => [...points.subarray(3 * i, 3 * i + 3)];
+    assert.ok(used.size <= 2 * corners + 8 && used.size >= 2 * corners, `${sectionShape}: ${used.size} corners`);
+    const edges = new Map<string, number>();
+    let volume = 0;
+    for (let i = 0; i < polys.length; i += 4) {
+      const t = [...polys.subarray(i + 1, i + 4)], [a, b, c] = t.map(at);
+      volume += (a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6;
+      t.forEach((u, k) => edges.set(`${u}:${t[(k + 1) % 3]}`, (edges.get(`${u}:${t[(k + 1) % 3]}`) ?? 0) + 1));
+    }
+    for (const [edge, count] of edges) assert.equal(count + (edges.get(edge.split(":").reverse().join(":")) ?? 0), 2);
+    const area = sectionProperties(values)!.CROSS_AREA;
+    assert.ok(Math.abs(volume / (2 * area) - 1) < 2e-3, `${sectionShape}: ${volume} for ${2 * area}`);
+  }
 });
 
 test("solid and hollow sweeps follow a warped chord, scaling only the transverse dimensions", () => {
