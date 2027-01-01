@@ -3505,7 +3505,7 @@ function buildHandoffBanner(report: HandoffSuggestionsReport): HTMLElement {
     const apply = document.createElement("button");
     apply.type = "button";
     apply.className = "pt-handoff-apply";
-    apply.textContent = t("Apply");
+    apply.textContent = t("Apply all");
     apply.title = t("Apply all suggested assignments (ordinary assignments afterwards)");
     apply.addEventListener("click", () => {
       const decl = currentDecl();
