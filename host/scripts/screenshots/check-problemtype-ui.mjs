@@ -55,7 +55,7 @@ assert.deepEqual(
   ["Solids & structures", "Fluids", "Thermal", "Electric", "Coupled physics", "Reduced-order models", "Optimization", "Workflow"],
   `catalog groups: ${JSON.stringify(groups)}`
 );
-assert.equal(groups.find((g) => g.label === "Coupled physics").options, 4);
+assert.equal(groups.find((g) => g.label === "Coupled physics").options, 6);
 
 // Structure of a single-physics problemtype.
 await select("fluid");
