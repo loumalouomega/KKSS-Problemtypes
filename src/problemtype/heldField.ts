@@ -13,10 +13,9 @@
  */
 import type { MdpaModel } from "../parser/types";
 import { subModelPartNodeIds } from "../parser/subModelPartExtract";
-import type { FieldSourceUse } from "./fieldSource";
+import { HELD_FIELD_MODULE, type FieldSourceUse } from "./fieldSource";
 import type { JsonObject, JsonValue } from "./types";
 
-export const HELD_FIELD_MODULE = "kkss_held_field";
 /** The values of every held field of a case, beside its other files. */
 export const HELD_FIELD_VALUES = `${HELD_FIELD_MODULE}.json`;
 

@@ -2,7 +2,7 @@
 // movement, rises from zero to its full value in equal steps, so a part that
 // bends far is solved through the shapes in between.
 
-import { HELD_FIELD_MODULE } from "./heldField";
+import { HELD_FIELD_MODULE } from "./fieldSource";
 import type { JsonObject, JsonValue } from "./types";
 
 export function loadStepsRequested(values: Record<string, JsonValue>): number {

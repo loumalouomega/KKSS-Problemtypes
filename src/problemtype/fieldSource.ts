@@ -36,6 +36,9 @@
 import { enabledState } from "./enabled";
 import type { Assignment, CaseState, ConditionSpec, FieldSpec, JsonValue, ProblemtypeDeclaration } from "./types";
 
+/** Name of the process that holds a fixed value taken from a field (`heldField.ts`). Here, because the CAD editor cannot load that file. */
+export const HELD_FIELD_MODULE = "kkss_held_field";
+
 export type FieldSourceMatch = "same" | "spatial";
 
 export interface FieldSourceSpec {

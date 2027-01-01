@@ -13,7 +13,7 @@
  */
 import type { MdpaModel } from "../parser/types";
 import { subModelPartNodeIds } from "../parser/subModelPartExtract";
-import { HELD_FIELD_MODULE } from "./heldField";
+import { HELD_FIELD_MODULE } from "./fieldSource";
 import type { Finding } from "./preflight";
 import type { ConditionSpec } from "./types";
 
