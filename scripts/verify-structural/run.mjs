@@ -870,6 +870,51 @@ async function verify92(run, ctx) {
     refusalOk,
     { uncovered: count ? Number(count[1]) : undefined, total: count ? Number(count[2]) : undefined, message: refusal.slice(0, 320) }
   );
+
+  // A support taken from a result: a bar pulled by 1 mm, then the same bar on a
+  // finer mesh whose end takes its displacement from that result.
+  const bar = (nx, ny, nz) => {
+    const ends = [];
+    for (let k = 0; k <= nz; k++) for (let j = 0; j <= ny; j++) ends.push(1 + nx + (nx + 1) * (j + (ny + 1) * k));
+    return `${cantileverMesh(nx, ny, nz).mesh}Begin SubModelPart Loaded\nBegin SubModelPartNodes\n${ends.join("\n")}\nEnd SubModelPartNodes\nEnd SubModelPart\n`;
+  };
+  const pulled = async (name, mesh, value, problem) => {
+    const s = baseStructuralState();
+    Object.assign(s.values.problem, { solverType: "static", elementBase: "SmallDisplacementElement", ...problem });
+    s.assignments = [
+      { conditionId: "parts", smpPath: "Parts", values: {} },
+      { conditionId: "displacement", smpPath: "Fixed", values: { value: [0, 0, 0], constrained: true } },
+      { conditionId: "displacement", smpPath: "Loaded", values: { value } },
+    ];
+    s.materials = [{ smpPath: "Parts", lawId: "linear_elastic_3d", values: { DENSITY: 7850, YOUNG_MODULUS: 2.1e11, POISSON_RATIO: 0 } }];
+    s.output = { ...s.output, controlType: "step", interval: 1, nodalVariables: ["DISPLACEMENT", "REACTION"] };
+    const r = await run(name, mesh, s);
+    const { model, file } = await lastVtkModel(r.dir);
+    const reaction = nodalField(model, "REACTION");
+    let pull = 0;
+    for (let i = 0; i < reaction.ids.length; i++) pull += Math.max(0, reaction.values[i * reaction.components]);
+    const { parseMeshFile } = out("parser/meshFileParser.js");
+    const moved = [];
+    for (const step of vtkSteps(r.dir)) {
+      const u = nodalField(await parseMeshFile(path.join(r.dir, vtkSubdir(r.dir), step.file)), "DISPLACEMENT");
+      moved.push(Math.max(...u.values));
+    }
+    return { pull, file, moved };
+  };
+  const coarse = await pulled("92-pulled-typed", bar(4, 1, 1), [0.001, 0, 0]);
+  const fine = await pulled("92-pulled-field", bar(8, 2, 2), { fieldSource: { file: coarse.file, field: "DISPLACEMENT", match: "spatial" } });
+  const force = (2.1e11 * 1 * 0.001) / 10; // E·A·u/L
+  add(
+    "a prescribed displacement taken from another result is held, and pulls with the force E·A·u/L",
+    [coarse.pull, fine.pull].every((f) => Math.abs(f / force - 1) < 1e-4),
+    { expected: force, typed: coarse.pull, fromField: fine.pull }
+  );
+  const steps = await pulled("92-pulled-steps", bar(8, 2, 2), { fieldSource: { file: coarse.file, field: "DISPLACEMENT", match: "spatial" } }, { analysisType: "non_linear", loadSteps: 4 });
+  add(
+    "a displacement taken from another result rises with load steps",
+    steps.moved.length === 4 && steps.moved.every((u, i) => Math.abs(u / (0.00025 * (i + 1)) - 1) < 1e-5) && Math.abs(steps.pull / force - 1) < 1e-4,
+    { moved: steps.moved, pull: steps.pull }
+  );
   return checks;
 }
 

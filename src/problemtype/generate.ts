@@ -65,7 +65,8 @@ import { isFieldVisible } from "./layout";
 import { interfacePairProblems, contactPairProblems } from "./interfaceCheck";
 import { resolveStateExpressions } from "./caseExpressions";
 import { caseEndTime, resolveStateTables } from "./caseTables";
-import { collectFieldSources, isFieldSourcedAssignment } from "./fieldSource";
+import { collectFieldSources, fieldSourceField, fieldSourceHold, isFieldSourcedAssignment } from "./fieldSource";
+import { HELD_FIELD_MODULE, heldFieldProcess, heldFieldPy, heldFieldValues } from "./heldField";
 import { computePartMeasures } from "../parser/partMeasuresHost";
 import { parsePlyRows, plyZCoordinates } from "../parser/laminate";
 import { renamedParts, withKratosPartNames } from "./importedMesh";
@@ -485,14 +486,21 @@ export async function buildProcesses(
     // The Parts pseudo-condition names the domain; it emits no process entry,
     // and neither does a condition that only marks a SubModelPart for the hooks.
     if (partIds.has(cond.id) || cond.noProcess) continue;
-    // An initial condition sampled from a field lives in the case mesh's
-    // NodalData (roadmap item 58), not in a process: the values vary per node,
-    // which no Assign process can express. The marker is validated when the
-    // sources are resolved; here it only suppresses the constant process.
-    if (isFieldSourcedAssignment(cond, a.values)) continue;
     // A coupled problemtype builds each condition against ITS domain's model part.
     const owner = domainOfCondition(decl, cond.id);
-    let process = await runtime.buildProcess(cond, a, owner && ctx.domains ? { ...ctx.domains[owner.id], domains: ctx.domains } : ctx);
+    const own = owner && ctx.domains ? { ...ctx.domains[owner.id], domains: ctx.domains } : ctx;
+    // A value sampled from a field lives in the case mesh's NodalData (roadmap
+    // item 58), not in a process: it varies per node, which no Assign process can
+    // express. What the Assign process would hold, a process of our own holds.
+    if (isFieldSourcedAssignment(cond, a.values)) {
+      const constrained = fieldSourceHold(cond, a.values);
+      if (![constrained].flat().some(Boolean)) continue;
+      const field = fieldSourceField(cond)!;
+      const assign = await runtime.buildProcess(cond, { ...a, values: { ...a.values, [field.id]: fieldDefault(field) } }, own);
+      processes[cond.list].push(heldFieldProcess(assign, a.smpPath, constrained));
+      continue;
+    }
+    let process = await runtime.buildProcess(cond, a, own);
     if (isRemoteLoad(cond.id)) process = applyRemoteLoad(process, a, ctx.remoteFaces?.[a.smpPath]);
     const cylinder = cylinderLoadKind(cond.id);
     if (cylinder) process = applyCylinderLoad(cylinder, process, a, ctx.remoteFaces?.[a.smpPath], warnings);
@@ -589,10 +597,12 @@ export async function generateCase(
   const tablesState = resolveStateTables(decl, resolvedState.state, mdpaStem, caseEndTime(decl, resolvedState.state.values));
   warnings.push(...tablesState.warnings);
   state = tablesState.state;
-  // Field-source markers are validated here (a marker off an initial condition,
-  // a malformed spec or a coupled case refuses); the per-node sampling itself
+  // Field-source markers are validated here (a marker on a value that is not
+  // read at the nodes, or a malformed spec, refuses); the per-node sampling itself
   // runs in the caller, which owns fs and the case mesh file (fieldSourceResolve).
-  collectFieldSources(decl, state);
+  const fieldUses = collectFieldSources(decl, state);
+  // Loads in the mesh keep their size while the loads of the document rise.
+  const constantFields = [...new Set(fieldUses.filter((u) => !u.initial && !u.held).map((u) => `${u.targetVariable} on ${u.smpPath}`))];
   const ctx = buildGenContext(runtime, model, state, mdpaStem, warnings);
   if (decl.id === "structural" && state.values.problem?.portal) ctx.values.portal = state.values.problem.portal;
   const values = ctx.values;
@@ -637,6 +647,11 @@ export async function generateCase(
     : state;
   if (synthesized) {
     warnings.push(`Modal harmonic analysis composes an eigen_value pre-stage ("eigen", ${synthesized.eigenCount} mass-normalized eigenvalues) on the shared model part, so the modal strategy receives its eigenmodes.`);
+  }
+  if ((buckling || preload) && constantFields.length > 0) {
+    throw new Error(
+      `${buckling ? "Buckling multiplies every load by one factor" : "The loads rise together before the frequencies are taken"}, and a load from a field cannot be multiplied, so no case files were written: ${constantFields.join(", ")}.`
+    );
   }
   const isMultistage = (effectiveState.stages?.length ?? 0) >= 2 && supportsStages(decl.id);
   const restsOn = planRestsOn(model, ctx, state);
@@ -725,7 +740,7 @@ export async function generateCase(
     ? contactApplied.document
     : buckling
       ? applyBuckling(contactApplied.document, ctx)
-      : applyLoadSteps(contactApplied.document, values, warnings);
+      : applyLoadSteps(contactApplied.document, values, warnings, constantFields);
   // Multi-stage cases write a project file (the orchestrator's shape) instead
   // of a single solver document (roadmap item 57); the branch runs after the
   // base gates, so the shared state is validated first. The wrapper module the
@@ -764,6 +779,10 @@ export async function generateCase(
   }
   extraFiles.push(...(await runtime.extraFiles(ctx, materials)));
   if (hinges.ends.length > 0) extraFiles.push({ name: `${MEMBER_HINGES_MODULE}.py`, content: memberHingesPy() });
+  if (fieldUses.some((u) => u.held)) {
+    const values = heldFieldValues(model, fieldUses);
+    extraFiles.push({ name: `${HELD_FIELD_MODULE}.py`, content: heldFieldPy() }, ...(values ? [values] : []));
+  }
   if (regions.used) extraFiles.push({ name: `${DESIGN_REGIONS_MODULE}.py`, content: designRegionsPy() });
   if (decl.id.replace(/_py$/, "") === "structural" && ctx.constraintRepair) {
     extraFiles.push({ name: `${CONSTRAINT_REPAIR_MODULE}.py`, content: constraintRepairProcessPy() });

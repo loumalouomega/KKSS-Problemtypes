@@ -4,6 +4,7 @@
 // element formulations whose tangent was checked against Euler's load and the
 // frequencies of a prestressed beam (scripts/verify-structural, items 120 and 154).
 
+import { isFieldSourceValue } from "./fieldSource";
 import { rampDocumentLoads } from "./loadSteps";
 import { BUCKLING_PY } from "./stabilityPy";
 import type { CaseState, FieldSpec, GenContext, JsonObject, JsonValue, SectionSpec, StageState, VisibleRule } from "./types";
@@ -173,7 +174,7 @@ export function stabilityProblems(ctx: GenContext, state: CaseState): string[] {
 
 /** A prescribed movement loads the part as much as a force does. */
 const movesSupport = (conditionId: string, value: JsonValue | undefined): boolean =>
-  ["displacement", "rotation"].includes(conditionId) && Array.isArray(value) && value.some((v) => v !== 0 && v !== null);
+  ["displacement", "rotation"].includes(conditionId) && (isFieldSourceValue(value) || (Array.isArray(value) && value.some((v) => v !== 0 && v !== null)));
 
 function isLoad(ctx: GenContext, conditionId: string): boolean {
   return (ctx.loadConditionIds ?? []).includes(conditionId) && !STRUCTURE_LOADS.has(conditionId);

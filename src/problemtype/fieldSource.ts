@@ -21,11 +21,12 @@
  * generator writes is a whole field, not a per-component blend.
  *
  * The generator writes the sampled values as NodalData in the case's own
- * input (`<stem>_case.mdpa`, never the user's file), omits the Assign process
- * for those assignments (item 58: the value lives in the mesh; item 92: the
- * sampled Nodal field is the from-field input the run reads), records the
- * source file's hash in the preparation record and never reads the source
- * again at run time.
+ * input (`<stem>_case.mdpa`, never the user's file) and leaves out the Assign
+ * process, which could only write one value to every node. A value that process
+ * would have held through the solve is held by the one of `heldField.ts`. Only
+ * values Kratos reads at the nodes can come from a field, so a modulus, a speed
+ * or a diameter is refused by name. The generator records the source file's hash
+ * in the preparation record and never reads the source again at run time.
  *
  * Pure module: no vscode / DOM / fs imports. File loading and sampling live in
  * `fieldSourceResolve.ts` (which owns fs); this file validates the marker and
@@ -103,6 +104,10 @@ export interface FieldSourceUse {
   targetVariable: string;
   /** Width the target value needs (1 scalar, 3 vector). */
   targetComponents: number;
+  /** The case holds these values through the solve, so every node needs one. */
+  held: boolean;
+  /** The values start the solution instead of acting on it. */
+  initial: boolean;
   spec: FieldSourceSpec;
   where: string;
 }
@@ -113,15 +118,50 @@ function targetOf(cond: ConditionSpec): { variable: string } | undefined {
   return typeof name === "string" && name ? { variable: name } : undefined;
 }
 
-function valueFieldOf(cond: ConditionSpec): FieldSpec | undefined {
-  return cond.fields.find((f) => f.id === "value") ?? cond.fields.find((f) => f.type === "number" || f.type === "vector3");
+/** Processes whose value Kratos reads at the nodes, with the kind of value each takes. */
+const NODAL_VALUE: Record<string, FieldSpec["type"]> = {
+  assign_scalar_variable_process: "number",
+  assign_vector_variable_process: "vector3",
+  // Surface pressures: the condition adds the pressure stored at its nodes.
+  assign_scalar_variable_to_conditions_process: "number",
+};
+
+/** The field of a condition that may come from a nodal field; undefined when none can. */
+export function fieldSourceField(cond: ConditionSpec): FieldSpec | undefined {
+  const module = (cond.processTemplate as { python_module?: string } | undefined)?.python_module;
+  const type = module === undefined ? undefined : NODAL_VALUE[module];
+  return type && targetOf(cond) ? cond.fields.find((f) => f.id === "value" && f.type === type) : undefined;
+}
+
+/** What the template says about a parameter, with the assignment's own value for a `$field:`. */
+function templateParameter(cond: ConditionSpec, values: Record<string, JsonValue>, name: string): JsonValue | undefined {
+  const v = (cond.processTemplate as { Parameters?: Record<string, JsonValue> } | undefined)?.Parameters?.[name];
+  if (typeof v !== "string" || !v.startsWith("$field:")) return v;
+  const id = v.slice("$field:".length);
+  return values[id] ?? cond.fields.find((f) => f.id === id)?.default;
+}
+
+/** True when the interval is the first instant only, as it is for initial conditions. */
+const startsOnly = (interval: JsonValue | undefined): boolean => Array.isArray(interval) && interval[0] === interval[1];
+
+/**
+ * Whether the Assign process would hold the value through the solve: one flag,
+ * or one per component of a vector. Kratos holds unless told not to.
+ */
+export function fieldSourceHold(cond: ConditionSpec, values: Record<string, JsonValue>): boolean | boolean[] {
+  const module = (cond.processTemplate as { python_module?: string } | undefined)?.python_module;
+  const vector = module === "assign_vector_variable_process";
+  if ((!vector && module !== "assign_scalar_variable_process") || startsOnly(templateParameter(cond, values, "interval"))) return false;
+  const c = templateParameter(cond, values, "constrained");
+  if (!vector) return c !== false;
+  return [0, 1, 2].map((i) => (Array.isArray(c) ? c[i] : c) !== false);
 }
 
 /**
  * Collects every field-source marker on assignments.
  * Refusals name the card: a whole-vector marker mixed with constants, or a
- * condition whose target variable cannot be established. Malformed markers
- * throw the same way Generate refuses.
+ * value Kratos does not read at the nodes. Malformed markers throw the same way
+ * Generate refuses.
  */
 export function collectFieldSources(decl: ProblemtypeDeclaration, state: CaseState): FieldSourceUse[] {
   const out: FieldSourceUse[] = [];
@@ -130,10 +170,17 @@ export function collectFieldSources(decl: ProblemtypeDeclaration, state: CaseSta
     const cond = byId.get(a.conditionId);
     if (!cond) continue;
     const target = targetOf(cond);
-    const valueField = valueFieldOf(cond);
+    const valueField = fieldSourceField(cond);
+    const usesMarker = (v: JsonValue | undefined): boolean => isFieldSourceValue(v) || (Array.isArray(v) && v.some((c) => isFieldSourceValue(c)));
+    for (const f of cond.fields) {
+      if (f !== valueField && usesMarker(a.values[f.id])) {
+        throw new Error(`${cond.label} on ${a.smpPath}: ${f.label} is one value for the whole part, so it cannot come from a field.`);
+      }
+    }
     if (!target || !valueField) continue;
     const raw = a.values[valueField.id];
-    const usesMarker = (v: JsonValue | undefined): boolean => isFieldSourceValue(v);
+    const held = [fieldSourceHold(cond, a.values)].flat().some(Boolean);
+    const initial = cond.category === "initial" || startsOnly(templateParameter(cond, a.values, "interval"));
     if (valueField.type === "vector3" && Array.isArray(raw)) {
       const markers = (raw as JsonValue[]).map((c, i) => (usesMarker(c) ? i : -1)).filter((i) => i >= 0);
       if (markers.length === 0) continue;
@@ -151,6 +198,8 @@ export function collectFieldSources(decl: ProblemtypeDeclaration, state: CaseSta
           componentIndex: i,
           targetVariable: target.variable,
           targetComponents: 3,
+          held,
+          initial,
           spec: parseFieldSource((raw as JsonValue[])[i], where),
           where,
         });
@@ -166,6 +215,8 @@ export function collectFieldSources(decl: ProblemtypeDeclaration, state: CaseSta
       fieldId: valueField.id,
       targetVariable: target.variable,
       targetComponents: comps,
+      held,
+      initial,
       spec: parseFieldSource(raw as JsonValue, where),
       where,
     });
@@ -175,7 +226,7 @@ export function collectFieldSources(decl: ProblemtypeDeclaration, state: CaseSta
 
 /** Whether an assignment's value is (wholly or partly) a field source. */
 export function isFieldSourcedAssignment(cond: ConditionSpec, values: Record<string, JsonValue>): boolean {
-  const vf = valueFieldOf(cond);
+  const vf = fieldSourceField(cond);
   if (!vf) return false;
   const raw = values[vf.id];
   if (isFieldSourceValue(raw as JsonValue | undefined)) return true;

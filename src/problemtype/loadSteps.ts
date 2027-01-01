@@ -2,6 +2,7 @@
 // movement, rises from zero to its full value in equal steps, so a part that
 // bends far is solved through the shapes in between.
 
+import { HELD_FIELD_MODULE } from "./heldField";
 import type { JsonObject, JsonValue } from "./types";
 
 export function loadStepsRequested(values: Record<string, JsonValue>): number {
@@ -85,7 +86,8 @@ export function rampDocumentLoads(document: JsonObject, share: string, options: 
     for (const entry of entries as { Parameters?: JsonObject; python_module?: string }[]) {
       const p = entry.Parameters ?? {};
       const where = `${String(p.variable_name ?? entry.python_module)} on ${String(p.model_part_name ?? "the model")}`;
-      if (p.modulus !== undefined) p.modulus = ramp(p.modulus, where);
+      if (entry.python_module === HELD_FIELD_MODULE) p.factor = share;
+      else if (p.modulus !== undefined) p.modulus = ramp(p.modulus, where);
       else if (Array.isArray(p.value)) p.value = p.value.map((v) => ramp(v, where));
       else if (p.value !== undefined) p.value = ramp(p.value, where);
       else if (isLoad) left.add(where);
@@ -94,8 +96,11 @@ export function rampDocumentLoads(document: JsonObject, share: string, options: 
   return { document: out, left: [...left] };
 }
 
-/** The document with its loads ramped; unchanged when no load steps are asked for. */
-export function applyLoadSteps(document: JsonObject, values: Record<string, JsonValue>, warnings: string[]): JsonObject {
+/**
+ * The document with its loads ramped; unchanged when no load steps are asked for.
+ * `constantFields` names the loads that the mesh holds and the ramp cannot reach.
+ */
+export function applyLoadSteps(document: JsonObject, values: Record<string, JsonValue>, warnings: string[], constantFields: readonly string[] = []): JsonObject {
   const steps = loadStepsRequested(values);
   if (steps === 0) return document;
   const problem = document.problem_data as { start_time?: number; end_time?: number };
@@ -109,6 +114,7 @@ export function applyLoadSteps(document: JsonObject, values: Record<string, Json
   (out.problem_data as { end_time?: number }).end_time = start + span * (1 - 0.5 / steps);
   warnings.push(`Load steps: loads rise in ${steps} equal steps; a result at time t carries the share ${share} of them.`);
   if (left.length > 0) warnings.push(`Not ramped, because they are not plain numbers: ${left.join(", ")}.`);
+  if (constantFields.length > 0) warnings.push(`Not ramped, because they come from a field: ${constantFields.join(", ")}. They act in full from the first step.`);
   return out;
 }
 

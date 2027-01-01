@@ -9,7 +9,8 @@
 //       mesh is refused by the ordinary preflight assignment check.
 //   58  Initial field: a transient thermal case started from a linear field —
 //       as an expression and as a spatial field source on a finer mesh — reports
-//       that linear field on its first output frame through a real solve.
+//       that linear field on its first output frame through a real solve, and a
+//       fixed temperature taken from a field is held like a typed one.
 //   68  Thermo-mechanical: a one-way thermal-elastic free bar expands at αΔT
 //       with zero stress; the clamped bar reads −EαΔT; a material without a
 //       thermal expansion coefficient is refused by name; and the two-way
@@ -668,6 +669,27 @@ async function verify58(run) {
       maxAbsError: sourceMaxErr,
       values: sourceErrors,
     }
+  );
+
+  // A support that comes from a field must act like the typed one: 300 K on the
+  // left and 400 K on the right leave 350 K between them, not 300 K everywhere.
+  const heldMesh = FINE_SQUARE_LEFT + "Begin SubModelPart Right\nBegin SubModelPartNodes\n2\n3\n6\nEnd SubModelPartNodes\nEnd SubModelPart\n";
+  const hot = SQUARE_PARTS + "Begin NodalData TEMPERATURE\n1 0 400\n2 0 400\n3 0 400\n4 0 400\nEnd NodalData\n";
+  const heldRuns = {};
+  for (const [name, value] of [["typed", 400], ["field", { fieldSource: { file: "source.mdpa", field: "TEMPERATURE", match: "spatial" } }]]) {
+    const s = initialFieldState(300);
+    s.values.problem.solverType = "stationary";
+    s.assignments.push({ conditionId: "temperature", smpPath: "Right", values: { value } });
+    const held = await run(`58-held-${name}`, heldMesh, s, { "source.mdpa": hot });
+    const frames = await readVtkFrames(held.dir);
+    const field = nodalField(frames.at(-1).model, "TEMPERATURE");
+    heldRuns[name] = Object.fromEntries([...field.ids].map((id, i) => [id, field.values[i]]));
+  }
+  const at = { 1: 300, 8: 300, 4: 300, 5: 350, 9: 350, 7: 350, 2: 400, 6: 400, 3: 400 };
+  add(
+    "a fixed temperature taken from a field is held during the solve, like a typed one",
+    Object.values(heldRuns).every((r) => Object.entries(at).every(([id, v]) => Math.abs(r[id] - v) <= 1e-3)),
+    heldRuns
   );
   return checks;
 }

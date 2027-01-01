@@ -6,12 +6,14 @@ import * as path from "node:path";
 
 import { parseMdpa } from "../parser/mdpaParser";
 import { convectionDiffusion } from "../problemtype/builtins/convectionDiffusion";
+import { fluid } from "../problemtype/builtins/fluid";
 import { structural } from "../problemtype/builtins/structural";
+import { sharedNodeConflicts } from "../problemtype/nodeConflicts";
 import { defaultCaseState } from "../problemtype/api";
 import { planCaseMesh } from "../problemtype/caseMesh";
 import { generateCase as genCase } from "../problemtype/generate";
 import { resolveStateExpressions } from "../problemtype/caseExpressions";
-import { collectFieldSources, isFieldSourceValue, parseFieldSource } from "../problemtype/fieldSource";
+import { collectFieldSources, fieldSourceField, isFieldSourceValue, parseFieldSource } from "../problemtype/fieldSource";
 import { resolveFieldSources } from "../problemtype/fieldSourceResolve";
 import type { CaseState } from "../problemtype/types";
 
@@ -261,6 +263,170 @@ End NodalData
     // Uniform pressure resultant check: mean pressure times the square area (1.0).
     const mean = [...temp.values].reduce((a, b) => a + b, 0) / temp.values.length;
     assert.equal(mean, 315);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+const HELD_PARTS = SQUARE + `Begin SubModelPart Edge
+  Begin SubModelPartNodes
+  2
+  3
+  End SubModelPartNodes
+End SubModelPart
+`;
+const fromField = (file: string, field: string, match = "same"): never => ({ fieldSource: { file, field, match } }) as never;
+
+async function heldCase(dir: string, decl: typeof structural | typeof convectionDiffusion, s: CaseState, model = parseMdpa(HELD_PARTS)) {
+  const resolved = await resolveFieldSources(dir, model, s, decl.decl);
+  const out = await genCase(decl as never, resolved.model, s, "case_case");
+  const doc = JSON.parse(out.projectParameters) as { processes: Record<string, { python_module: string; process_name: string; Parameters: Record<string, unknown> }[]> };
+  return { resolved, out, processes: doc.processes };
+}
+
+test("a fixed value from a field is held during the solve; an initial one is not", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fs-held-"));
+  try {
+    fs.writeFileSync(path.join(dir, "src.mdpa"), SQUARE + "Begin NodalData TEMPERATURE\n1 0 300\n2 0 310\n3 0 320\n4 0 330\nEnd NodalData\n");
+    const s = thermalState();
+    (s.assignments[1].values as Record<string, never>).value = fromField("src.mdpa", "TEMPERATURE");
+    s.assignments.push({ conditionId: "temperature", smpPath: "Edge", values: { value: fromField("src.mdpa", "TEMPERATURE") } });
+    const { processes, out } = await heldCase(dir, convectionDiffusion, s);
+    assert.deepEqual(processes.initial_conditions_process_list, []);
+    assert.deepEqual(processes.constraints_process_list, [{
+      python_module: "kkss_held_field",
+      process_name: "HeldFieldProcess",
+      Parameters: {
+        model_part_name: "ThermalModelPart.Edge", variable_name: "TEMPERATURE", interval: [0, "End"], constrained: true,
+        values_file: "kkss_held_field.json", values_key: "Edge: TEMPERATURE",
+      },
+    }]);
+    const file = (name: string): string => out.extraFiles.find((f) => f.name === name)!.content;
+    assert.deepEqual(JSON.parse(file("kkss_held_field.json")), { "Edge: TEMPERATURE": { ids: [2, 3], values: [310, 320] } });
+    assert.match(file("kkss_held_field.py"), /class HeldFieldProcess/);
+    s.assignments.pop();
+    assert.deepEqual((await heldCase(dir, convectionDiffusion, s)).out.extraFiles.filter((f) => /held/.test(f.name)), []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+function pulledState(values: Record<string, never | boolean>): CaseState {
+  const s = defaultCaseState(structural.decl);
+  s.assignments = [
+    { conditionId: "parts", smpPath: "Parts", values: {} },
+    { conditionId: "displacement", smpPath: "Edge", values: { value: fromField("src.mdpa", "DISPLACEMENT"), ...values } },
+  ];
+  s.materials = [{ smpPath: "Parts", lawId: "linear_elastic_plane_stress", values: { YOUNG_MODULUS: 2e11, POISSON_RATIO: 0.3, DENSITY: 7850, THICKNESS: 1 } }];
+  return s;
+}
+const MOVED = (ids: number[]): string =>
+  SQUARE + "Begin NodalData DISPLACEMENT_X\n" + ids.map((i) => `${i} 0 0.00${i}`).join("\n") + "\nEnd NodalData\nBegin NodalData DISPLACEMENT_Y\n" +
+  ids.map((i) => `${i} 0 0`).join("\n") + "\nEnd NodalData\nBegin NodalData DISPLACEMENT_Z\n" + ids.map((i) => `${i} 0 0`).join("\n") + "\nEnd NodalData\n";
+
+test("a prescribed displacement from a field holds all three components, unless Fixed is off", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fs-pulled-"));
+  try {
+    fs.writeFileSync(path.join(dir, "src.mdpa"), MOVED([1, 2, 3, 4]));
+    const { processes, resolved } = await heldCase(dir, structural, pulledState({}));
+    const own = processes.constraints_process_list.filter((p) => p.Parameters.variable_name === "DISPLACEMENT");
+    assert.equal(own.length, 1);
+    assert.equal(own[0].python_module, "kkss_held_field");
+    assert.deepEqual(own[0].Parameters.constrained, [true, true, true]);
+    assert.equal(own[0].Parameters.model_part_name, "Structure.Edge");
+    assert.deepEqual([...resolved.model.fields.find((f) => f.variable === "DISPLACEMENT")!.values], [0.002, 0, 0, 0.003, 0, 0]);
+    const free = await heldCase(dir, structural, pulledState({ constrained: false }));
+    assert.deepEqual(free.processes.constraints_process_list.filter((p) => p.Parameters.variable_name === "DISPLACEMENT"), []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a held value needs every node, whatever fraction the source may leave out", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fs-gap-"));
+  try {
+    fs.writeFileSync(path.join(dir, "src.mdpa"), MOVED([1, 2, 4]));
+    const s = pulledState({});
+    (s.assignments[1].values.value as unknown as { fieldSource: Record<string, unknown> }).fieldSource.maxUnmatchedFraction = 0.9;
+    await assert.rejects(() => heldCase(dir, structural, s), /Displacement on Edge: .*1 of 2 nodes have no value in "src\.mdpa".*every node needs one/);
+    s.assignments[1].values.constrained = false;
+    assert.equal((await heldCase(dir, structural, s)).resolved.stats[0].uncovered, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("only values read at the nodes come from a field: a modulus is refused by name", () => {
+  const s = defaultCaseState(structural.decl);
+  s.assignments = [
+    { conditionId: "parts", smpPath: "Parts", values: {} },
+    { conditionId: "pointLoad", smpPath: "Edge", values: { modulus: fromField("src.mdpa", "REACTION"), direction: [1, 0, 0] } },
+  ];
+  assert.throws(() => collectFieldSources(structural.decl, s), /on Edge: .* is one value for the whole part, so it cannot come from a field\./);
+  const ids = (d: typeof structural.decl): string[] => d.conditions.filter((c) => fieldSourceField(c)).map((c) => c.id);
+  for (const id of ["displacement", "rotation", "surfacePressure", "initialVelocity"]) assert.ok(ids(structural.decl).includes(id), id);
+  for (const id of ["pointLoad", "selfWeight", "centrifugal", "remoteLoad", "movingLoad"]) assert.ok(!ids(structural.decl).includes(id), id);
+  for (const id of ["inlet", "outlet"]) assert.ok(!ids(fluid.decl).includes(id), id);
+  assert.ok(ids(fluid.decl).includes("velocityConstraints"));
+});
+
+test("a value already in the mesh keeps its fixed flags when a field joins it", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fs-flags-"));
+  try {
+    fs.writeFileSync(path.join(dir, "src.mdpa"), SQUARE + "Begin NodalData TEMPERATURE\n1 0 300\n2 0 310\n3 0 320\n4 0 330\nEnd NodalData\n");
+    const mesh = parseMdpa(HELD_PARTS + "Begin NodalData TEMPERATURE\n4 1 500\n1 0 400\nEnd NodalData\n");
+    const s = thermalState();
+    s.assignments[1] = { conditionId: "temperature", smpPath: "Edge", values: { value: fromField("src.mdpa", "TEMPERATURE") } };
+    const { resolved } = await heldCase(dir, convectionDiffusion, s, mesh);
+    const t = resolved.model.fields.find((f) => f.variable === "TEMPERATURE")!;
+    assert.deepEqual([...t.ids], [1, 2, 3, 4]);
+    assert.deepEqual([...t.values], [400, 310, 320, 500]);
+    assert.deepEqual([...t.fixed!], [0, 0, 0, 1]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a held field rises with load steps and with a buckling load; a load stored in the mesh cannot", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fs-ramp-"));
+  try {
+    fs.writeFileSync(path.join(dir, "src.mdpa"), MOVED([1, 2, 3, 4]));
+    const s = pulledState({});
+    Object.assign(s.values.problem, { solverType: "static", analysisType: "non_linear", loadSteps: 4 });
+    const factors = (c: Awaited<ReturnType<typeof heldCase>>): unknown[] =>
+      c.processes.constraints_process_list.filter((p) => p.python_module === "kkss_held_field").map((p) => p.Parameters.factor);
+    const stepped = await heldCase(dir, structural, s);
+    assert.deepEqual(factors(stepped), ["t"]);
+    assert.ok(!stepped.out.warnings.some((w) => /Not ramped/.test(w)), stepped.out.warnings.join("\n"));
+
+    Object.assign(s.values.problem, { solverType: "buckling", elementBase: "TotalLagrangianElement" });
+    assert.deepEqual(factors(await heldCase(dir, structural, s)), ["t"], "the movement alone loads the part");
+    Object.assign(s.values.problem, { solverType: "static" });
+
+    s.assignments.push({ conditionId: "surfacePressure", smpPath: "Edge", values: { value: fromField("src.mdpa", "TEMPERATURE") } });
+    fs.appendFileSync(path.join(dir, "src.mdpa"), "Begin NodalData TEMPERATURE\n1 0 1\n2 0 1\n3 0 1\n4 0 1\nEnd NodalData\n");
+    const loaded = await heldCase(dir, structural, s);
+    assert.ok(loaded.out.warnings.some((w) => /Not ramped, because they come from a field: POSITIVE_FACE_PRESSURE on Edge\./.test(w)), loaded.out.warnings.join("\n"));
+    Object.assign(s.values.problem, { solverType: "buckling" });
+    await assert.rejects(() => heldCase(dir, structural, s), /cannot be multiplied, so no case files were written: POSITIVE_FACE_PRESSURE on Edge\./);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a held field and a typed value on shared nodes are reported, and the later one wins", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fs-shared-"));
+  try {
+    fs.writeFileSync(path.join(dir, "src.mdpa"), SQUARE + "Begin NodalData TEMPERATURE\n1 0 300\n2 0 310\n3 0 320\n4 0 330\nEnd NodalData\n");
+    const typed = { conditionId: "temperature", smpPath: "Parts", values: { value: 350 } };
+    const held = { conditionId: "temperature", smpPath: "Edge", values: { value: fromField("src.mdpa", "TEMPERATURE") } };
+    for (const [pair, values, wins] of [[[typed, held], "350 vs a field", "Edge"], [[held, typed], "a field vs 350", "Parts"]] as const) {
+      const s = thermalState();
+      s.assignments.splice(1, 1, ...pair);
+      const { out, resolved } = await heldCase(dir, convectionDiffusion, s);
+      const [finding] = sharedNodeConflicts(resolved.model, out.projectParameters, s.assignments, convectionDiffusion.decl.conditions);
+      assert.match(finding.message, new RegExp(`with different values \\(${values}\\).* on "${wins}" is applied later and wins`));
+    }
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
