@@ -110,6 +110,17 @@ When the manifest carries role and material hints, the Problemtype form shows a 
 
 Generating a case from such a mesh records the export's identity in `kkss-preparation-v1.json` (`handoff: {source, sourceRevision, replay}` — names and content hashes only, never a path), so the chain CAD document → exported mesh → case mesh stays checkable after the project moves. When a physics rule applies (roadmap item 33: the fluid wall rule from the reference velocity and the assigned material), generation also publishes its recommended element size back into the manifest (`recommendedElementSize` + `recommendedSizeRule`, merged — every other key preserved). No manifest, no publication: the file is CAD-Preview's receipt and is never fabricated or clobbered.
 
+## Meshes from other programs
+
+A case can start from a MED, Gmsh, Abaqus or UNV mesh. **Generate** writes a case mesh beside it and leaves your file unchanged. In the case mesh:
+
+- Faces of a solid, and edges of a plane model, become conditions, so loads can act on them. Faces that have a material of their own, and belong to a group without solids, stay elements.
+- Every group lists its nodes. A support needs them.
+- Spaces in group names become underscores, because Kratos does not read them. Two groups that would get the same name are refused.
+- Data that only the other program uses, such as `med_num` or `gmsh_physical`, is left out. A warning lists it.
+
+An `.mdpa` mesh is not changed in these ways.
+
 ## Progress
 
 Progress is the latest step in `vtk_output/`, not a parse of the solver's log. The generated `MainKratos.py` prints nothing of its own — every line comes from Kratos' own logger in a format this extension does not control, and it is flushed on a timer, so a progress bar built on it would stall and then jump. The output directory is the honest signal, and it works the same for a tracked run, a terminal run, and a run adopted after a reload.

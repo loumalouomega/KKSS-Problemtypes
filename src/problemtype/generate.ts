@@ -68,6 +68,7 @@ import { caseEndTime, resolveStateTables } from "./caseTables";
 import { collectFieldSources, isFieldSourcedAssignment } from "./fieldSource";
 import { computePartMeasures } from "../parser/partMeasuresHost";
 import { parsePlyRows, plyZCoordinates } from "../parser/laminate";
+import { renamedParts, withKratosPartNames } from "./importedMesh";
 import { applyRemoteLoad, faceQuadrature, isRemoteLoad } from "./remoteLoad";
 import { applyCylinderLoad, cylinderLoadKind } from "./cylinderLoad";
 import { applyTotalLoad, isTotalLoad, LoadMeasure } from "./totalLoad";
@@ -573,6 +574,9 @@ export async function generateCase(
 ): Promise<GeneratedCase> {
   const warnings: string[] = [];
   const decl = runtime.decl;
+  state = withKratosPartNames(model, state);
+  if (options.monitors) options = { ...options, monitors: withKratosPartNames(model, options.monitors) };
+  model = renamedParts(model);
   const off = switchedOffNote(state);
   if (off) warnings.push(off);
   state = enabledState(state);

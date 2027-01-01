@@ -112,6 +112,17 @@ Cuando el manifiesto lleva pistas de rol y material, el formulario Problemtype m
 
 Generar un caso desde tal malla registra la identidad de la exportación en `kkss-preparation-v1.json` (`handoff: {source, sourceRevision, replay}` —solo nombres y hashes de contenido, nunca una ruta—), para que la cadena documento CAD → malla exportada → malla del caso permanezca comprobable tras que el proyecto se mueva. Cuando aplica una regla de física (roadmap item 33: la regla de pared fluida desde la velocidad de referencia y el material asignado), la generación publica también su tamaño de elemento recomendado de vuelta en el manifiesto (`recommendedElementSize` + `recommendedSizeRule`, fusionado —toda otra clave preservada—). Sin manifiesto, sin publicación: el archivo es el recibo de CAD-Preview y nunca se fabrica ni se sobrescribe.
 
+## Mallas de otros programas
+
+Un caso puede partir de una malla MED, Gmsh, Abaqus o UNV. **Generar** escribe al lado una malla del caso y no cambia tu archivo. En la malla del caso:
+
+- Las caras de un sólido, y los bordes de un modelo plano, pasan a ser condiciones, para que las cargas actúen sobre ellas. Las caras con material propio, en un grupo sin sólidos, siguen siendo elementos.
+- Cada grupo lista sus nodos. Un apoyo los necesita.
+- Los espacios en los nombres de grupo pasan a guiones bajos, porque Kratos no los lee. Se rechazan dos grupos que acabarían con el mismo nombre.
+- Los datos que solo usa el otro programa, como `med_num` o `gmsh_physical`, se omiten. Un aviso los enumera.
+
+Una malla `.mdpa` no se cambia así.
+
 ## Progreso
 
 El progreso es el último paso en `vtk_output/`, no un análisis del log del solver. El `MainKratos.py` generado no imprime nada propio —cada línea viene del logger propio de Kratos en un formato que esta extensión no controla, y se vacía en un temporizador, así que una barra de progreso construida sobre él se atascaría y luego saltaría—. El directorio de salida es la señal honesta, y funciona igual para una corrida rastreada, una terminal, y una adoptada tras una recarga.

@@ -32,6 +32,8 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 
 **Delivered (163).** [Pressure in a linear analysis](./guide/simulation.md#pressure-in-a-linear-analysis) keeps its direction. Kratos' plain load conditions turn a pressure with its face even when the analysis is linear, so earlier linear results with a surface pressure on a face that rotates are wrong. FreeCAD's pressed bracket moved 13 % too little. Found by comparing with CalculiX. **Open:** Kratos has no such condition for axisymmetric line loads, so a pressure on an axisymmetric body still turns.
 
+**Delivered (165).** [Meshes from other programs](./guide/running-a-case.md#meshes-from-other-programs) can be solved directly. A case made from a MED, Gmsh, Abaqus or UNV mesh stopped when Kratos read it: faces were written as elements, file data as Kratos variables, and group names with spaces. The same bar in tension, read from Gmsh's files in all four formats, lengthens within 0.6 % of *pL/E*.
+
 **Delivered (164).** [FreeCAD simulation set-ups](./guide/running-a-case.md#cad-handoff) arrive as suggested conditions with their values, and material cards with their own properties.
 
 **Delivered (161).** [Axisymmetric bodies](./guide/simulation.md#axisymmetric-bodies): line loads and pressures now act on the whole circumference. They were applied without the factor 2πr, so earlier results with them are wrong. Found while preparing FreeCAD's stepped shaft as a benchmark.

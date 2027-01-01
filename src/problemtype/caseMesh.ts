@@ -19,6 +19,7 @@ import { orientBoundaryConditions } from "../parser/orientBoundary";
 import { MdpaModel, SubModelPart, SubModelPartDataEntry } from "../parser/types";
 import { extractSubModelParts, findSubModelPart } from "../parser/subModelPartExtract";
 import { Assignment, CaseState, ConditionEmitSpec, ConditionSpec, FieldSpec, JsonValue, ProblemtypeRuntime, SplitMeshFileSpec, SplitMeshSmpDataLine } from "./types";
+import { prepareImportedMesh } from "./importedMesh";
 import { meshShapeKey } from "./meshNaming";
 import { asStr, fieldDefault, flattenValues, resolveMeshNaming } from "./api";
 import { isFieldSourceValue } from "./fieldSource";
@@ -572,6 +573,8 @@ export function planCaseMesh(
   const scratch: string[] = []; // generateCase re-reports these warnings
   const decl = runtime.decl;
   state = enabledState(state);
+  const imported = isMdpaSource ? { model, warnings: [] as string[] } : prepareImportedMesh(model, decl, state);
+  model = imported.model;
   const values = flattenValues(decl, state);
   const domainSize = resolveDomainSize(runtime, model, scratch, values.elementBase);
   const naming = resolveMeshNaming(decl, values, domainSize);
@@ -584,7 +587,7 @@ export function planCaseMesh(
     });
   }
   refuseMesh(adapted.problems);
-  const warnings = [...adapted.warnings];
+  const warnings = [...imported.warnings, ...adapted.warnings];
   // Point, moment and moving loads synthesize their Kratos conditions from
   // the assigned parts into sibling parts (the mesh rarely carries them).
   const simplices = decl.caseMeshSimplices ? splitToSimplices(adapted.model) : { model: adapted.model, cells: 0 };
