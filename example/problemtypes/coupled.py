@@ -547,6 +547,16 @@ def structural_solver_settings(values, ctx):
             "preconditioner_type": values["preconditioner"],
             "scaling": False,
         }
+    elif solver == "amgcl":
+        # Kratos's own settings for it do not solve quadratic or curved solids.
+        settings["linear_solver_settings"] = {
+            "solver_type": "amgcl",
+            "krylov_type": "lgmres",
+            "smoother_type": "spai0",
+            "use_block_matrices_if_possible": True,
+            "max_iteration": 1000,
+            "tolerance": 1e-8,
+        }
     elif solver != "automatic":
         settings["linear_solver_settings"] = {"solver_type": solver}
     return settings
@@ -1103,7 +1113,7 @@ STRUCTURE_SECTION = section("structure", "Structure",
     field("s_eigenShift", "Shift \u03c3 (\u03c9\u00b2 units)", "number", default=1000000, min=0, visible_when={"field": "s_eigenSolver", "equals": "spectra_sym_g_eigs_shift"}, group="s_eigen", help="Shift-invert shift for the Spectra shift solver, in eigenvalue (\u03c9\u00b2) units. Keep it well below the first elastic eigenvalue; a free-free body needs \u03c3 > 0 because its stiffness is singular at \u03c3 = 0."),
     field("s_eigenModalDecomposition", "Compute modal decomposition", "bool", default=False, visible_when={"field": "s_solverType", "equals": "eigen_value"}, group="s_eigen"),
     field("s_eigenNormalizeEigenvectors", "Normalize eigenvectors with mass matrix", "bool", default=False, visible_when={"field": "s_solverType", "equals": "eigen_value"}, group="s_eigen"),
-    field("s_linearSolver", "Solver", "enum", default="automatic", options=[{"value": "automatic", "label": "Automatic"}, {"value": "LinearSolversApplication.sparse_lu", "label": "Sparse LU"}, {"value": "cg", "label": "Conjugate gradients"}, {"value": "bicgstab", "label": "BiCGStab"}], visible_when={"field": "s_solverType", "one_of": ["static", "dynamic"]}, help="Automatic lets Kratos pick the default solver of the selected strategy.", group="s_linear"),
+    field("s_linearSolver", "Solver", "enum", default="automatic", options=[{"value": "automatic", "label": "Automatic"}, {"value": "LinearSolversApplication.sparse_lu", "label": "Sparse LU"}, {"value": "cg", "label": "Conjugate gradients"}, {"value": "bicgstab", "label": "BiCGStab"}, {"value": "amgcl", "label": "Multigrid (AMGCL)"}], visible_when={"field": "s_solverType", "one_of": ["static", "dynamic"]}, help="Automatic lets Kratos pick the default solver of the selected strategy.", group="s_linear"),
     field("s_linearMaxIteration", "Max iterations", "int", default=200, visible_when=[{"field": "s_solverType", "one_of": ["static", "dynamic"]}, {"field": "s_linearSolver", "one_of": ["cg", "bicgstab"]}], group="s_linear", min=1),
     field("s_linearTolerance", "Tolerance", "number", default=1e-7, visible_when=[{"field": "s_solverType", "one_of": ["static", "dynamic"]}, {"field": "s_linearSolver", "one_of": ["cg", "bicgstab"]}], group="s_linear", min=0),
     field("s_preconditioner", "Preconditioner", "enum", default="none", options=["none", "diagonal", "ilu", "ilu0"], visible_when=[{"field": "s_solverType", "one_of": ["static", "dynamic"]}, {"field": "s_linearSolver", "one_of": ["cg", "bicgstab"]}], group="s_linear"),

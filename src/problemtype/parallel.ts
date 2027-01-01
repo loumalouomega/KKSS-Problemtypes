@@ -33,7 +33,11 @@ export function distributedLinearSolver(serial: JsonObject, choice: ParallelStat
     return { settings };
   }
   if (type === "") return { settings: { solver_type: "amgcl" } };
-  if (type === "amgcl") return { settings: { ...serial } };
+  if (type === "amgcl") {
+    // Only what both solvers know: the distributed AMGCL has its own smoothers and Krylov methods.
+    const { krylov_type: _krylov, smoother_type: _smoother, use_block_matrices_if_possible: _blocks, ...settings } = serial;
+    return { settings };
+  }
   if (type === "cg" || type === "bicgstab") {
     const settings: JsonObject = { solver_type: "amgcl", krylov_type: type };
     if (serial.tolerance !== undefined) settings.tolerance = serial.tolerance;

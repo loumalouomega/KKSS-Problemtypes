@@ -203,7 +203,7 @@ An initial condition (`Initial temperature`, `Initial velocity`, … — `interv
 
 - **A constant**, as before, including units and case parameters.
 - **An expression in `x`, `y`, `z`** (and `t`, read at `t = 0`): every initial field is `temporal`, so item 56's pass-through applies unchanged — type `300+10*x` and it rides as the Kratos function the solver parses, with the same finiteness check.
-- **A field source** `{"fieldSource": {"file", "field", "match": "same"|"spatial"}}` on the value: a Nodal field of a result file. `same` copies by node id (the same mesh); `spatial` samples pointwise at this mesh's nodes (exact on linear fields). A vector takes one whole-vector source; a scalar from a vector names its `component`; `maxUnmatchedFraction` (default 0.05) refuses a source that leaves more of the part uncovered, naming the fraction.
+- **A field source** `{"fieldSource": {"file", "field", "match": "same"|"spatial"}}` on the value: a Nodal field of a result file. `same` copies by node id (the same mesh); `spatial` reads the field at this mesh's nodes with the shape functions of the source's elements, so quadratic elements keep their curvature. A node that lies just outside, as on the chord of a curved edge, takes the value of the nearest element, and Generate says how many did. A vector takes one whole-vector source; a scalar from a vector names its `component`; `maxUnmatchedFraction` (default 0.05) refuses a source that leaves more of the part uncovered, naming the fraction.
 
 **Fixed values and pressures can come from a field too**, such as a prescribed displacement, a fixed temperature or velocity, or a surface pressure:
 
@@ -277,6 +277,14 @@ Kratos 10.4 does not update angular velocities in implicit runs. With its usual 
 
 Timoshenko beams for small displacements have no mass in Kratos. Dynamic, eigenvalue and harmonic analyses refuse them; use **Beam small displacements (corotational)**.
 
+## Linear solver
+
+**Automatic** takes Kratos's default. For structures that is a direct solver, which is exact but needs gigabytes of memory on a fine 3D mesh. Choose **Multigrid (AMGCL)** there: it solves the same equations in seconds. Its settings are written out, because Kratos's own for this solver do not solve quadratic or curved solids and do not say so.
+
+Kratos carries on with whatever an iterative solver returns, even when it stopped early. A linear structural run with Multigrid, Conjugate gradients or BiCGStab therefore checks that the forces balance at every node that is not held. If more than 1% of the largest reaction is left over, the run stops and names the node. A nonlinear run has its own criterion and is not checked this way.
+
+Checked with Kratos 10.4.3 by `scripts/verify-structural/run.mjs --item solver`: on a bent bar of quadratic tetrahedra, Multigrid and the direct solver agree to 0.0005% of the highest stress.
+
 ## Stress at the nodes
 
 Kratos takes the stress at a node, such as `VON_MISES_STRESS`, as an average over the integration points around it. Those points lie inside the elements, so a stress that rises towards an edge or a hole reads too low there. On a strip in bending with two quadratic elements through its depth, the edge reads 14.0 MPa where the exact stress is 21.0 MPa.
@@ -290,6 +298,18 @@ A static structural case with solid elements therefore also writes `RECOVERED_ST
 - In Kratos 10.4.3 the 15-node prism and the 13-node pyramid cannot follow a quadratic displacement in every direction. Expect less from them than from the other quadratic elements.
 
 Checked with Kratos 10.4.3 by `scripts/verify-structural/run.mjs --item surface`: bent strips are exact at every node, and NAFEMS LE1 with 96 elements gives 92.58 MPa against the published 92.7. Kratos's own value there is 68.6.
+
+### A closer look at a hot spot
+
+To resolve a stress peak without a fine mesh everywhere, solve the whole part first, then only the region around the peak:
+
+1. In the mesh, use **Crop** on the region with **keep** set to **what it touches, cut faces as a part** (operation `cutOut`). Supports and loads in the region stay, and the cut faces become the SubModelPart `Cut`.
+2. Refine that region, rounding its curved faces, and make it quadratic.
+3. Add a **Displacement** on `Cut` with **From field…**: the result file of the whole run, `DISPLACEMENT`, and `spatial`.
+
+**The region keeps the deflection of the first run.** Solve the whole part with quadratic elements. On a plate with a hole the peak is then within 0.2% of a mesh that is fine everywhere. After linear quadrilaterals or hexahedra it stays 2% low, and after linear tetrahedra 5%. The stress on the cut faces should be the same in both runs. If it is not, take a larger region.
+
+Checked with Kratos 10.4.3 by `scripts/verify-structural/run.mjs --item zoom`.
 
 ## Pressure on a 2D body
 

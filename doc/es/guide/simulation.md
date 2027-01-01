@@ -203,7 +203,7 @@ Una condición inicial (`Initial temperature`, `Initial velocity`, … — `inte
 
 - **Una constante**, como antes, incluidas unidades y parámetros del caso.
 - **Una expresión en `x`, `y`, `z`** (y `t`, leído en `t = 0`): cada campo inicial es `temporal`, así que el pasaje del item 56 aplica sin cambios —escriba `300+10*x` y viaja como la función Kratos que el solver analiza, con la misma comprobación de finitud—.
-- **Una fuente de campo** `{"fieldSource": {"file", "field", "match": "same"|"spatial"}}` en el valor: un campo Nodal de un archivo de resultados. `same` copia por id de nodo (la misma malla); `spatial` muestrea puntualmente en los nodos de esta malla (exacto en campos lineales). Un vector toma una fuente de vector entero; un escalar desde un vector nombra su `component`; `maxUnmatchedFraction` (predeterminado 0,05) rechaza una fuente que deja descubierta más de esa fracción de la parte, nombrando la fracción.
+- **Una fuente de campo** `{"fieldSource": {"file", "field", "match": "same"|"spatial"}}` en el valor: un campo Nodal de un archivo de resultados. `same` copia por id de nodo (la misma malla); `spatial` lee el campo en los nodos de esta malla con las funciones de forma de los elementos de origen, así que los elementos cuadráticos conservan su curvatura. Un nodo que queda justo fuera, como en la cuerda de un borde curvo, toma el valor del elemento más cercano, y Generar dice cuántos lo hicieron. Un vector toma una fuente de vector entero; un escalar desde un vector nombra su `component`; `maxUnmatchedFraction` (predeterminado 0,05) rechaza una fuente que deja descubierta más de esa fracción de la parte, nombrando la fracción.
 
 El botón **From field…** de la barra lateral en los valores iniciales abre el formulario de archivo/campo/coincidencia (**Constant…** lo revierte). En Generate los valores muestreados se escriben como NodalData en la propia entrada del caso (`<stem>_case.mdpa` se fuerza aun para una fuente `.mdpa`; el archivo del usuario nunca se toca), los procesos Assign de esas asignaciones se omiten, el SHA-256 de la fuente se une al registro de preparación (`fieldSources`) para que una fuente cambiada sea detectable, y la corrida nunca vuelve a leer la fuente. `case_validate` informa la cobertura por asignación; un archivo faltante, un campo desconocido (nombrando las variables Nodales disponibles) o una parte descubierta rechazan por nombre. Los tipos de problema acoplados se rechazan por ahora (una malla por dominio no tiene un único modelo de caso en el que escribir). La ruta de valores de frontera está verificada con una corrida fluido-estructura real: mapear el campo `PRESSURE` del resultado tutorial fluido del cilindro sobre una **Surface pressure** estructural escribe NodalData `POSITIVE_FACE_PRESSURE` (120/120 nodos de interfaz, sin proceso Assign de carga) y la suma de reacciones estructurales `(6.082829, -0.002195) N` coincide con la fuerza resultante en la interfaz fluida `(6.082821, -0.002196) N` hasta `1.3e-6`; desplazar la malla estructural fuera de la fuente hace que `case_generate` rechace `leaves 120/120 nodes uncovered (100.0% exceeds the allowed 5.0%)`. Una corrida térmica transitoria real (`scripts/verify-thermal/run.mjs`) confirma también la ruta del campo inicial: un caso arrancado desde el campo lineal `300 + 10*x` —como expresión y como fuente de campo espacial muestreada sobre una malla más fina de nueve nodos, con el proceso Assign omitido y el NodalData muestreado escrito en `case_case.mdpa`— informa ese campo exactamente en su primer fotograma de salida (un paso de 1e-9 s, antes de que la difusión lo mueva).
 
@@ -257,6 +257,14 @@ Kratos 10.4 no actualiza las velocidades angulares en cálculos implícitos. Con
 
 Las vigas de Timoshenko para pequeños desplazamientos no tienen masa en Kratos. Los análisis dinámicos, de valores propios y armónicos las rechazan; usa **Beam small displacements (corotational)**.
 
+## Solver lineal
+
+**Automatic** usa el solver por defecto de Kratos. En estructuras es un solver directo, que es exacto pero necesita gigabytes de memoria con una malla 3D fina. Elige ahí **Multigrid (AMGCL)**: resuelve las mismas ecuaciones en segundos. Sus opciones se escriben por completo, porque las que Kratos trae para este solver no resuelven sólidos cuadráticos o curvos y no lo avisan.
+
+Kratos sigue adelante con lo que devuelva un solver iterativo, aunque se haya parado antes de tiempo. Por eso un cálculo estructural lineal con Multigrid, Conjugate gradients o BiCGStab comprueba que las fuerzas se equilibran en cada nodo sin sujetar. Si sobra más del 1% de la mayor reacción, el cálculo se detiene y nombra el nodo. Un cálculo no lineal tiene su propio criterio y no se comprueba así.
+
+Comprobado con Kratos 10.4.3 mediante `scripts/verify-structural/run.mjs --item solver`: en una barra a flexión de tetraedros cuadráticos, Multigrid y el solver directo coinciden con una diferencia del 0,0005% de la tensión máxima.
+
 ## Tensión en los nodos
 
 Kratos toma la tensión en un nodo, como `VON_MISES_STRESS`, como una media de los puntos de integración que lo rodean. Esos puntos están dentro de los elementos, así que una tensión que crece hacia un borde o un agujero sale demasiado baja allí. En una tira a flexión con dos elementos cuadráticos en su canto, el borde marca 14,0 MPa donde la tensión exacta es 21,0 MPa.
@@ -270,6 +278,18 @@ Por eso un caso estructural estático con elementos sólidos escribe también `R
 - En Kratos 10.4.3, el prisma de 15 nodos y la pirámide de 13 nodos no pueden seguir un desplazamiento cuadrático en todas las direcciones. Espere menos de ellos que de los demás elementos cuadráticos.
 
 Comprobado con Kratos 10.4.3 mediante `scripts/verify-structural/run.mjs --item surface`: las tiras a flexión son exactas en todos los nodos, y NAFEMS LE1 con 96 elementos da 92,58 MPa frente a los 92,7 publicados. El valor propio de Kratos allí es 68,6.
+
+### Ver de cerca un punto de tensión alta
+
+Para resolver un pico de tensión sin una malla fina en todas partes, calcula primero la pieza entera y después solo la región alrededor del pico:
+
+1. En la malla, usa **Recortar** sobre la región y elige conservar **lo que toca, con las caras del corte como parte** (operación `cutOut`). Los apoyos y las cargas de la región se mantienen, y las caras del corte pasan a ser el SubModelPart `Cut`.
+2. Refina esa región redondeando sus caras curvas, y hazla cuadrática.
+3. Añade un **Displacement** en `Cut` con **From field…**: el archivo de resultados del cálculo completo, `DISPLACEMENT` y `spatial`.
+
+**La región conserva la deformación del primer cálculo.** Calcula la pieza entera con elementos cuadráticos. En una placa con un agujero, el pico queda entonces a menos del 0,2% del de una malla fina en todas partes. Tras cuadriláteros o hexaedros lineales queda un 2% por debajo, y tras tetraedros lineales un 5%. La tensión en las caras del corte debería ser igual en los dos cálculos. Si no lo es, toma una región más grande.
+
+Comprobado con Kratos 10.4.3 mediante `scripts/verify-structural/run.mjs --item zoom`.
 
 ## Presión sobre un cuerpo 2D
 

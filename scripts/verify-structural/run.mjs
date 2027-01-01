@@ -90,6 +90,8 @@ const ITEMS = [
   { id: "axisymmetric", describe: "line, total, pressure and ring loads on an axisymmetric pipe act on the whole circumference" },
   { id: "pressure", describe: "a pressure keeps its direction in a linear analysis and pushes with its force per area, on a plane and a solid bar" },
   { id: "surface", describe: "the stress written at the nodes: bent strips, two materials side by side, and NAFEMS LE1" },
+  { id: "solver", describe: "iterative linear solvers: multigrid against a direct solver, and a run stopped when the equations are not solved" },
+  { id: "zoom", describe: "a closer look at the edge of a hole: a region cut out, refined and driven by the displacements of the whole plate" },
   { id: "shells", describe: "every shell element with every law it is offered for, on a bent strip" },
   { id: "laws", describe: "every solid element gives the right force with every material law it is offered for" },
 ];
@@ -2467,6 +2469,101 @@ async function verifyPressure(run) {
   return checks;
 }
 
+/** A closer look at the edge of a hole: the region is cut out of the solved plate, refined and driven by its displacements. */
+async function verifyZoom(run) {
+  const { checks, add } = passChecks();
+  const { applyOp } = out("parser/operations.js");
+  const { parseMdpa } = out("parser/mdpaParser.js");
+  const { writeMdpa } = out("parser/writers/mdpaWriter.js");
+  const { hotSpots } = out("parser/hotspots.js");
+  const { meshZoomCheck } = out("mcp/tools.js");
+  const steel = { ...STEEL, POISSON_RATIO: 0.3, THICKNESS: 1 };
+  const change = (model, ...ops) => ops.reduce((m, op) => { const r = applyOp(m, op); if (r.noop) throw new Error(`${op.op}: ${r.message}`); console.log(`  ${op.op}: ${r.message}`); return r.model; }, model);
+  /** A quarter of a square plate of half width 5 with a hole of radius 1, pulled along x. */
+  const plate = (across, outwards, layers) => {
+    const nodes = [], cells = [], faces = [], flat = layers === 0, rings = (across + 1) * (outwards + 1);
+    const at = (i, j, l) => 1 + i + (across + 1) * j + rings * l;
+    for (let l = 0; l <= layers; l++) for (let j = 0; j <= outwards; j++) for (let i = 0; i <= across; i++) {
+      const a = (Math.PI / 2) * (i / across), edge = 5 / Math.max(Math.cos(a), Math.sin(a)), r = 1 + (edge - 1) * (j / outwards) ** 1.5;
+      nodes.push([at(i, j, l), i === across ? 0 : r * Math.cos(a), i === 0 ? 0 : r * Math.sin(a), flat ? 0 : l / layers]);
+    }
+    for (let l = 0; l < Math.max(1, layers); l++) for (let j = 0; j < outwards; j++) for (let i = 0; i < across; i++) {
+      const low = [at(i, j, l), at(i, j + 1, l), at(i + 1, j + 1, l), at(i + 1, j, l)];
+      cells.push(flat ? low : [...low, ...low.map((n) => n + rings)]);
+      if (j === outwards - 1 && i < across / 2) faces.push(flat ? [low[1], low[2]] : [low[1], low[2], low[2] + rings, low[1] + rings]);
+    }
+    const on = (name) => `Begin SubModelPart ${name}\nBegin SubModelPartNodes\n${[...new Set(faces.flat())].join("\n")}\nEnd SubModelPartNodes\nBegin SubModelPartConditions\n${faces.map((_, i) => i + 1).join("\n")}\nEnd SubModelPartConditions\nEnd SubModelPart\n`;
+    return parseMdpa(blockMesh(nodes, cells, flat ? "Element2D4N" : "Element3D8N", { OnX: (x) => x[2] === 0, OnY: (x) => x[1] === 0, ...(flat ? {} : { Bottom: (x) => x[3] === 0 }) }) +
+      `Begin Conditions ${flat ? "LineCondition2D2N" : "SurfaceCondition3D4N"}\n${faces.map((f, i) => `${i + 1} 0 ${f.join(" ")}`).join("\n")}\nEnd Conditions\n` + on("Pulled"));
+  };
+  const supports = [["displacement", "OnX", { value: [0, 0, 0], constrained: [false, true, false] }], ["displacement", "OnY", { value: [0, 0, 0], constrained: [true, false, false] }], ["displacement", "Bottom", { value: [0, 0, 0], constrained: [false, false, true] }], ["surfacePressure", "Pulled", { value: -10e6 }]];
+  const solve = async (name, model, more = []) => {
+    const s = baseStructuralState(), has = (part) => model.subModelParts.some((p) => p.name === part && p.nodeIds.length > 0);
+    Object.assign(s.values.problem, { solverType: "static", analysisType: "linear", elementBase: "SmallDisplacementElement", timeStep: 1, endTime: 1, linearSolver: "amgcl" });
+    s.assignments = [["parts", "Parts", {}], ...supports, ...more].filter(([, part]) => has(part)).map(([conditionId, smpPath, values]) => ({ conditionId, smpPath, values }));
+    s.materials = [{ smpPath: "Parts", lawId: model.is3D ? "linear_elastic_3d" : "linear_elastic_plane_stress", values: steel }];
+    const { dir } = await run(`zoom-${name}`, writeMdpa(model), s);
+    return { ...await lastVtkModel(dir), dir };
+  };
+  const peak = (r) => hotSpots(r.model, { variable: "RECOVERED_STRESS", limit: 1 }).hotSpots[0];
+  const finer = [{ op: "refine", levels: 2, round: true }, { op: "linearToQuadratic", round: true }];
+  const starts = { "flat quadrilaterals": plate(8, 8, 0), hexahedra: plate(8, 8, 1), tetrahedra: change(plate(8, 8, 1), { op: "simplexify" }) };
+  for (const [name, mesh] of Object.entries(starts)) {
+    const reference = peak(await solve(`${name}-fine`, change(mesh, ...finer))).value;
+    for (const [order, boxes] of [["linear", [1.5]], ["quadratic", [1.5, 1]]]) {
+      const first = await solve(`${name}-${order}`, order === "linear" ? mesh : change(mesh, { op: "linearToQuadratic", round: true }));
+      const coarse = peak(first).value;
+      for (const half of boxes) {
+        const cut = change(mesh, { op: "cutOut", kind: "bbox", lo: [-1, 1 - half, -1], hi: [half, 1 + half, 2] }, ...finer);
+        const zoom = await solve(`${name}-${order}-zoom-${half}`, cut, [["displacement", "Cut", { value: { fieldSource: { file: first.file, field: "DISPLACEMENT", match: "spatial" } }, constrained: true }]]);
+        const found = peak(zoom).value, off = found / reference - 1;
+        const check = await meshZoomCheck({ path: zoom.file, meshPath: path.join(zoom.dir, "case_case.mdpa"), wholePath: first.file });
+        // A zoom keeps the deflection of its first run, so linear elements there leave part of their error.
+        add(`${name}, ${order} first run, box ${half}`, order === "linear" ? Math.abs(off) < 0.6 * Math.abs(coarse / reference - 1) : Math.abs(off) < 0.01 && !check.tooSmall,
+          { coarseMPa: coarse / 1e6, foundMPa: found / 1e6, referenceMPa: reference / 1e6, off, check: check.message });
+      }
+    }
+  }
+  return checks;
+}
+
+/**
+ * An iterative linear solver solves the equations or the run stops: a bar of
+ * quadratic tetrahedra, bent, and then moved as a whole, which leaves no reactions
+ * to compare the rest with.
+ */
+async function verifySolver(run) {
+  const { checks, add } = passChecks();
+  const { applyOp } = out("parser/operations.js");
+  const { parseMdpa } = out("parser/mdpaParser.js");
+  const { writeMdpa } = out("parser/writers/mdpaWriter.js");
+  const boxes = { Held: (n) => n[1] === 0, Tip: (n) => n[1] === 10 };
+  const nodes = [], cells = [], n = [20, 4, 4], at = (i, j, k) => 1 + i + (n[0] + 1) * (j + (n[1] + 1) * k);
+  for (let k = 0; k <= n[2]; k++) for (let j = 0; j <= n[1]; j++) for (let i = 0; i <= n[0]; i++) nodes.push([at(i, j, k), i / 2, j / 4, k / 4]);
+  for (let k = 0; k < n[2]; k++) for (let j = 0; j < n[1]; j++) for (let i = 0; i < n[0]; i++) cells.push([at(i, j, k), at(i + 1, j, k), at(i + 1, j + 1, k), at(i, j + 1, k), at(i, j, k + 1), at(i + 1, j, k + 1), at(i + 1, j + 1, k + 1), at(i, j + 1, k + 1)]);
+  const mesh = writeMdpa([{ op: "simplexify" }, { op: "linearToQuadratic" }].reduce((m, op) => applyOp(m, op).model, parseMdpa(blockMesh(nodes, cells, "Element3D8N", boxes))));
+  const solve = async (name, problem, tip, held = [0, 0, 0]) => {
+    const s = baseStructuralState();
+    Object.assign(s.values.problem, { solverType: "static", analysisType: "linear", elementBase: "SmallDisplacementElement", timeStep: 1, endTime: 1, ...problem });
+    s.assignments = [["parts", "Parts", {}], ["displacement", "Held", { value: held, constrained: true }], ["displacement", "Tip", { value: tip, constrained: true }]]
+      .map(([conditionId, smpPath, values]) => ({ conditionId, smpPath, values }));
+    s.materials = [{ smpPath: "Parts", lawId: "linear_elastic_3d", values: STEEL }];
+    return (await lastVtkModel((await run(`solver-${name}`, mesh, s)).dir)).model;
+  };
+  const stress = (model) => { const f = model.fields.find((x) => x.variable === "RECOVERED_STRESS"); return f.values; };
+  const bend = [0, 0, -0.01];
+  const direct = stress(await solve("direct", { linearSolver: "LinearSolversApplication.sparse_lu" }, bend)), top = Math.max(...direct.map(Math.abs));
+  const multigrid = stress(await solve("multigrid", { linearSolver: "amgcl" }, bend));
+  const apart = Math.max(...direct.map((v, i) => Math.abs(v - multigrid[i]))) / top;
+  add("multigrid gives the stresses of the direct solver", apart < 1e-4, { apart });
+  let message = "";
+  try { await solve("short", { linearSolver: "cg", linearMaxIteration: 20 }, bend); } catch (e) { message = e.message; }
+  add("conjugate gradients that run out of iterations stop the run", /linear solver did not solve/.test(message), { message: message.slice(-400) });
+  const moved = Math.max(...stress(await solve("moved", { linearSolver: "amgcl" }, bend, bend)).map(Math.abs));
+  add("a part moved as a whole is not stopped over rounding", moved < 1e-4 * top, { stress: moved, bent: top });
+  return checks;
+}
+
 /**
  * The stress extended to the nodes: exact where the elements can hold the exact
  * displacement, one-sided where materials meet, and close to LE1's published value.
@@ -2598,7 +2695,7 @@ async function main() {
     process.exitCode = 2;
     return;
   }
-  const runners = { "56": verify56, "89": verify89, "92": verify92, "95": verify95, "96": verify96, "98": verify98, "99": verify99, "103": verify103, "107": verify107, "110": verify110, "120": verify120, "131": verify131, "154": verify154, "155": verify155, "158": verify158, "159": verify159, axisymmetric: verifyAxisymmetric, pressure: verifyPressure, surface: verifySurface, shells: verifyShells, laws: verifyLaws };
+  const runners = { "56": verify56, "89": verify89, "92": verify92, "95": verify95, "96": verify96, "98": verify98, "99": verify99, "103": verify103, "107": verify107, "110": verify110, "120": verify120, "131": verify131, "154": verify154, "155": verify155, "158": verify158, "159": verify159, axisymmetric: verifyAxisymmetric, pressure: verifyPressure, surface: verifySurface, zoom: verifyZoom, solver: verifySolver, shells: verifyShells, laws: verifyLaws };
   const run = makeRunner({ ...opts, python }, root);
   const ctx = {
     root,

@@ -66,6 +66,7 @@ import { interfacePairProblems, contactPairProblems } from "./interfaceCheck";
 import { resolveStateExpressions } from "./caseExpressions";
 import { caseEndTime, resolveStateTables } from "./caseTables";
 import { collectFieldSources, fieldSourceField, fieldSourceHold, HELD_FIELD_MODULE, isFieldSourcedAssignment } from "./fieldSource";
+import { addForceBalance, FORCE_BALANCE_MODULE, forceBalancePy } from "./forceBalance";
 import { heldFieldProcess, heldFieldPy, heldFieldValues } from "./heldField";
 import { addSurfaceStress, SURFACE_STRESS_MODULE, surfaceStressPy, surfaceStressRefusal, wantsSurfaceStress } from "./surfaceStress";
 import { computePartMeasures } from "../parser/partMeasuresHost";
@@ -767,6 +768,9 @@ export async function generateCase(
     if (refusal === undefined) {
       if (addSurfaceStress(projectParameters, ctx)) extraFiles.push({ name: `${SURFACE_STRESS_MODULE}.py`, content: surfaceStressPy() });
     } else if (state.output.surfaceStress) warnings.push(`The stress at the nodes is not written: ${refusal}.`);
+  }
+  if (decl.id.replace(/_py$/, "") === "structural" && !state.parallel && addForceBalance(projectParameters, ctx.modelPartName)) {
+    extraFiles.push({ name: `${FORCE_BALANCE_MODULE}.py`, content: forceBalancePy() });
   }
   if (!isMultistage && isolateFaceFlux(projectParameters, warnings)) extraFiles.push({ name: `${FACE_FLUX_MODULE}.py`, content: faceFluxProcessPy() });
   let materials: JsonObject;
