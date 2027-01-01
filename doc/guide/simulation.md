@@ -303,7 +303,7 @@ Checked with Kratos 10.4.3 by `scripts/verify-structural/run.mjs --item surface`
 
 To resolve a stress peak without a fine mesh everywhere, solve the whole part first, then only the region around the peak:
 
-1. In the mesh, use **Crop** on the region with **keep** set to **what it touches, cut faces as a part** (operation `cutOut`). Supports and loads in the region stay, and the cut faces become the SubModelPart `Cut`.
+1. In the mesh, use **Crop** on the region with **keep** set to **cut out, cut faces as a part** (operation `cutOut`). Supports and loads in the region stay, and the cut faces become the SubModelPart `Cut`.
 2. Refine that region, rounding its curved faces, and make it quadratic.
 3. Add a **Displacement** on `Cut` with **From field…**: the result file of the whole run, `DISPLACEMENT`, and `spatial`.
 

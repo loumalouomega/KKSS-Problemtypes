@@ -283,7 +283,7 @@ Comprobado con Kratos 10.4.3 mediante `scripts/verify-structural/run.mjs --item 
 
 Para resolver un pico de tensión sin una malla fina en todas partes, calcula primero la pieza entera y después solo la región alrededor del pico:
 
-1. En la malla, usa **Recortar** sobre la región y elige conservar **lo que toca, con las caras del corte como parte** (operación `cutOut`). Los apoyos y las cargas de la región se mantienen, y las caras del corte pasan a ser el SubModelPart `Cut`.
+1. En la malla, usa **Recortar** sobre la región y elige conservar **recortar, con las caras del corte como parte** (operación `cutOut`). Los apoyos y las cargas de la región se mantienen, y las caras del corte pasan a ser el SubModelPart `Cut`.
 2. Refina esa región redondeando sus caras curvas, y hazla cuadrática.
 3. Añade un **Displacement** en `Cut` con **From field…**: el archivo de resultados del cálculo completo, `DISPLACEMENT` y `spatial`.
 
