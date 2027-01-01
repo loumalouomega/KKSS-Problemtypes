@@ -1339,7 +1339,7 @@ async function verify135(run) {
   const R = 0.06 / (steel.ELECTRICAL_CONDUCTIVITY * wire.area);
   add("the resistance is L/(σA), the heat V·I, and the energy heat times time", off(jouleResistance(heated), R) < 1e-6 && off(heated.power, heated.terminals[1].voltage * heated.terminals[1].current) < 1e-9 && off(heated.energy, heated.power * 50) < 1e-9, { resistance: jouleResistance(heated), R, power: heated.power });
   const frame = (await readVtkFrames(heated.dir)).at(-1).model;
-  const names = [...new Set(frame.fields.map((f) => f.variable))].sort();
+  const names = [...new Set(frame.fields.map((f) => f.variable))].sort((a, b) => a.localeCompare(b));
   add("results carry electrical names", ["CURRENT_DENSITY", "ELECTRIC_POTENTIAL", "JOULE_HEAT", "TEMPERATURE"].every((n) => names.includes(n)) && !names.some((n) => /GRADIENT|PROJECTED|NODAL_AREA/.test(n)), { names });
 
   // Steady, ends held at 300 K: the middle is σV²/(8k) warmer, whatever the length.

@@ -78,7 +78,8 @@ export function splitMaterialInterfaces(model: MdpaModel, request: MaterialInter
   const newIds: number[] = [];
   for (const [node, keys] of around) {
     if (keys.size < 2 || following.has(node)) continue;
-    const order = [...keys].sort();
+    // Code-unit order, not the locale's: it decides which material keeps the node.
+    const order = [...keys].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
     const master = order.find((key) => held.get(node)?.has(key)) ?? order[0];
     const own = new Map<string, number>([[master, node]]);
     for (const key of order) {
