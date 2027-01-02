@@ -231,6 +231,21 @@ La tracción sube las frecuencias naturales y la compresión las baja. Con **Ana
 
 Si las cargas superan la carga de pandeo, el cálculo se detiene y lo dice. En una barra de acero biarticulada de 1 m de longitud y 20 mm de canto, la primera frecuencia fue 45,8 Hz sin carga, 55,3 Hz con 30 MPa de tracción y 33,8 Hz con 30 MPa de compresión, cada una dentro del 0,3 % de la solución analítica.
 
+### Elegir el solver de autovalores
+
+Los dos solvers de **Eigensolver** dan las mismas frecuencias y formas modales. Se diferencian en dónde empiezan.
+
+| Eigensolver | Qué encuentra | Cuándo usarlo |
+|---|---|---|
+| **Eigensystem** | Los modos más bajos | Piezas con apoyos. Es la opción predeterminada. |
+| **Spectra shift-invert** | Los modos más bajos por encima de **Shift σ** | Piezas sin apoyos y modos en un intervalo que elijas |
+
+El desplazamiento es una frecuencia angular al cuadrado: en Hz es √σ / 2π. El valor predeterminado, 1, son 0,16 Hz. **Los modos por debajo se omiten sin ningún mensaje de Kratos**, así que Generate dice dónde empieza.
+
+Una pieza que nada sujeta necesita el solver desplazado. El otro devuelve ceros y `nan`, también para los modos que doblan la pieza. Lo mismo ocurre si los apoyos la dejan deslizar o girar. Una barra de acero libre de 10 × 1 × 0,8 m da 42,2 Hz con el solver desplazado, y la fórmula para una barra esbelta da 41,5 Hz.
+
+Los casos guardados con *Dense*, *Power iteration* o *Power iteration (highest)* se rechazan. Ninguno daba resultados, porque el caso omitía ajustes que Kratos necesita. Con esos ajustes, Kratos 10.4.3 sigue sin poder ejecutar el primero, devuelve una forma modal errónea con el segundo y una frecuencia errónea con el tercero.
+
 ## Respuesta sísmica
 
 Pon **Analysis** en **Earthquake (response spectrum)** para obtener los mayores movimientos, la fuerza sobre el suelo y los esfuerzos de las vigas durante un terremoto. El cálculo obtiene los modos de vibración, lee el espectro en el periodo de cada modo y combina los modos. No avanza en el tiempo.
@@ -298,7 +313,11 @@ En 3D, la viga recta de Timoshenko para pequeños desplazamientos también da re
 
 Kratos sigue adelante con lo que devuelva un solver iterativo, aunque se haya parado antes de tiempo. Por eso un cálculo estructural lineal con Multigrid, Conjugate gradients o BiCGStab comprueba que las fuerzas se equilibran en cada nodo sin sujetar. Si sobra más del 1% de la mayor reacción, el cálculo se detiene y nombra el nodo. Un cálculo no lineal tiene su propio criterio y no se comprueba así.
 
-Comprobado con Kratos 10.4.3 mediante `scripts/verify-structural/run.mjs --item solver`: en una barra a flexión de tetraedros cuadráticos, Multigrid y el solver directo coinciden con una diferencia del 0,0005% de la tensión máxima.
+Los cálculos térmicos lineales se comprueban de la misma forma, y también los de calentamiento resistivo y electrostática. Ahí **Automatic** también es Multigrid, así que la mayoría lleva la comprobación. Compara el calor sobrante con la mayor cantidad en un apoyo o a través de un elemento. Los cálculos con radiación, o con propiedades que dependen de la temperatura, quedan fuera, porque en ellos un paso lineal deja siempre un resto aunque se haya resuelto. Los cálculos acoplados, de flujo y MPI todavía no tienen esta comprobación.
+
+Los casos electrostáticos guardados con Conjugate gradients o BiCGStab deben generarse de nuevo. Kratos tomaba sus cargas, muy pequeñas, por ecuaciones ya resueltas y devolvía 0 V en todas partes. Ahora Generate hace que Kratos las escale, y ambos dan la misma capacidad que Multigrid.
+
+Comprobado con Kratos 10.4.3 mediante `scripts/verify-structural/run.mjs --item solver`: en una barra a flexión de tetraedros cuadráticos, Multigrid y el solver directo coinciden con una diferencia del 0,0005% de la tensión máxima. El ítem `balance` de `scripts/verify-thermal/run.mjs` detiene casos de conducción limitados a cinco iteraciones y termina los que tienen suficientes, con apoyos o sin ellos. De los cálculos cortados antes de tiempo en un bloque y en una barra esbelta, el peor que aún pasó se desviaba 0,05 K en un intervalo de 84 K.
 
 ## Tensión en los nodos
 
@@ -456,6 +475,19 @@ El cálculo escribe el potencial en V, la densidad de corriente en A/m² y el ca
 
 Dos materiales que se tocan tienen un contacto eléctrico perfecto. No se cubren corrientes alternas ni inducidas, resistencia de contacto ni MPI.
 
+## Pasos de tiempo en casos térmicos transitorios
+
+**Time scheme** decide cómo avanza en el tiempo un caso térmico transitorio. Es un ajuste de los casos de transferencia de calor, de calentamiento resistivo y termo-mecánicos.
+
+| Time scheme | Ventaja | Cuándo usarlo |
+|---|---|---|
+| **Crank-Nicolson (θ = 0.5)** | El más preciso de los dos con pasos cortos | Cuando importa la evolución. Es la opción predeterminada y lo que hace Kratos por sí solo. |
+| **Backward Euler (θ = 1)** | Amortigua las oscilaciones con cualquier paso | Pasos largos, cambios bruscos y cálculos hacia un estado estacionario |
+
+Con Crank-Nicolson y pasos largos para la celda más pequeña, las temperaturas oscilan alrededor del valor correcto después de un cambio brusco, en lugar de estabilizarse. Un bloque de 16 × 16 × 16 celdas cuyas caras se calentaron de golpe 100 K seguía hasta 0,12 K desviado después de 100 pasos así. Con Backward Euler había alcanzado exactamente su temperatura final.
+
+Generate lee el tamaño de las celdas y los materiales, y avisa cuando esas oscilaciones pueden durar hasta el final del cálculo. El aviso indica una longitud de paso suficientemente corta. Los materiales cuya conductividad, densidad o calor específico sale de una tabla quedan fuera de esa comprobación.
+
 ## Convección de aire quieto (cara térmica)
 
 El modo **Still air** de la condición de cara térmica (con Add ambient convection activado) reemplaza el coeficiente constante adivinado con correlaciones de convección natural (antiguo item 108 del roadmap): Churchill–Chu en caras verticales (Ra escalado por cos de inclinación), correlaciones de placa (0,54/0,15 caliente-arriba, 0,52 caliente-abajo) en las horizontales, propiedades del aire a la temperatura de película. Un proceso `kkss_still_air.py` generado junto al caso clasifica las caras de la parte y une las vecinas en superficies. La longitud característica es la de la superficie completa (A/P horizontal, altura a lo largo de la gravedad vertical), así que el resultado no depende del tamaño de la malla. Después mezcla las clases por área —un coeficiente por conjunto de propiedades, declarado— y actualiza `CONVECTION_COEFFICIENT` desde la temperatura media de la parte cada paso. El campo de coeficiente es el valor inicial. Una corrida estacionaria (`scripts/verify-thermal/run.mjs`) de la placa vertical de 100 × 100 × 2 mm a 5 W lee 342,41 K sin radiación y 322,02 K con emisividad 0,9, a menos de 0,003 K de un cálculo a mano de las mismas correlaciones; tumbada (girada 90°) lee los valores de correlación horizontal 330,97 K y 318,60 K. Una malla de 8 × 8 celdas da las mismas temperaturas con una diferencia menor de 0,002 K. **Thermal contact resistance** (antiguo item 109 del roadmap, ruta de capa fina —la aplicación fijada no tiene condition de contacto/mortero—): asigne **Contact resistance** a una parte con la parte compañera que toca, un grosor de capa y la resistencia en K·m²/W. La generación duplica la interfaz en las copias movidas de interfaz del compañero, los nodos inferiores de la capa (coincidentes con la interfaz de la parte asignada) y los nodos superiores de la capa (coincidentes con las copias del compañero); los elementos de capa usan sus propios nodos y una fila de material con conductividad k = grosor / resistencia, y restricciones de igualdad de TEMPERATURE atan cada nodo de capa al nodo del cuerpo adyacente para que los bloques conserven su propia conductividad nodal (los elementos Convection-Diffusion de Kratos leen CONDUCTIVITY desde los nodos, así que compartir nodos de interfaz untaría la conductividad de la capa en ambos bloques). Las partes que no comparten caras coincidentes se rechazan por nombre; una corrida estacionaria real de dos bloques en serie porta 2000,800 W/m² frente a ΔT/(L₁/k₁A + R/A + L₂/k₂A) = 2000,800 W/m² (`1.3e-6` relativo, temperaturas nodales analíticas hasta `2e-5 K`), y el caso conforme R = 0 reproduce la conducción lineal de contacto perfecto exactamente a la precisión de salida VTK (una capa de resistencia cero se rechaza por nombre).
@@ -610,6 +642,8 @@ El antiguo item 135 del roadmap comprueba **Resistive (Joule) heating** en Krato
 El antiguo item 160 del roadmap comprueba la conducción en los casos acoplados frente al perfil exacto. Los casos termo-mecánicos con hexaedros y con dos capas de 50 : 1 coinciden a menos de 0,0001 K, cuando antes se desviaban 1,4 K y 2,0 K. El fluido en reposo de un caso de flotabilidad coincide a menos de 0,04 K, y una pared de dos materiales junto a un fluido en reposo en un caso conjugado a menos de 0,02 K. La comprobación conjugada necesita `FSIApplication` y `MappingApplication`.
 
 El ítem `hanging` calienta bloques refinados en parte. Una temperatura lineal es exacta en el caso estacionario, dos capas de 50 : 1 refinadas a cualquier lado siguen el perfil exacto, y el calor a través de una pared es correcto también en una cara con nodos colgantes.
+
+El ítem `steps` calienta un bloque de 4.096 hexaedros con pasos de 1 s. Crank-Nicolson deja oscilaciones y el caso avisa de ellas, Backward Euler alcanza la temperatura lineal exacta, y Crank-Nicolson también, a menos de 0,001 K, con el paso que indica el aviso. Un caso termo-mecánico admite el mismo ajuste.
 
 ## Verificar casos de simetría, ALE, contacto y remallado adaptativo contra un solver
 

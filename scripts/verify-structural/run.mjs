@@ -52,7 +52,7 @@
 // Usage:
 //   node scripts/verify-structural/run.mjs [--python /usr/bin/python3]
 //       [--install ~/src/Kratos/bin/Release] [--timeout 180]
-//       [--out /tmp/verify-structural] [--item 56,89,92,95,96,98,99,103,107,110,120,131,steel,quake,154,155,158,159,axisymmetric,pressure,sums,hanging,surface,shells,laws]
+//       [--out /tmp/verify-structural] [--item 56,89,92,95,96,98,99,103,107,110,120,131,steel,quake,154,155,158,159,axisymmetric,pressure,sums,hanging,eigen,surface,shells,laws]
 //       [--list]
 //
 // Environment: KRATOS_PYTHON and KRATOS_INSTALL override the flags.
@@ -93,6 +93,7 @@ const ITEMS = [
   { id: "quake", describe: "earthquake response: one mass on a column, a uniform cantilever, a three-storey frame by hand, directions and spectra" },
   { id: "sums", describe: "loads of one kind on the same faces, points and bodies add up" },
   { id: "hanging", describe: "hexahedra and quadrilaterals refined in one place: linear fields, free fall, vibration modes and bending against whole meshes" },
+  { id: "eigen", describe: "every eigenvalue solver finds the same modes of a cantilever, and the retired ones are refused" },
   { id: "surface", describe: "the stress written at the nodes: bent strips, two materials side by side, and NAFEMS LE1" },
   { id: "solver", describe: "iterative linear solvers: multigrid against a direct solver, and a run stopped when the equations are not solved" },
   { id: "zoom", describe: "a closer look at the edge of a hole: a region cut out, refined and driven by the displacements of the whole plate" },
@@ -2832,6 +2833,55 @@ async function verifyHanging(run) {
   return checks;
 }
 
+/** Every eigenvalue solver on offer finds the frequencies of the same cantilever; the retired ones are refused. */
+async function verifyEigen(run) {
+  const { checks, add } = passChecks();
+  const near = (value, expected, tolerance) => Math.abs(value / expected - 1) < tolerance;
+  const [length, width, height] = [10, 1, 0.8], [nx, ny, nz] = [20, 2, 2], E = 2e11, rho = 7850;
+  const at = (i, j, k) => 1 + i + (nx + 1) * (j + (ny + 1) * k), nodes = [], cells = [];
+  for (let k = 0; k <= nz; k++) for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) nodes.push([at(i, j, k), (length * i) / nx, (width * j) / ny, (height * k) / nz]);
+  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const low = [at(i, j, k), at(i + 1, j, k), at(i + 1, j + 1, k), at(i, j + 1, k)];
+    cells.push([...low, ...low.map((id) => id + (nx + 1) * (ny + 1))]);
+  }
+  const mesh = blockMesh(nodes, cells, "Element3D8N", { Fixed: (x) => x[1] === 0 });
+  const solve = (name, problem, held = true) => {
+    const s = baseStructuralState();
+    Object.assign(s.values.problem, { solverType: "eigen_value", elementBase: "SmallDisplacementBbarElement", eigenCount: 4, eigenNormalizeEigenvectors: true, timeStep: 1, endTime: 1, ...problem });
+    s.assignments = [{ conditionId: "parts", smpPath: "Parts", values: {} }, ...(held ? [{ conditionId: "displacement", smpPath: "Fixed", values: { value: [0, 0, 0], constrained: true } }] : [])];
+    s.materials = [{ smpPath: "Parts", lawId: "linear_elastic_3d", values: { YOUNG_MODULUS: E, POISSON_RATIO: 0.3, DENSITY: rho } }];
+    return run(`eigen-${name}`, mesh, s);
+  };
+  /** Frequency and share of the mass of each mode. */
+  const modes = async ({ dir }) => {
+    const folder = path.join(dir, "EigenResults"), file = fs.readdirSync(folder).filter((f) => f.endsWith(".post.bin")).sort()[0];
+    const model = await out("parser/meshFileParser.js").parseMeshFile(path.join(folder, file));
+    const table = out("parser/modalMass.js").modalMassTable(model, model.fields.map((f, i) => ({ label: f.variable, frameIndex: i, field: f })), { density: rho });
+    return table.rows.filter((r) => Number.isFinite(r.frequencyHz)).map((r) => ({ hz: r.frequencyHz, share: r.fraction }));
+  };
+  const want = await modes(await solve("eigensystem", {}));
+  const beam = (1.875104 ** 2 / (2 * Math.PI * length ** 2)) * Math.sqrt((E * height ** 2) / (12 * rho));
+  add("the first frequency is that of a slender cantilever", want.length === 4 && near(want[0].hz, beam, 0.05), { want, closedForm: beam });
+  const same = (got, expected) => got.length === expected.length && got.every((m, i) => near(m.hz, expected[i].hz, 1e-4) && m.share.every((v, k) => Math.abs(v - expected[i].share[k]) < 1e-3));
+  const shifted = await modes(await solve("shift", { eigenSolver: "spectra_sym_g_eigs_shift" }));
+  add("the shifted solver finds the same modes with its default shift", same(shifted, want), { shifted, want });
+  const between = (2 * Math.PI * ((want[0].hz + want[1].hz) / 2)) ** 2;
+  const above = await solve("shift-above", { eigenSolver: "spectra_sym_g_eigs_shift", eigenShift: between, eigenCount: 3 });
+  add("a shift above the first frequency leaves that one out", same(await modes(above), want.slice(1)), { shiftHz: Math.sqrt(between) / (2 * Math.PI) });
+  const free = await modes(await solve("free", { eigenSolver: "spectra_sym_g_eigs_shift", eigenCount: 3 }, false)), freeBeam = (beam * 4.730041 ** 2) / 1.875104 ** 2;
+  add("without supports it finds the modes of the free bar and no rigid movement", free.length === 3 && near(free[0].hz, freeBeam, 0.05), { free: free.map((m) => m.hz), closedForm: freeBeam });
+  for (const [what, problem, reason] of [
+    ["Dense", { eigenSolver: "dense_eigensolver" }, /"Dense" cannot run/],
+    ["Power iteration", { eigenSolver: "power_iteration_eigenvalue_solver" }, /wrong mode shape/],
+    ["Power iteration (highest)", { eigenSolver: "power_iteration_highest_eigenvalue_solver" }, /far above the highest frequency/],
+  ]) {
+    let message = "";
+    try { await solve("refused", problem); } catch (e) { message = e.message; }
+    add(`${what} is refused`, reason.test(message) && /no case files were written/.test(message), { message: message.slice(0, 300) });
+  }
+  return checks;
+}
+
 /** A closer look at the edge of a hole: the region is cut out of the solved plate, refined and driven by its displacements. */
 async function verifyZoom(run) {
   const { checks, add } = passChecks();
@@ -3058,7 +3108,7 @@ async function main() {
     process.exitCode = 2;
     return;
   }
-  const runners = { "56": verify56, "89": verify89, "92": verify92, "95": verify95, "96": verify96, "98": verify98, "99": verify99, "103": verify103, "107": verify107, "110": verify110, "120": verify120, "131": verify131, steel: verifySteel, quake: verifyQuake, "154": verify154, "155": verify155, "158": verify158, "159": verify159, axisymmetric: verifyAxisymmetric, pressure: verifyPressure, sums: verifySums, surface: verifySurface, hanging: verifyHanging, zoom: verifyZoom, solver: verifySolver, shells: verifyShells, laws: verifyLaws };
+  const runners = { "56": verify56, "89": verify89, "92": verify92, "95": verify95, "96": verify96, "98": verify98, "99": verify99, "103": verify103, "107": verify107, "110": verify110, "120": verify120, "131": verify131, steel: verifySteel, quake: verifyQuake, "154": verify154, "155": verify155, "158": verify158, "159": verify159, axisymmetric: verifyAxisymmetric, pressure: verifyPressure, sums: verifySums, surface: verifySurface, hanging: verifyHanging, eigen: verifyEigen, zoom: verifyZoom, solver: verifySolver, shells: verifyShells, laws: verifyLaws };
   const run = makeRunner({ ...opts, python }, root);
   const ctx = {
     root,

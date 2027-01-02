@@ -139,7 +139,8 @@ export const electrostatics = defineProblemtype(
         processes_sub_model_part_list: ctx.skinModelParts,
         time_stepping: { time_step: 1 },
         element_replace_settings: { element_name: "LaplacianElement", condition_name: "ThermalFace" },
-        ...(linear ? { linear_solver_settings: linear } : {}),
+        // The charges are so small that CG and BiCGStab take the unscaled equations for solved and return 0 V everywhere.
+        ...(linear ? { linear_solver_settings: "scaling" in linear ? { ...linear, scaling: true } : linear } : {}),
       };
     },
     postProcess: (document, ctx) =>

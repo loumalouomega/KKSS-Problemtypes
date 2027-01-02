@@ -80,6 +80,18 @@ def _time_stepping(values):
     return {"time_step": values["timeStep"]}
 
 
+def _eigen_solver_settings(values):
+    """Each solver gets only the keys it knows; Kratos refuses the others."""
+    shifted = values["eigenSolver"] == "spectra_sym_g_eigs_shift"
+    settings = {"solver_type": values["eigenSolver"], "max_iteration": values["eigenMaxIteration"]}
+    if not shifted:
+        settings["tolerance"] = values["eigenTolerance"]
+    settings.update(number_of_eigenvalues=values["eigenCount"], echo_level=1)
+    if shifted:
+        settings["shift"] = values["eigenShift"]
+    return settings
+
+
 def solver_settings(values, ctx):
     kind = values["solverType"]
     dynamic = kind == "dynamic"
@@ -103,13 +115,7 @@ def solver_settings(values, ctx):
     if flags.get("volumetric_strain"):
         settings["volumetric_strain_dofs"] = True
     if eigen:
-        settings["eigensolver_settings"] = {
-            "solver_type": values["eigenSolver"],
-            "max_iteration": values["eigenMaxIteration"],
-            "tolerance": values["eigenTolerance"],
-            "number_of_eigenvalues": values["eigenCount"],
-            "echo_level": 1,
-        }
+        settings["eigensolver_settings"] = _eigen_solver_settings(values)
         settings["compute_modal_decomposition"] = values["eigenModalDecomposition"]
         settings["normalize_eigenvectors_with_mass_matrix"] = values["eigenNormalizeEigenvectors"]
         # The elimination builder gives wrong frequencies when nodes are tied to others.
@@ -455,8 +461,8 @@ SECTION_0 = section("problem", "Problem data",
     field("eigenCount", "Number of eigenvalues", "int", default=5, visible_when={"field": "solverType", "one_of": ["eigen_value", "buckling", "response_spectrum"]}, group="eigen", min=1),
     field("eigenMaxIteration", "Max iterations", "int", default=1000, visible_when={"field": "solverType", "one_of": ["eigen_value", "response_spectrum"]}, group="eigen", min=1),
     field("eigenTolerance", "Tolerance", "number", default=0.000001, visible_when={"field": "solverType", "one_of": ["eigen_value", "response_spectrum"]}, group="eigen", min=0),
-    field("eigenSolver", "Eigensolver", "enum", default="eigen_eigensystem", options=[{"value": "eigen_eigensystem", "label": "Eigensystem (Spectra shift-invert)"}, {"value": "spectra_sym_g_eigs_shift", "label": "Spectra shift-invert"}, {"value": "dense_eigensolver", "label": "Dense"}, {"value": "power_iteration_eigenvalue_solver", "label": "Power iteration"}, {"value": "power_iteration_highest_eigenvalue_solver", "label": "Power iteration (highest)"}], visible_when={"field": "solverType", "one_of": ["eigen_value", "response_spectrum"]}, help="All but the dense solver need LinearSolversApplication, which the driver then requires.", group="eigen"),
-    field("eigenShift", "Shift σ (ω² units)", "number", default=1000000, visible_when={"field": "eigenSolver", "equals": "spectra_sym_g_eigs_shift"}, help="Shift-invert shift for the Spectra shift solver, in eigenvalue (ω²) units. Keep it well below the first elastic eigenvalue; a free-free body needs σ > 0 because its stiffness is singular at σ = 0.", group="eigen", min=0),
+    field("eigenSolver", "Eigensolver", "enum", default="eigen_eigensystem", options=[{"value": "eigen_eigensystem", "label": "Eigensystem (Spectra shift-invert)"}, {"value": "spectra_sym_g_eigs_shift", "label": "Spectra shift-invert"}], visible_when={"field": "solverType", "one_of": ["eigen_value", "response_spectrum"]}, help="Both need LinearSolversApplication, which the driver then requires.", group="eigen"),
+    field("eigenShift", "Shift σ (ω² units)", "number", default=1, visible_when={"field": "eigenSolver", "equals": "spectra_sym_g_eigs_shift"}, help="Only frequencies above the shift are found. In Hz it is √σ / 2π: 1 is 0.16 Hz, 1000000 is 159 Hz. A body without supports needs σ > 0; its rigid movements are then left out.", group="eigen", min=0),
     field("eigenModalDecomposition", "Compute modal decomposition", "bool", default=False, visible_when={"field": "solverType", "equals": "eigen_value"}, group="eigen"),
     field("eigenNormalizeEigenvectors", "Normalize eigenvectors with mass matrix", "bool", default=False, visible_when={"field": "solverType", "equals": "eigen_value"}, group="eigen"),
     field("linearSolver", "Solver", "enum", default="automatic", options=[{"value": "automatic", "label": "Automatic"}, {"value": "LinearSolversApplication.sparse_lu", "label": "Sparse LU"}, {"value": "cg", "label": "Conjugate gradients"}, {"value": "bicgstab", "label": "BiCGStab"}, {"value": "amgcl", "label": "Multigrid (AMGCL)"}], visible_when={"field": "solverType", "one_of": ["static", "dynamic"]}, help="Automatic lets Kratos pick the default solver of the selected strategy.", group="linear"),

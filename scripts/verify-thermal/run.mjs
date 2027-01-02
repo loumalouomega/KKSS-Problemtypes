@@ -42,7 +42,7 @@
 // Usage:
 //   node scripts/verify-thermal/run.mjs [--python /usr/bin/python3]
 //       [--install ~/src/Kratos/bin/Release] [--timeout 180]
-//       [--out /tmp/verify-thermal] [--item 57,58,68,108,109,128,135,160,hanging] [--list]
+//       [--out /tmp/verify-thermal] [--item 57,58,68,108,109,128,135,160,hanging,steps,balance] [--list]
 //
 // Environment: KRATOS_PYTHON and KRATOS_INSTALL override the flags.
 // Requires KratosMultiphysics with StructuralMechanicsApplication,
@@ -69,6 +69,8 @@ const ITEMS = [
   { id: "128", describe: "electrostatics: concentric spheres, layered capacitor, body and face charges, refusals and names" },
   { id: "135", describe: "resistive heating: insulated, end-cooled and side-cooled wires, temperature-dependent resistance, refusals" },
   { id: "hanging", describe: "hexahedra and quadrilaterals refined in one place: linear temperatures, layers of two materials and the heat through a wall" },
+  { id: "steps", describe: "long time steps: swings that Crank-Nicolson leaves are named, gone with backward Euler, and gone with the step the case proposes" },
+  { id: "balance", describe: "a linear solver that gave up stops the run, and runs without supports or without any heat flow end" },
   { id: "160", describe: "coupled thermal cases: layers of different conductivity and hexahedral meshes conduct correctly" },
 ];
 
@@ -155,7 +157,7 @@ function makeRunner(opts, root) {
   const { serializeCase, caseFilePath } = out("problemtype/caseFile.js");
   const { caseRun } = out("mcp/caseTools.js");
   let serial = 0;
-  return async (label, mesh, state, extraFiles = {}) => {
+  const run = async (label, mesh, state, extraFiles = {}) => {
     const dir = path.join(root, `${String(++serial).padStart(2, "0")}-${label.replace(/[^A-Za-z0-9._-]+/g, "-")}`);
     fs.rmSync(dir, { recursive: true, force: true });
     fs.mkdirSync(dir, { recursive: true });
@@ -179,6 +181,7 @@ function makeRunner(opts, root) {
     }
     return { dir, meshPath, seconds: Math.round((Date.now() - started) / 10) / 100, reply };
   };
+  return Object.assign(run, { root });
 }
 
 function passChecks() {
@@ -1243,8 +1246,9 @@ async function verify128(run) {
   const { electrostatics } = out("problemtype/builtins/electrostatics.js");
   const { defaultCaseState } = out("problemtype/api.js");
   const { ELECTROSTATICS_RESULTS, VACUUM_PERMITTIVITY: e0, parseElectrostatics } = out("problemtype/electrostatics.js");
-  const solve = async (label, mesh, permittivity, assignments) => {
+  const solve = async (label, mesh, permittivity, assignments, problem = {}) => {
     const state = defaultCaseState(electrostatics.decl);
+    Object.assign(state.values.problem, problem);
     state.assignments = [...Object.keys(permittivity).map((p) => ["parts", p, {}]), ...assignments].map(([conditionId, smpPath, values]) => ({ conditionId, smpPath, values }));
     state.materials = Object.entries(permittivity).map(([smpPath, value]) => ({ smpPath, lawId: "dielectric", values: { RELATIVE_PERMITTIVITY: value } }));
     const { dir } = await run(label, mesh, state);
@@ -1272,6 +1276,10 @@ async function verify128(run) {
   const layered = await solve("electro-layers", slab, { A: 2, B: 5 }, [electrode("X0", 100), electrode("XL", 0)]);
   const series = e0 / (0.1 / 2 + 0.1 / 5);
   add("two dielectrics in series give ε₀A/(d₁/ε₁+d₂/ε₂)", off(layered.capacitances[0].value, series) < 1e-6 && off(layered.energy, 0.5 * series * 1e4) < 1e-6, { value: layered.capacitances[0].value, series });
+
+  const iterative = [];
+  for (const linearSolver of ["cg", "bicgstab", "amgcl"]) iterative.push((await solve(`electro-layers-${linearSolver}`, slab, { A: 2, B: 5 }, [electrode("X0", 100), electrode("XL", 0)], { linearSolver })).capacitances[0].value);
+  add("CG, BiCGStab and Multigrid give the same capacitance", iterative.every((value) => off(value, series) < 1e-5), { iterative, series });
 
   const conductor = await solve("electro-solid-electrode", slab, { A: 2, B: 5 }, [electrode("A", 100), electrode("XL", 0)]);
   add("a meshed conductor holds its voltage up to the next material", off(conductor.capacitances[0].value, (5 * e0) / 0.1) < 1e-6 && off(conductor.electrodes[0].charge, 500 * e0 / 0.1) < 1e-6, conductor.electrodes);
@@ -1520,6 +1528,116 @@ async function verify160(run) {
  * Hexahedra and quadrilaterals refined in one place. Thermal runs cut them into
  * simplices, so the ties must follow the cut (simplexCaseMesh.ts).
  */
+/** A block of n x n x n hexahedra with the parts Body (all of it), Skin (its boundary) and X0 (the faces of one side). */
+function heatBlock(n, size) {
+  const id = (i, j, k) => 1 + i + (n + 1) * (j + (n + 1) * k), nodes = [], cells = [], faces = [];
+  for (let k = 0; k <= n; k++) for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) nodes.push([i, j, k].map((v) => (v * size) / n));
+  for (let k = 0; k < n; k++) for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const low = [id(i, j, k), id(i + 1, j, k), id(i + 1, j + 1, k), id(i, j + 1, k)];
+    cells.push([...low, ...low.map((v) => v + (n + 1) ** 2)]);
+    if (i === 0) faces.push([id(0, j, k), id(0, j, k + 1), id(0, j + 1, k + 1), id(0, j + 1, k)]);
+  }
+  const rows = (kind, name, list) => `Begin ${kind} ${name}\n${list.map((c, i) => `${i + 1} 0 ${c.join(" ")}`).join("\n")}\nEnd ${kind}`;
+  const on = (pick) => nodes.flatMap((x, i) => (pick(x) ? [i + 1] : []));
+  const smp = (name, ids) => [`Begin SubModelPart ${name}`, ...Object.entries(ids).map(([kind, list]) => `Begin SubModelPart${kind}\n${list.join("\n")}\nEnd SubModelPart${kind}`), "End SubModelPart"].join("\n");
+  const mesh = ["Begin Properties 0\nEnd Properties\nBegin Nodes", ...nodes.map((x, i) => `${i + 1} ${x.join(" ")}`), "End Nodes", rows("Elements", "Element3D8N", cells), rows("Conditions", "SurfaceCondition3D4N", faces),
+    smp("Body", { Nodes: on(() => true), Elements: cells.map((_, i) => i + 1) }), smp("Skin", { Nodes: on((x) => x.some((v) => v === 0 || v === size)) }), smp("X0", { Nodes: on((x) => x[0] === 0), Conditions: faces.map((_, i) => i + 1) }), ""].join("\n");
+  return { mesh, nodes };
+}
+
+async function verifyBalance(run) {
+  const { checks, add } = passChecks();
+  const { convectionDiffusion } = out("problemtype/builtins/convectionDiffusion.js"), { defaultCaseState } = out("problemtype/api.js");
+  const { mesh } = heatBlock(12, 1);
+  const solve = async (name, problem, rows, conductivity = 50) => {
+    const s = defaultCaseState(convectionDiffusion.decl);
+    Object.assign(s.values.problem, { timeStep: 60, endTime: 120, ...problem });
+    s.assignments = [["parts", "Body", {}], ["initialTemperature", "Body", { value: 300 }], ...rows].map(([conditionId, smpPath, values]) => ({ conditionId, smpPath, values }));
+    s.materials = [{ smpPath: "Body", lawId: "thermal", values: { DENSITY: 7850, CONDUCTIVITY: conductivity, SPECIFIC_HEAT: 500 } }];
+    try {
+      const { dir } = await run(`balance-${name}`, mesh, s);
+      return { dir };
+    } catch (e) {
+      return { stopped: /The linear solver did not solve this step[^\n]*/.exec(e.message)?.[0], message: e.message.slice(0, 200) };
+    }
+  };
+  const sloped = [["temperature", "Skin", { value: "300+100*x" }]];
+  for (const linearSolver of ["cg", "bicgstab"]) {
+    const few = await solve(`${linearSolver}-few`, { solverType: "stationary", linearSolver, linearMaxIteration: 5 }, sloped);
+    add(`${linearSolver} with 5 iterations stops with the reason`, /of the heat is left over/.test(few.stopped ?? ""), few);
+    const enough = await solve(`${linearSolver}-enough`, { solverType: "stationary", linearSolver, linearMaxIteration: 500 }, sloped);
+    add(`${linearSolver} with enough iterations ends`, enough.dir !== undefined, enough);
+  }
+  const healthy = {
+    "one side cooled by air, nothing held": [["thermalFace", "X0", { ambientTemperature: 350, addConvection: true, convectionCoefficient: 10 }]],
+    "heated inside, nothing held": [["heatFlux", "Body", { value: 1e4 }]],
+    "an even temperature": [["temperature", "Skin", { value: 300 }]],
+    "a jump to an even temperature": [["temperature", "Skin", { value: 400 }]],
+    "nothing at all": [],
+  };
+  for (const [name, rows] of Object.entries(healthy)) {
+    for (const solverType of ["stationary", "transient"]) {
+      if (solverType === "stationary" && !rows.some(([id]) => id === "temperature" || id === "thermalFace")) continue;
+      for (const linearSolver of ["automatic", "cg"]) {
+        const ended = await solve(`${name}-${solverType}-${linearSolver}`, { solverType, linearSolver, linearMaxIteration: 1000, endTime: solverType === "transient" ? 600 : 60 }, rows, linearSolver === "cg" ? 50 : 0.5);
+        add(`${name}, ${solverType}, ${linearSolver}: ends`, ended.dir !== undefined, ended);
+      }
+    }
+  }
+  // An electrostatic run must not leave a result behind that looks sound.
+  const { electrostatics } = out("problemtype/builtins/electrostatics.js"), { ELECTROSTATICS_RESULTS } = out("problemtype/electrostatics.js");
+  for (const linearMaxIteration of [5, 500]) {
+    const s = defaultCaseState(electrostatics.decl);
+    Object.assign(s.values.problem, { linearSolver: "cg", linearMaxIteration });
+    s.assignments = [["parts", "Body", {}], ["electrode", "X0", { voltage: 10 }], ["bodyCharge", "Body", { value: 1e-9 }]].map(([conditionId, smpPath, values]) => ({ conditionId, smpPath, values }));
+    s.materials = [{ smpPath: "Body", lawId: "dielectric", values: { RELATIVE_PERMITTIVITY: 2 } }];
+    let message = "";
+    try { await run(`balance-electrostatics-${linearMaxIteration}`, mesh, s); } catch (e) { message = /The linear solver did not solve this step[^\n]*/.exec(e.message)?.[0] ?? e.message.slice(0, 300); }
+    const folder = fs.readdirSync(run.root).filter((d) => d.endsWith(`balance-electrostatics-${linearMaxIteration}`)).at(-1);
+    const file = JSON.parse(fs.readFileSync(path.join(run.root, folder, ELECTROSTATICS_RESULTS), "utf8"));
+    add(`electrostatics with ${linearMaxIteration} iterations ${linearMaxIteration > 5 ? "ends" : "stops without a result"}`, linearMaxIteration > 5 ? message === "" && file.status === "ok" : /of the charge is left over/.test(message) && file.status !== "ok", { message, status: file.status });
+  }
+  return checks;
+}
+
+async function verifySteps(run) {
+  const { checks, add } = passChecks();
+  const { convectionDiffusion } = out("problemtype/builtins/convectionDiffusion.js"), { thermoMechanical } = out("problemtype/builtins/thermoMechanical.js");
+  const { defaultCaseState } = out("problemtype/api.js"), { heatStepNotes } = out("problemtype/heatSteps.js"), { parseMdpa } = out("parser/mdpaParser.js");
+  // 4 m wide, with a linear temperature set on its boundary.
+  const { mesh, nodes } = heatBlock(16, 4);
+  const exact = (x) => 300 + 10 * x[0] - 4 * x[1] + 7 * x[2];
+  const error = async (name, problem, decl = convectionDiffusion.decl, p = "") => {
+    const s = defaultCaseState(decl);
+    const { timeStep, endTime, ...scheme } = problem;
+    Object.assign(s.values.problem, { timeStep, endTime });
+    Object.assign(s.values[p ? "thermal" : "problem"], { [`${p}solverType`]: "transient", ...scheme });
+    s.assignments = [[`${p}parts`, "Body", {}], [`${p}initialTemperature`, "Body", { value: 300 }], [`${p}temperature`, "Skin", { value: "300+10*x-4*y+7*z" }]].map(([conditionId, smpPath, values]) => ({ conditionId, smpPath, values }));
+    s.materials = [{ smpPath: "Body", lawId: `${p}thermal`, values: { DENSITY: 1, CONDUCTIVITY: 1, SPECIFIC_HEAT: 1 } }];
+    if (p) {
+      s.assignments.push({ conditionId: "s_parts", smpPath: "Body", values: {} }, { conditionId: "s_displacement", smpPath: "Skin", values: { value: [0, 0, 0], constrained: true } });
+      s.materials.push({ smpPath: "Body", lawId: "s_thermal_elastic_3d", values: { DENSITY: 1, YOUNG_MODULUS: 1e6, POISSON_RATIO: 0.3, THERMAL_EXPANSION_COEFFICIENT: 0 } });
+    }
+    s.output = { ...s.output, controlType: "step", interval: Math.round(problem.endTime / problem.timeStep), nodalVariables: ["TEMPERATURE"] };
+    const { dir } = await run(`steps-${name}`, mesh, s);
+    const folder = ["vtk_output", "vtk_output/thermal"].find((f) => vtkSteps(dir, f).length > 0) ?? fs.readdirSync(dir).find((f) => vtkSteps(dir, f).length > 0);
+    const T = nodalField((await readVtkFrames(dir, folder)).at(-1).model, "TEMPERATURE");
+    // By node, because the output of a coupled case holds the deformed positions.
+    return { error: Math.max(...Array.from(T.ids, (v, i) => Math.abs(T.values[i] - exact(nodes[v - 1])))), notes: heatStepNotes(parseMdpa(mesh), { ...s.values.problem, ...s.values.thermal }, s.materials), solved: parseProject(dir).solver_settings.thermal_solver_settings?.solver_type };
+  };
+  const long = { timeStep: 1, endTime: 100 }, damped = { timeScheme: "backward_euler" };
+  const swinging = await error("crank-nicolson", long);
+  const proposed = Number(/at most ([\d.e+-]+) s/.exec(swinging.notes[0] ?? "")?.[1]);
+  add("100 steps of 1 s with Crank-Nicolson still swing, and the case says so", swinging.error > 0.01 && proposed > 0, swinging);
+  const still = await error("backward-euler", { ...long, ...damped });
+  add("with backward Euler the linear temperature is exact", still.error < 1e-6 && still.notes.length === 0, still);
+  const shorter = await error("proposed-step", { timeStep: 100 / Math.ceil(100 / proposed), endTime: 100 });
+  add("with the step the case proposes Crank-Nicolson ends there too", shorter.error < 1e-3 && shorter.notes.length === 0, { proposed, ...shorter });
+  const coupled = await error("thermo-mechanical", { timeStep: 1, endTime: 20, t_timeScheme: "backward_euler" }, thermoMechanical.decl, "t_");
+  add("a thermo-mechanical case takes the same setting", coupled.solved === "transient" && coupled.error < 1e-6 && coupled.notes.length === 0, coupled);
+  return checks;
+}
+
 async function verifyHanging(run) {
   const { checks, add } = passChecks();
   const { refineModel } = out("parser/refineMesh.js"), { parseMdpa } = out("parser/mdpaParser.js"), { writeMdpa } = out("parser/writers/mdpaWriter.js");
@@ -1644,7 +1762,7 @@ async function main() {
     process.exitCode = 2;
     return;
   }
-  const runners = { "57": verify57, "58": verify58, "68": verify68, "108": verify108, "109": verify109, "128": verify128, "135": verify135, "160": verify160, hanging: verifyHanging };
+  const runners = { "57": verify57, "58": verify58, "68": verify68, "108": verify108, "109": verify109, "128": verify128, "135": verify135, "160": verify160, hanging: verifyHanging, steps: verifySteps, balance: verifyBalance };
   const run = makeRunner({ ...opts, python }, root);
   const results = [];
   for (const id of wanted) {

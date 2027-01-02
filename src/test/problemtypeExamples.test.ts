@@ -278,6 +278,17 @@ const CASES: ExampleCase[] = [
     values: { problem: { solverType: "eigen_value", elementBase: "SmallDisplacementMixedStrainElement" } },
   },
   {
+    label: "eigenvalues near a shift",
+    file: "structural.py",
+    builtinId: "structural",
+    assignments: [
+      { conditionId: "parts", smpPath: "Parts/Solid", values: {} },
+      { conditionId: "displacement", smpPath: "Support", values: {} },
+    ],
+    materials: [{ smpPath: "Parts/Solid", lawId: "linear_elastic_3d", values: {} }],
+    values: { problem: { solverType: "eigen_value", eigenSolver: "spectra_sym_g_eigs_shift", eigenShift: 250, eigenCount: 3 } },
+  },
+  {
     label: "eigenvalues of a mesh with tied nodes",
     file: "structural.py",
     builtinId: "structural",
@@ -547,6 +558,17 @@ const CASES: ExampleCase[] = [
       { conditionId: "faceHeatFlux", smpPath: "Loaded", values: { value: 42 } },
     ],
     materials: [{ smpPath: "Parts/Solid", lawId: "thermal", values: {} }],
+  },
+  {
+    label: "backward Euler steps",
+    file: "convection_diffusion.py",
+    builtinId: "convectionDiffusion",
+    assignments: [
+      { conditionId: "parts", smpPath: "Parts/Solid", values: {} },
+      { conditionId: "temperature", smpPath: "Support", values: { value: 350 } },
+    ],
+    materials: [{ smpPath: "Parts/Solid", lawId: "thermal", values: {} }],
+    values: { problem: { timeScheme: "backward_euler" } },
   },
   {
     label: "non-linear stationary with thermal face and initial temperature",

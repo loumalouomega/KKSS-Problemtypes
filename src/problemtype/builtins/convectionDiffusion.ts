@@ -11,6 +11,7 @@ import { monitoredMainScript } from "../mainKratosTemplate";
 import { defineProblemtype, asBool, asNum, asStr, dottedModelPart, fieldDefault } from "../api";
 import { buildMaterials } from "../generate";
 import { CONTACT_LAYER_CONDITION, contactLayerPath } from "../emitContactLayer";
+import { TIME_SCHEME_FIELD, transientParameters } from "../heatSteps";
 import { STILL_AIR_MODULE, STILL_AIR_PROCESS, stillAirProcessPy } from "../stillAirDriver";
 import { JsonObject, JsonValue } from "../types";
 import {
@@ -84,6 +85,7 @@ export const convectionDiffusion = defineProblemtype(
           { id: "startTime", label: "Start time", type: "number", default: 0, group: "time", unit: "s" },
           { id: "timeStep", label: "Time step", type: "number", default: 0.1, group: "time", min: 0, unit: "s" },
           { id: "endTime", label: "End time", type: "number", default: 1.0, group: "time", unit: "s" },
+          TIME_SCHEME_FIELD,
           {
             id: "convergenceCriterion",
             label: "Convergence criterion",
@@ -288,6 +290,7 @@ export const convectionDiffusion = defineProblemtype(
         problem_domain_sub_model_part_list: ctx.partsModelParts,
         processes_sub_model_part_list: ctx.skinModelParts,
         time_stepping: { time_step: asNum(v.timeStep, 0.1) },
+        ...transientParameters(v),
       };
       if (asBool(v.computeReactions, false)) settings.compute_reactions = true;
       if (nonLinear) {

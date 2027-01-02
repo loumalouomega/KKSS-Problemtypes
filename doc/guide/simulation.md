@@ -237,6 +237,21 @@ Tension raises natural frequencies and compression lowers them. With **Analysis*
 
 If the loads are above the buckling load, the run stops and says so. On a pinned steel bar 1 m long and 20 mm deep the first frequency came out at 45.8 Hz without load, 55.3 Hz under 30 MPa of tension and 33.8 Hz under 30 MPa of compression, each within 0.3 % of the closed form.
 
+### Choosing the eigenvalue solver
+
+Both solvers of **Eigensolver** give the same frequencies and mode shapes. They differ in where they start.
+
+| Eigensolver | What it finds | When to use it |
+|---|---|---|
+| **Eigensystem** | The lowest modes | Parts with supports. This is the default. |
+| **Spectra shift-invert** | The lowest modes above **Shift σ** | Parts without supports, and modes in a range you choose |
+
+The shift is a squared angular frequency: in Hz it is √σ / 2π. The default of 1 is 0.16 Hz. **Modes below the shift are left out without a message from Kratos**, so Generate says where it starts.
+
+A part that nothing holds needs the shifted solver. The other one returns zeros and `nan` for it, also for the modes that bend the part. The same happens to a part that its supports let slide or turn. A free steel bar of 10 × 1 × 0.8 m gives 42.2 Hz with the shifted solver, where the formula for a slender bar gives 41.5 Hz.
+
+Cases saved with *Dense*, *Power iteration* or *Power iteration (highest)* are refused. None of them gave a result, because the case left out settings that Kratos needs. With those settings, Kratos 10.4.3 still cannot run the first, returns a wrong mode shape with the second and a wrong frequency with the third.
+
 ## Earthquake response
 
 Set **Analysis** to **Earthquake (response spectrum)** to get the largest movements, the force on the ground and the forces in beams during an earthquake. The run finds the vibration modes, reads the spectrum at the period of each mode and combines the modes. Nothing is stepped through time.
@@ -320,7 +335,11 @@ In 3D, the straight Timoshenko beam for small displacements is also wrong in Kra
 
 Kratos carries on with whatever an iterative solver returns, even when it stopped early. A linear structural run with Multigrid, Conjugate gradients or BiCGStab therefore checks that the forces balance at every node that is not held. If more than 1% of the largest reaction is left over, the run stops and names the node. A nonlinear run has its own criterion and is not checked this way.
 
-Checked with Kratos 10.4.3 by `scripts/verify-structural/run.mjs --item solver`: on a bent bar of quadratic tetrahedra, Multigrid and the direct solver agree to 0.0005% of the highest stress.
+Linear heat runs are checked in the same way, and so are resistive heating and electrostatics. There **Automatic** is Multigrid too, so most such runs have the check. It compares the heat left over with the largest amount at a support or through an element. Runs with radiation, or with properties that follow the temperature, are left out, because a linear step leaves something over there even when it was solved. Coupled, flow and MPI runs have no such check yet.
+
+Electrostatic cases saved with Conjugate gradients or BiCGStab need to be generated again. Kratos took their very small charges for solved equations and returned 0 V everywhere. Generate now has Kratos scale them, and both give the same capacitance as Multigrid.
+
+Checked with Kratos 10.4.3 by `scripts/verify-structural/run.mjs --item solver`: on a bent bar of quadratic tetrahedra, Multigrid and the direct solver agree to 0.0005% of the highest stress. Item `balance` of `scripts/verify-thermal/run.mjs` stops conduction cases limited to five iterations, and ends those with enough of them, with or without supports. Of the runs cut short on a block and on a slender bar, the worst that still passed was 0.05 K off in a range of 84 K.
 
 ## Stress at the nodes
 
@@ -478,6 +497,19 @@ The run writes the potential in V, the current density in A/m² and the heat in 
 
 Two materials that touch are in perfect electrical contact. Alternating and induced currents, contact resistance and MPI are not covered.
 
+## Time steps in transient heat cases
+
+**Time scheme** decides how a transient heat case steps through time. It is a setting of heat transfer, resistive heating and thermo-mechanical cases.
+
+| Time scheme | Strength | When to use it |
+|---|---|---|
+| **Crank-Nicolson (θ = 0.5)** | The more accurate of the two with short steps | When the history matters. This is the default, and what Kratos does on its own. |
+| **Backward Euler (θ = 1)** | Damps swings at any step length | Long steps, sudden changes, and runs towards a steady state |
+
+With Crank-Nicolson and steps that are long for the smallest cell, temperatures after a sudden change swing around the right value instead of settling. A block of 16 × 16 × 16 cells whose faces were heated at once by 100 K was still up to 0.12 K off after 100 such steps. With Backward Euler it had reached its final temperature exactly.
+
+Generate reads the cell sizes and the materials, and warns when such swings can last until the end of the run. The warning names a step length that is short enough. Materials with a conductivity, density or specific heat from a table are left out of that check.
+
 ## Still-air convection (thermal face)
 
 The thermal face condition's **Still air** mode (with Add ambient convection on) replaces the guessed constant coefficient with natural-convection correlations (former roadmap item 108): Churchill–Chu on vertical faces (Ra scaled by cos tilt), plate correlations (0.54/0.15 hot-up, 0.52 hot-down) on horizontal ones, air properties at the film temperature. A generated `kkss_still_air.py` process beside the case classifies the part's faces and joins neighbours into surfaces. The characteristic length is that of the whole surface (A/P horizontal, height along gravity vertical), so the result does not depend on the mesh size. It then blends the classes by area — one coefficient per property set, stated — and updates `CONVECTION_COEFFICIENT` from the part's mean temperature each step. The coefficient field is the initial value. A stationary solve (`scripts/verify-thermal/run.mjs`) of the 100 × 100 × 2 mm vertical plate at 5 W reads 342.41 K without radiation and 322.02 K with emissivity 0.9, within 0.003 K of a hand calculation of the same correlations; laid flat (tilted 90°) it reads the horizontal-correlation values 330.97 K and 318.60 K. A mesh of 8 × 8 cells gives the same temperatures within 0.002 K. **Thermal contact resistance** (former roadmap item 109, thin-layer route — the pinned application has no contact/mortar condition): assign **Contact resistance** to one part with the touching partner part, a layer thickness and the resistance in K·m²/W. Generation duplicates the interface into the partner's moved interface copies, the layer's bottom nodes (coincident with the assigned part's interface) and the layer's top nodes (coincident with the partner's copies); the layer elements use their own nodes and a material row with conductivity k = thickness / resistance, and TEMPERATURE equality constraints tie each layer node to the adjacent body's node so the blocks keep their own nodal conductivity (Kratos' Convection-Diffusion elements read CONDUCTIVITY from nodes, so sharing interface nodes would smear the layer conductivity into both blocks). Parts that share no coincident faces are refused by name; a real stationary solve of two blocks in series carries 2000.800 W/m² against ΔT/(L₁/k₁A + R/A + L₂/k₂A) = 2000.800 W/m² (`1.3e-6` relative, analytic node temperatures to `2e-5 K`), and the R = 0 conforming case reproduces linear perfect-contact conduction exactly at VTK output precision (a zero-resistance layer is refused by name).
@@ -632,6 +664,8 @@ Former roadmap item 135 checks **Resistive (Joule) heating** on Kratos 10.4.3. T
 Former roadmap item 160 checks conduction in the coupled cases against the exact profile. Thermo-mechanical cases on hexahedra and with two layers of 50 : 1 agree within 0.0001 K, where they were 1.4 K and 2.0 K off before. Still fluid in a buoyancy case agrees within 0.04 K, and a two-material wall beside still fluid in a conjugate case within 0.02 K. The conjugate check needs `FSIApplication` and `MappingApplication`.
 
 Item `hanging` heats partly refined blocks. A linear temperature is exact in the steady case, two layers of 50 : 1 refined on either side follow the exact profile, and the heat through a wall is right on a face with hanging nodes too.
+
+Item `steps` heats a block of 4,096 hexahedra in steps of 1 s. Crank-Nicolson leaves swings and the case warns of them, Backward Euler reaches the exact linear temperature, and so does Crank-Nicolson, within 0.001 K, with the step that the warning names. A thermo-mechanical case takes the same setting.
 
 ## Verifying symmetry, ALE, contact and adaptive remeshing cases against a solver
 

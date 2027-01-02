@@ -23,6 +23,7 @@ Generado desde la `ProblemtypeDeclaration` incorporada; ejecute `npm run docs:re
 | `startTime` | Tiempo inicial | number | `0` | s |  |
 | `timeStep` | Paso temporal | number | `0.1` | s |  |
 | `endTime` | Tiempo final | number | `1` | s |  |
+| `timeScheme` | Esquema temporal | enum | `"crank_nicolson"` |  | crank_nicolson, backward_euler |
 | `convergenceCriterion` | Criterio de convergencia | enum | `"residual_criterion"` |  | residual_criterion, displacement_criterion, and_criterion, or_criterion |
 | `residualRelTol` | Tol. rel. residual | number | `0.00001` |  |  |
 | `residualAbsTol` | Tol. abs. residual | number | `1e-7` |  |  |

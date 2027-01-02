@@ -63,6 +63,8 @@ import { DEM_CLUSTER_CUSTOM, DEM_CLUSTER_LAW, demClusterBaseName } from "./built
 import { STRUCTURAL_SHELL_FORMULATIONS, STRUCTURAL_SOLID_FORMULATIONS } from "./builtins/structural";
 import { stepTableProblems } from "./stepTable";
 import { addTiedReactions, TIED_REACTIONS_MODULE, tiedReactionsPy, tieProblems } from "./tiedNodes";
+import { EIGENSYSTEM, eigenSolverNotes, eigenSolverProblems } from "./eigenSolver";
+import { heatStepNotes } from "./heatSteps";
 import { PEAK_RESPONSE, applyEarthquake, asModalCase, earthquakeFiles, earthquakeProblems, isEarthquake } from "./earthquake";
 import { collectionProblems, resolveCollections } from "./collections";
 import { applicationCheckPy, declaredPythonModules, requiredApplications } from "./applications";
@@ -72,7 +74,7 @@ import { resolveStateExpressions } from "./caseExpressions";
 import { caseEndTime, resolveStateTables } from "./caseTables";
 import { collectFieldSources, fieldSourceField, fieldSourceHold, HELD_FIELD_MODULE, isFieldSourcedAssignment } from "./fieldSource";
 import { addLoadSums, LOAD_SUMS_MODULE, loadSumsPy } from "./loadSums";
-import { addForceBalance, FORCE_BALANCE_MODULE, forceBalancePy } from "./forceBalance";
+import { addForceBalance, balanced, FORCE_BALANCE_MODULE, forceBalancePy } from "./forceBalance";
 import { heldFieldProcess, heldFieldPy, heldFieldValues } from "./heldField";
 import { addSurfaceStress, SURFACE_STRESS_MODULE, surfaceStressPy, surfaceStressRefusal, wantsSurfaceStress } from "./surfaceStress";
 import { computePartMeasures } from "../parser/partMeasuresHost";
@@ -666,8 +668,9 @@ export async function generateCase(
         values: {
           ...state.values,
           // The modal strategy's weights assume mass-normalized modes
-          // (modal mass 1); the eigen stage must emit them that way.
-          problem: { ...(state.values["problem"] ?? {}), eigenCount: synthesized.eigenCount, eigenNormalizeEigenvectors: true },
+          // (modal mass 1); the eigen stage must emit them that way. The form
+          // does not show the eigensolver, so the one that misses no mode is used.
+          problem: { ...(state.values["problem"] ?? {}), eigenCount: synthesized.eigenCount, eigenSolver: EIGENSYSTEM, eigenNormalizeEigenvectors: true },
         },
       }
     : state;
@@ -687,6 +690,7 @@ export async function generateCase(
   warnings.push(...regions.notes, ...hinges.notes, ...(turned.length ? [turnedBeamsNote(turned)] : []));
   const processes = await buildProcesses(runtime, ctx, state, warnings, loadMeasures);
   if (hinges.ends.length > 0) processes.constraints_process_list.push(memberHingesProcess(hinges.ends, ctx.domainSize === 2 ? 2 : 3, ctx.modelPartName));
+  const vibration = decl.id.replace(/_py$/, "") === "structural" && values.solverType === "eigen_value";
   // Collection problems come first and gate the hook: a validate hook may then
   // assume every ref resolves and every entry has a known type.
   const collectionIssues = collectionProblems(decl, state, ctx.subModelParts).map((p) => p.message);
@@ -701,6 +705,7 @@ export async function generateCase(
     ...wallForceProblems(decl, values, state.assignments),
     ...(buckling || preload ? stabilityProblems(ctx, state) : []),
     ...(earthquake ? earthquakeProblems(values, ctx.domainSize, state) : []),
+    ...(vibration ? eigenSolverProblems(values) : []),
     ...(decl.id.replace(/_py$/, "") === "structural" ? tieProblems(ctx.tiedNodes, values, buckling ? "Buckling" : preload ? "Frequencies under load" : earthquake ? "Earthquake" : undefined) : []),
     ...restsOn.problems,
     ...hinges.problems,
@@ -714,6 +719,8 @@ export async function generateCase(
   // Contact pair problems that do not refuse (nodes-only sides, far-apart sides)
   // ride the warnings, so the sidebar and case_validate report them either way.
   warnings.push(...contactPairs.filter((p) => p.severity !== "error").map((p) => p.message));
+  if (vibration) warnings.push(...eigenSolverNotes(values, state.assignments));
+  warnings.push(...heatStepNotes(model, values, state.materials));
   if (!decl.domains && decl.partsCondition !== undefined && ctx.partsModelParts.length === 0) {
     warnings.push("No SubModelPart assigned as Parts/body — solver settings may be incomplete.");
   }
@@ -791,7 +798,8 @@ export async function generateCase(
       if (addSurfaceStress(projectParameters, ctx)) extraFiles.push({ name: `${SURFACE_STRESS_MODULE}.py`, content: surfaceStressPy() });
     } else if (state.output.surfaceStress) warnings.push(`The stress at the nodes is not written: ${refusal}.`);
   }
-  if (decl.id.replace(/_py$/, "") === "structural" && !state.parallel && addForceBalance(projectParameters, ctx.modelPartName)) {
+  const balance = state.parallel ? undefined : balanced(decl.id.replace(/_py$/, ""), state);
+  if (balance && addForceBalance(projectParameters, ctx.modelPartName, balance)) {
     extraFiles.push({ name: `${FORCE_BALANCE_MODULE}.py`, content: forceBalancePy() });
   }
   if (ctx.tiedNodes && ["structural", "convectionDiffusion"].includes(decl.id.replace(/_py$/, "")) && state.parallel?.type !== "mpi" && addTiedReactions(projectParameters, ctx.modelPartName)) {
