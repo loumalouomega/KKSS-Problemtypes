@@ -5,6 +5,7 @@ import { parseMdpa } from "../parser/mdpaParser";
 import { defaultCaseState } from "../problemtype/api";
 import { convectionDiffusion } from "../problemtype/builtins/convectionDiffusion";
 import { electrostatics } from "../problemtype/builtins/electrostatics";
+import { fluid } from "../problemtype/builtins/fluid";
 import { structural } from "../problemtype/builtins/structural";
 import { ELECTROSTATICS_MODULE } from "../problemtype/electrostatics";
 import { addForceBalance, balanced, FORCE_BALANCE_MODULE } from "../problemtype/forceBalance";
@@ -95,5 +96,40 @@ test("an electrostatic run checks its charges before it reports them", () => {
   const document: JsonObject = { solver_settings: { solver_type: "stationary", analysis_type: "linear" }, processes: { list_other_processes: [{ python_module: "other" }, { python_module: ELECTROSTATICS_MODULE }] } };
   assert.equal(addForceBalance(document, "ElectricModelPart", "charge"), true);
   assert.deepEqual(((document.processes as JsonObject).list_other_processes as JsonObject[]).map((p) => p.python_module), ["other", FORCE_BALANCE_MODULE, ELECTROSTATICS_MODULE]);
-  assert.equal(balanced("fluid", state), undefined);
+  assert.equal(balanced("rans", state), undefined);
+});
+
+test("a flow run checks its forces inside the fluid, as far as its solver allows", async () => {
+  const check = async (problem: Record<string, JsonValue> = {}) => {
+    const state = defaultCaseState(fluid.decl);
+    state.assignments = [{ conditionId: "parts", smpPath: "Solid", values: {} }, { conditionId: "noSlip", smpPath: "Solid", values: {} }];
+    state.materials = [{ smpPath: "Solid", lawId: "newtonian_3d", values: { DENSITY: 1, DYNAMIC_VISCOSITY: 1 } }];
+    state.values.problem = { ...state.values.problem, ...problem };
+    const out = await generateCase(fluid, parseMdpa(MDPA), state, "part");
+    const { solver_settings: solver, processes } = JSON.parse(out.projectParameters) as { solver_settings: JsonObject; processes: Record<string, JsonObject[]> };
+    // First among the constraints: the walls let go of their nodes at the end of a step.
+    const [first, ...others] = processes.constraints_process_list;
+    assert.deepEqual([first.python_module, first.process_name], [FORCE_BALANCE_MODULE, "FlowBalanceProcess"]);
+    assert.ok(others.length > 0 && others.every((p) => p.python_module !== FORCE_BALANCE_MODULE));
+    assert.ok(out.extraFiles.some((f) => f.name === `${FORCE_BALANCE_MODULE}.py`));
+    const { share, maximum_iterations: most } = first.Parameters as JsonObject;
+    return [share, most, solver.compute_reactions];
+  };
+  // Bossak writes the forces anyway. Asking for them would change the force on slip walls.
+  assert.deepEqual(await check(), [0.01, 10, false]);
+  assert.deepEqual(await check({ relVelTol: 0.05, maxIterations: 4 }), [0.1, 4, false]);
+  assert.deepEqual(await check({ computeReactions: true }), [0.01, 10, true]);
+  assert.deepEqual(await check({ elementType: "weakly_compressible" }), [0.01, 10, true]);
+  assert.deepEqual(await check({ strategy: "stokes" }), [0.01, 0, true]);
+  // These leave forces over in solved steps, so only a flow that overflowed stops them.
+  assert.deepEqual(await check({ timeScheme: "steady" }), [0, 0, false]);
+  assert.deepEqual(await check({ strategy: "fractional_step" }), [0, 0, false]);
+  // Kratos stops when this one has to write its forces.
+  assert.deepEqual(await check({ timeIntegrated: true }), [0, 0, false]);
+});
+
+test("a flow without the check of its forces keeps its settings", () => {
+  const document: JsonObject = { solver_settings: { solver_type: "CoupledRANS", time_scheme: "bdf2" }, processes: {} };
+  assert.equal(addForceBalance(document, "FluidModelPart", "flow"), false);
+  assert.deepEqual(document, { solver_settings: { solver_type: "CoupledRANS", time_scheme: "bdf2" }, processes: {} });
 });

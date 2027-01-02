@@ -152,11 +152,11 @@ const couplingFields: FieldSpec[] = [
     default: "average_value_based",
     group: "acceleration",
     options: [
-      { value: "average_value_based", label: "Average value" },
+      { value: "average_value_based", label: "Average value (weak coupling)" },
       { value: "linear_derivative_based", label: "Linear (from the interface velocity)" },
       { value: "none", label: "None" },
     ],
-    help: "How the interface displacement of a new step is predicted before the fluid solves.",
+    help: "How the interface displacement of a new step is predicted before the fluid solves. Average value is a smoothing for weak coupling: a strongly coupled step keeps the displacement that it converged to.",
   },
   {
     id: "predictorBeta",
@@ -166,8 +166,8 @@ const couplingFields: FieldSpec[] = [
     min: 0,
     max: 1,
     group: "acceleration",
-    visibleWhen: { field: "predictor", equals: "average_value_based" },
-    help: "Weight of the predicted interface value when a step ends (the average-value predictor).",
+    visibleWhen: [{ field: "couplingType", equals: "weak" }, { field: "predictor", equals: "average_value_based" }],
+    help: "Weight of the displacement that the structure found in a weakly coupled step. The rest goes to the displacement at the start of the step, which smooths the motion of the fluid.",
   },
   {
     id: "mapperType",
@@ -368,11 +368,16 @@ function mapperSettings(v: Record<string, JsonValue>, dim: 2 | 3): JsonObject {
   return type === "barycentric" ? { mapper_type: type, interpolation_type: dim === 2 ? "line" : "triangle" } : { mapper_type: type };
 }
 
-/** The predictor of one pair, on the fluid displacement it predicts. */
+/**
+ * The predictor of one pair, on the fluid displacement it predicts. At the end of a
+ * step the average-value predictor of Kratos overwrites that displacement with the
+ * average of the result and its guess. A strongly coupled step has just matched the
+ * two sides, so there it would move the fluid away from the structure again.
+ */
 function predictorOf(v: Record<string, JsonValue>, suffix: string): JsonObject | undefined {
   const type = asStr(v.predictor, "average_value_based");
   const base = { type, solver: "fluid", data_name: `fluid_interface_displacement${suffix}` };
-  if (type === "average_value_based") return { ...base, beta: asNum(v.predictorBeta, 0.5) };
+  if (type === "average_value_based") return asStr(v.couplingType, "weak") === "strong" ? undefined : { ...base, beta: asNum(v.predictorBeta, 0.5) };
   if (type === "linear_derivative_based") return { ...base, derivative_data_name: `fluid_interface_velocity${suffix}` };
   return undefined;
 }
@@ -559,8 +564,9 @@ export const cosim = defineProblemtype(decl, {
       withMeshDisplacement(ctx.output?.nodalVariables ?? fluid.decl.output.nodalDefaults, ctx.values.aleMesh === true)
     );
     const fluidSettings = fluidDocument.solver_settings as JsonObject;
-    // The structure is loaded with the fluid's REACTION, which the fractional step writes only when asked.
-    if (fluidSettings.solver_type === "FractionalStep") fluidSettings.compute_reactions = true;
+    // The structure is loaded with the fluid's REACTION. Without this the fractional step writes none, and the
+    // Bossak scheme writes it after a weak coupling has read it, so that the load comes one step late.
+    fluidSettings.compute_reactions = true;
     // The interfaces are skins of the fluid solver, although they are not its processes.
     fluidSettings.skin_parts = [
       ...((fluidSettings.skin_parts as JsonValue[] | undefined) ?? []),

@@ -64,6 +64,9 @@ const KRATOS_INIT = [
   "class Parameters(_Value):",
   "    def __init__(self, text): super().__init__(json.loads(text) if isinstance(text, str) else text)",
   "class Model: pass",
+  "class VariableUtils:",
+  "    def SetHistoricalVariableToZero(self, variable, nodes):",
+  "        for node in nodes: node[variable] = 0.0",
   "",
 ].join("\n");
 
@@ -131,26 +134,42 @@ test("the FSI driver records each step's coupling iterations and normalised resi
   fs.writeFileSync(
     path.join(dir, "fake_fsi_analysis.py"),
     [
+      "import json",
       "import math",
       "import KratosMultiphysics as KM",
       "class _Utilities:",
       "    def GetInterfaceResidualSize(self, part): return 4",
       "class _ModelPart:",
       "    def __init__(self): self.ProcessInfo = {KM.STEP: 0, KM.TIME: 0.0}",
+      "class _Structure:",
+      "    def __init__(self):",
+      "        self.main_model_part = _ModelPart()",
+      "        self.main_model_part.Nodes = [{'SURFACE_LOAD': 0.0, 'POINT_LOAD': 0.0} for _ in range(2)]",
+      "        self.carried = []",
+      "    def SolveSolutionStep(self):",
+      "        self.carried.append([node['SURFACE_LOAD'] + node['POINT_LOAD'] for node in self.main_model_part.Nodes])",
+      "        with open('carried.json', 'w') as file: json.dump(self.carried, file)",
+      "        return True",
       "class _Solver:",
       "    def __init__(self):",
+      "        self.structure_solver = _Structure()",
       "        self.settings = KM.Parameters({'coupling_settings': {'nl_tol': 0.01, 'nl_max_it': 25}})",
       "        self.part = _ModelPart()",
       "        self.norms = [[1.0, 0.1, 0.01], [1.0, 0.004]]",
       "    def GetComputingModelPart(self): return self.part",
       "    def _GetPartitionedFSIUtilities(self): return _Utilities()",
       "    def _GetStructureInterfaceSubmodelPart(self): return None",
+      "    def _GetTractionVariable(self): return 'SURFACE_LOAD'",
+      "    def _SolveStructure(self):",
+      "        for node in self.structure_solver.main_model_part.Nodes: node.update(SURFACE_LOAD=3.0, POINT_LOAD=3.0)",
+      "        self.structure_solver.SolveSolutionStep()",
       "    def _CheckFSIConvergence(self, nl_it, residual_norm):",
       "        return residual_norm / math.sqrt(4) < 0.01",
       "    def SolveSolutionStep(self):",
       "        norms = self.norms.pop(0)",
       "        nl_it = 1",
       "        while nl_it < 25:",
+      "            self._SolveStructure()",
       "            if self._CheckFSIConvergence(nl_it, norms[nl_it - 1]):",
       "                return True",
       "            nl_it += 1",
@@ -192,6 +211,8 @@ test("the FSI driver records each step's coupling iterations and normalised resi
   const record = JSON.parse(fs.readFileSync(path.join(dir, "kkss-convergence-v2.jsonl"), "utf8").split("\n")[0]);
   assert.deepEqual(record.criterionParameters, { nl_tol: 0.01, nl_max_it: 25 });
   assert.equal(summarizeConvergence(parsed).verdict, "converged");
+  // Kratos leaves the load of the fluid at the nodes twice, and the structure must carry it once.
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, "carried.json"), "utf8")), Array.from({ length: 5 }, () => [3, 3]));
 });
 
 /** A stub CoSimulationAnalysis with the AnalysisStage loop and the coupled solver given. */

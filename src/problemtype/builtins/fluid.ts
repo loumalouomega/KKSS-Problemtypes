@@ -854,9 +854,10 @@ export const classicFluid = defineProblemtype(
         // The wall y+ is computed from the wall's REACTION, so a case that
         // asks for it needs the solver to compute the reactions — without
         // them the y+ process reads a variable nobody wrote, and the run
-        // dies in the first time step. The fractional step writes no reactions
-        // otherwise, and the force on a wall would read zero.
-        compute_reactions: asBool(v.computeReactions, false) || ctx.assignments.some((a) => a.conditionId === "yPlus" || (fractional && WALL_FORCES.has(a.conditionId))),
+        // dies in the first time step. The fractional step and the elements that
+        // integrate in time themselves write no reactions otherwise, and the
+        // force on a wall would read zero.
+        compute_reactions: asBool(v.computeReactions, false) || ctx.assignments.some((a) => a.conditionId === "yPlus" || ((fractional || stepsItself(v)) && WALL_FORCES.has(a.conditionId))),
         // Derived from the assignments — the reason this is a hook, not a template.
         volume_model_part_name: ctx.partsModelParts[0] ?? ctx.modelPartName,
         skin_parts: skin,
@@ -924,7 +925,8 @@ export const classicFluid = defineProblemtype(
         }
         formulation.dynamic_tau = asNum(v.dynamicTau, 1.0);
         settings.formulation = formulation;
-        if (linear) settings.linear_solver_settings = linear;
+        // Kratos' own default stops early on P2-P1 in space and says nothing about it.
+        if (linear || elementType === "p2p1") settings.linear_solver_settings = linear ?? { solver_type: "LinearSolversApplication.sparse_lu" };
       }
       settings.reform_dofs_at_each_step = false;
       return settings;

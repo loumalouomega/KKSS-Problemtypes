@@ -1,5 +1,5 @@
 /**
- * Stops a linear structural or heat run whose iterative linear solver gave a wrong answer.
+ * Stops a structural, heat or flow run whose iterative linear solver gave a wrong answer.
  *
  * Kratos goes on with whatever such a solver returns. Its CG and BiCGStab print
  * one warning when they run out of iterations and AMGCL prints none, so the run
@@ -7,7 +7,15 @@
  * itself tells: at a node that is not held, the forces or the heat must balance,
  * and the reaction Kratos writes there is what is left over.
  *
- * A nonlinear solve is left alone, because its own criterion judges the forces. So
+ * A flow is judged although it is nonlinear. Its criterion looks at how much the answer
+ * changes, and a solver that stands still changes it little: every step counts as
+ * converged. Steps that used up their iterations may leave more over, since Kratos says
+ * so itself, but not more than the largest reaction. The fractional step leaves forces
+ * over in solved steps too, the steady scheme judges the forces itself, and P2-P1 and
+ * Quasi-static VMS that integrates in time itself have no reactions, so there only a flow
+ * that is no longer a number stops the run.
+ *
+ * Any other nonlinear solve is left alone, because its own criterion judges the forces. So
  * is a linear one with radiation or with properties that follow the temperature,
  * where something is left over in every solved step.
  *
@@ -30,8 +38,26 @@ const FLOWING: Record<string, string> = { convectionDiffusion: "heat", jouleHeat
 /** What the check of a case is about; undefined when a case type or its settings rule it out. */
 export function balanced(id: string, state: Pick<CaseState, "assignments" | "materials">): string | undefined {
   if (id === "structural") return "force";
+  if (id === "fluid") return "flow";
   const follows = state.assignments.some((a) => a.values.addRadiation === true) || state.materials.some((m) => Object.values(m.values).some((v) => isObject(v)));
   return follows ? undefined : FLOWING[id];
+}
+
+/**
+ * How a flow is checked; undefined for a solver without such a check. A loose tolerance
+ * stops the iteration early, and then a good solver leaves more over as well.
+ */
+function flowCheck(solver: JsonObject): JsonObject | undefined {
+  const type = solver.solver_type, stokes = type === "monolithic_stokes";
+  if (!stokes && type !== "Monolithic") return type === "FractionalStep" ? { share: 0, maximum_iterations: 0 } : undefined;
+  // P2-P1 writes zeros, and Kratos stops when Quasi-static VMS has to compute them while it integrates in time itself.
+  const noReactions = isObject(solver.formulation) && (solver.formulation.element_type === "p2p1" || solver.formulation.element_manages_time_integration === true);
+  if (!stokes && (solver.time_scheme === "steady" || noReactions)) return { share: 0, maximum_iterations: 0 };
+  // The Bossak scheme writes the reactions anyway, and the setting would change the force on slip walls.
+  if (stokes || solver.time_scheme !== "bossak") solver.compute_reactions = true;
+  const linear = isObject(solver.linear_solver_settings) ? asNum(solver.linear_solver_settings.tolerance, 0) : 0;
+  const loosest = Math.max(linear, asNum(solver.relative_velocity_tolerance, 0), asNum(solver.relative_pressure_tolerance, 0));
+  return { share: Math.max(SHARE, 2 * loosest), maximum_iterations: stokes ? 0 : asNum(solver.maximum_iterations, 0) };
 }
 
 /** Adds the check to a solver document, or to every stage of one that needs it. */
@@ -42,6 +68,14 @@ export function addForceBalance(document: JsonObject, modelPartName: string, wha
     if (Array.isArray(node)) return node.forEach(visit);
     if (!isObject(node)) return;
     const solver = node.solver_settings;
+    if (isObject(solver) && isObject(node.processes) && what === "flow") {
+      const check = flowCheck(solver);
+      if (!check) return;
+      // First, so that the walls and inlets have not let go of their nodes yet when it looks.
+      ((node.processes.constraints_process_list ??= []) as JsonObject[]).unshift({ python_module: FORCE_BALANCE_MODULE, process_name: "FlowBalanceProcess", Parameters: { model_part_name: modelPartName, ...check } });
+      added = true;
+      return;
+    }
     if (isObject(solver) && isObject(node.processes)) {
       // Kratos solves heat with AMGCL unless told otherwise, and structures with a direct solver.
       const linear = isObject(solver.linear_solver_settings) ? String(solver.linear_solver_settings.solver_type) : what === "force" ? "" : "amgcl";
@@ -72,11 +106,15 @@ export function forceBalancePy(): string {
 # held shows it.
 import itertools
 
+import numpy as np
+
 import KratosMultiphysics as Kratos
 
 
 def Factory(settings, model):
     parameters = settings["Parameters"]
+    if parameters.Has("share"):
+        return FlowBalanceProcess(model, parameters)
     return (HeatBalanceProcess if parameters.Has("what") else ForceBalanceProcess)(model, parameters)
 
 
@@ -170,5 +208,73 @@ class HeatBalanceProcess(ForceBalanceProcess):
         for _, own, rest in self.sample():
             through, stiffness = max(through, max(map(abs, rest), default=0.0)), max(stiffness, own)
         return left <= max(${SHARE} * through, error * stiffness)
+
+
+class FlowBalanceProcess(Kratos.Process):
+    """First in its list, so that the nodes it asks about are still fixed at the end of the step."""
+
+    def __init__(self, model, settings):
+        super().__init__()
+        self.part = model[settings["model_part_name"].GetString()]
+        self.share = settings["share"].GetDouble()
+        self.iterations = settings["maximum_iterations"].GetInt()
+        self.inside = np.zeros(0, bool)
+
+    def values(self, variable):
+        return np.array(Kratos.VariableUtils().GetSolutionStepValuesVector(self.part.Nodes, variable, 0, 3)).reshape(-1, 3)
+
+    def node(self, place):
+        return next(itertools.islice(self.part.Nodes, int(place), None)).Id
+
+    def find_inside(self):
+        """The nodes whose forces must balance by themselves. At a boundary Kratos leaves out the pressure from outside."""
+        other = {node.Id for condition in self.part.Conditions for node in condition.GetNodes()}
+        other.update(dof.Id() for tie in self.part.MasterSlaveConstraints for dof in itertools.chain(tie.GetMasterDofsVector(), tie.GetSlaveDofsVector()))
+        self.inside = np.fromiter((node.Id not in other for node in self.part.Nodes), bool, self.part.NumberOfNodes())
+
+    def ExecuteFinalizeSolutionStep(self):
+        lost = ~np.isfinite(self.values(Kratos.VELOCITY)).all(axis=1)
+        if lost.any():
+            raise RuntimeError(
+                f"The flow grew without limit, and the speed at node {self.node(lost.argmax())} is no longer a number. "
+                "Use a smaller time step, or another linear solver or more iterations if its residual does not fall."
+            )
+        if self.share == 0.0:
+            return
+        if len(self.inside) != self.part.NumberOfNodes():
+            self.find_inside()
+        dimension = self.part.ProcessInfo[Kratos.DOMAIN_SIZE]
+        forces = np.abs(self.values(Kratos.REACTION))[:, :dimension].max(axis=1)
+        largest = forces[~self.inside].max(initial=0.0)
+        rest = np.where(self.inside, forces, 0.0)
+        # A step that used up its iterations leaves more over, and Kratos says so itself. But
+        # when more is left over than anything holds, nothing in it was solved.
+        used_up = 0 < self.iterations <= self.part.ProcessInfo[Kratos.NL_ITERATION_NUMBER]
+        share = 1.0 if used_up else self.share
+        if rest.max(initial=0.0) <= share * largest:
+            return
+        for place, node in enumerate(self.part.Nodes):
+            if rest[place] > share * largest and any(node.IsFixed(speed) for speed in (Kratos.VELOCITY_X, Kratos.VELOCITY_Y, Kratos.VELOCITY_Z)):
+                self.inside[place] = False
+        largest = forces[~self.inside].max(initial=0.0)
+        rest = np.where(self.inside, forces, 0.0)
+        left = rest.max(initial=0.0)
+        if left > share * max(largest, self.through(dimension)):
+            raise RuntimeError(
+                f"The linear solver did not solve this step: at node {self.node(rest.argmax())} a force of {left:.3g} is left over, "
+                f"and the largest reaction is {largest:.3g}. "
+                + ("" if used_up else "Kratos calls the step converged, because the flow hardly changed. ")
+                + "The results would be wrong. Choose the multigrid solver or Automatic, allow more iterations, or use a smaller time step."
+            )
+
+    def through(self, dimension):
+        """The largest force of about 400 elements from all over the part, for a flow that nothing holds."""
+        force = 0.0
+        for element in itertools.islice(self.part.Elements, 0, None, max(1, self.part.NumberOfElements() // 400)):
+            for system in (element.CalculateLocalVelocityContribution, element.CalculateLocalSystem):
+                matrix, rest = Kratos.Matrix(), Kratos.Vector()
+                system(matrix, rest, self.part.ProcessInfo)
+                force = max(force, max((abs(rest[i]) for i in range(rest.Size()) if i % (dimension + 1) < dimension), default=0.0))
+        return force
 `;
 }

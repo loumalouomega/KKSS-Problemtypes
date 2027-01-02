@@ -6,6 +6,10 @@ Two built-in problemtypes couple the fluid and structural solvers: **Fluid-Struc
 The case shapes follow Kratos master (read 2026-10-15): the FSIApplication's partitioned solver, and the CoSimulationApplication's Mok FSI benchmark (`tests/fsi_mok`). `scripts/verify-coupled/run.mjs` (5/5 checks) runs the generated FSI Mok wall setup and the same case through CoSimulation against Kratos 10.4.4 (needs FSI, CoSimulation, Mapping, MeshMoving, FluidDynamics, StructuralMechanics and LinearSolvers applications): FSI finishes 3 coupled steps with coupling iterations `[10,5,3]`, verdict `converged` and final residual `5.6707e-9`; CoSimulation weak finishes in 16.6 s with verdict `unavailable`; CoSimulation strong+ALE finishes with iterations `[1,3,2]` and residual `1.881e-6`; isolated-run output rows attribute three files each to Fluid and Structure; and all six frozen result receipts verify. Coupled convergence records are captured as `src/test/fixtures/convergence/{fsi_mok,cosim_mok_weak,cosim_mok_strong}.jsonl` and pinned by `coupledConvergenceFixtures.test.ts` and `coupledOutputs.test.ts`.
 :::
 
+::: warning Run earlier coupled cases again
+In 3D, **Fluid-Structure Interaction** loaded the structure with twice the force of the fluid, and **CoSimulation** with weak coupling used the force of the step before. Both are corrected: a plate under a channel carries its known load within 1 % (`verify-fluid`, family `edges-plate`). Flat (2D) fluid-structure cases had the right load.
+:::
+
 ## Which one to choose
 
 | | Fluid-Structure Interaction | Generic Coupling (CoSimulation) |
@@ -41,8 +45,9 @@ The same checks run in the sidebar's Preflight card and in MCP `case_validate`.
 The **Coupling** section of the CoSimulation problemtype:
 
 - **Coupling** — *Weak* writes `coupled_solvers.gauss_seidel_weak`. *Strong* writes `coupled_solvers.gauss_seidel_strong` with **Max coupling iterations** (`num_coupling_iterations`, default 10) and one `relative_norm_previous_residual` criterion per interface pair on the fluid interface displacement, with **Absolute** and **Relative tolerance** (default 1e-5 each).
+- **Weak coupling suits light fluids**, such as air around steel. A fluid nearly as dense as the structure moves with it, and the load of a single exchange is then far too large: in a channel over an equally dense slab, the slab moved 4.8 mm in the first step instead of 1.2 mm, and kept swinging. Generate warns from a tenth of the density of the structure on. Use strong coupling there.
 - **Convergence accelerator** (strong coupling) — *MVQN* (default), *IQN-ILS*, *Aitken relaxation* (with its four relaxation bounds under Advanced) or *None*, one per interface pair on the fluid interface displacement.
-- **Predictor** — *Average value* (with the weight β), *Linear* (from the interface velocity, which adds a `VELOCITY` data entry per pair) or *None*.
+- **Predictor** — *Average value* (weak coupling only, with the weight β), *Linear* (from the interface velocity, which adds a `VELOCITY` data entry per pair) or *None*. Average value smooths the motion: when a step ends, Kratos sets the fluid interface to the average of the displacement that the structure found and the one at the start of the step. A strongly coupled step has just made both sides agree, so strong coupling leaves this predictor out. Until now it was written there too. In a channel over an elastic slab of the same density, the fluid then ended a step 0.75 mm away from a slab that had moved 2.06 mm, and the swing of the slab died out within a second (0.04 mm left instead of 0.67 mm). Weak coupling needs the smoothing: without it, the same case grows without limit.
 - **Mapper** — the MappingApplication mapper between every pair: nearest element (default), nearest neighbor, or barycentric (which interpolates on lines in 2D and triangles in 3D).
 - **Move the fluid mesh (ALE)** — the fluid participant becomes an `ale_fluid` solver with **Mesh motion solver** structural similarity or Laplacian. Its interfaces follow the structure, the fluid receives the displacement as `MESH_DISPLACEMENT`, and `processes.ale_boundary_conditions` holds the mesh fixed on the interfaces and on every boundary you mark with *ALE mesh displacement*.
 

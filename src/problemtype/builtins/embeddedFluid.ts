@@ -157,7 +157,7 @@ export const embeddedFluid = defineProblemtype(decl, {
     // The Fluid hook reads the monolithic ids; the embedded declaration drops
     // the formulation choice, so feed it the one GiD fixes.
     const base = (await fluid.solverSettings(
-      { ...v, strategy: "monolithic", elementType: "qsvms", timeScheme: "bdf2", oss: false, gravityValue: 0 },
+      { ...v, strategy: "monolithic", elementType: "qsvms", timeIntegrated: true, oss: false, gravityValue: 0 },
       ctx
     )) as JsonObject;
     const settings: JsonObject = { ...base };

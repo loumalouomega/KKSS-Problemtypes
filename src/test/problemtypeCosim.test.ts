@@ -431,6 +431,10 @@ test("cosim: strong coupling with MVQN writes the Mok benchmark's criteria, acce
   assert.deepEqual(settings.convergence_criteria, [
     { type: "relative_norm_previous_residual", solver: "fluid", data_name: "fluid_interface_displacement", abs_tolerance: 1e-5, rel_tolerance: 1e-5 },
   ]);
+  // Averaging after the step would part the two sides that it has just matched; the other predictor stays.
+  assert.deepEqual(settings.predictors, []);
+  state.values.coupling.predictor = "linear_derivative_based";
+  assert.equal(JSON.parse((await generateCase(cosim, parseMdpa(MDPA), state, "flap")).projectParameters).solver_settings.predictors[0].type, "linear_derivative_based");
   // The moving fluid takes the displacement as MESH_DISPLACEMENT.
   assert.equal(settings.solvers.fluid.data.fluid_interface_displacement.variable_name, "MESH_DISPLACEMENT");
   assert.ok(out.applications.includes("MeshMovingApplication"));
@@ -511,7 +515,9 @@ test("cosim: two interface pairs exchange separately named data", async () => {
   );
   assert.deepEqual(settings.convergence_criteria.map((c: { data_name: string }) => c.data_name), ["fluid_interface_displacement", "fluid_interface_displacement_2"]);
   assert.equal(settings.convergence_accelerators.length, 2);
-  assert.equal(settings.predictors.length, 2);
+  state.values.coupling.predictor = "linear_derivative_based";
+  const predicted = JSON.parse((await generateCase(cosim, parseMdpa(MDPA_TWO_PAIRS), state, "flap")).projectParameters).solver_settings;
+  assert.deepEqual(predicted.predictors.map((p: { data_name: string }) => p.data_name), ["fluid_interface_displacement", "fluid_interface_displacement_2"]);
   const cfd = documentOf(out, "ProjectParametersCFD.json");
   assert.deepEqual(cfd.solver_settings.ale_boundary_parts, ["FluidWall", "FluidWall2"]);
 });

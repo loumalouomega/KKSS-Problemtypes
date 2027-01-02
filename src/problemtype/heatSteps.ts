@@ -66,7 +66,7 @@ export function fastestDecay(mesh: MdpaModel, materials: Pick<MaterialAssignment
   const cells = model.blocks.filter((b) => b.kind === "Elements" && (b.vtkCellType === C.TRIANGLE || b.vtkCellType === C.TETRA));
   let fastest = 0;
   for (const m of materials) {
-    const [k, rho, c] = ["CONDUCTIVITY", "DENSITY", "SPECIFIC_HEAT"].map((id) => asNum(m.values[id], NaN)), part = findSubModelPart(model, m.smpPath);
+    const [k, rho, c] = ["CONDUCTIVITY", "DENSITY", "SPECIFIC_HEAT"].map((id) => asNum(m.values[id], Number.NaN)), part = findSubModelPart(model, m.smpPath);
     if (!part || !(k > 0 && rho > 0 && c > 0)) continue;
     const ids = { elements: new Set<number>(), conditions: new Set<number>(), geometries: new Set<number>(), nodes: new Set<number>() };
     collectIds(part, ids);
