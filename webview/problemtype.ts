@@ -1058,7 +1058,7 @@ function caseTableField(
   nested: boolean,
   key = `${f.id}`
 ): HTMLElement {
-  const wrap = document.createElement(nested ? "div" : "div");
+  const wrap = document.createElement("div");
   wrap.className = nested ? "pt-table-field pt-table-nested" : "edit-field pt-field pt-table-field";
   if (!nested) wrap.dataset.field = f.id;
   if (f.help) wrap.title = f.help;

@@ -425,7 +425,7 @@ export function emitContactLayers(
       name: req.domainSize === 3 ? "Element3D4N" : "Element2D4N",
       vtkCellType: req.domainSize === 3 ? 10 : 9,
       count: layerCells.length,
-      stride: req.domainSize === 3 ? 4 : 4,
+      stride: 4,
       entityIds: Int32Array.from(layerIds),
       propertyIds: Int32Array.from(layerIds.map(() => 0)),
       connectivity: Int32Array.from(layerCells.flat()),
