@@ -378,6 +378,7 @@ export function registerCaseTools(server: McpServer, { run, runCancellable, plot
         "Report the latest Kratos run for a mesh: its status, exit code, command, pid, and a vtk_output/ summary (file count and latest step). " +
         "For a static case with load steps, loadShare is the share of the load carried by the last good step (1 = all of it). " +
         "For a Buckling case, buckling lists the load factors (status ok) or says why there is none (status no_result): never report a factor without its scope. " +
+        "For an Earthquake case, earthquake lists the modes with their share of the mass, and the peak force on the ground and movement per axis. Report a direction whose complete is false as incomplete, and never report a peak without the scope. " +
         "For an Eigenvalues case that includes the effect of the loads, loadedFrequencies lists the frequencies in Hz without and with them. " +
         "Reads the <stem>.kratosrun.json sidecar the extension writes, so an agent can see what a run started in the editor is doing — the MCP server cannot own a solver itself (its stdout is the JSON-RPC transport and it exits with its client). " +
         "Statuses are reconciled against the OS rather than repeated: a record still marked running whose process is gone reports \"orphaned\", and one whose pid is alive reports \"detached\" — never \"running\", because pids are reused so liveness is a maybe. " +

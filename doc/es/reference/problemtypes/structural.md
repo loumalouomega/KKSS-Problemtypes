@@ -5,7 +5,7 @@
 Generado desde la `ProblemtypeDeclaration` incorporada; ejecute `npm run docs:reference` tras cambiarla.
 
 <!-- BEGIN GENERATED: problemtype-structural -->
-**Mecánica estructural** (`structural`) — Static / dynamic / eigenvalue / buckling / harmonic solid, beam, truss, shell, membrane and mass/spring mechanics (StructuralMechanicsApplication)
+**Mecánica estructural** (`structural`) — Static / dynamic / eigenvalue / buckling / harmonic / earthquake solid, beam, truss, shell, membrane and mass/spring mechanics (StructuralMechanicsApplication)
 
 - Etapa de análisis: `KratosMultiphysics.StructuralMechanicsApplication.structural_mechanics_analysis`
 - Model part raíz: `Structure`
@@ -18,7 +18,7 @@ Generado desde la `ProblemtypeDeclaration` incorporada; ejecute `npm run docs:re
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
-| `solverType` | Análisis | enum | `"static"` |  | static, dynamic, eigen_value, buckling, harmonic_analysis |
+| `solverType` | Análisis | enum | `"static"` |  | static, dynamic, eigen_value, buckling, harmonic_analysis, response_spectrum |
 | `analysisType` | Linealidad | enum | `"linear"` |  | linear, non_linear |
 | `elementBase` | Formulación del elemento | enum | `"SmallDisplacementElement"` |  | SmallDisplacementElement, SmallDisplacementBbarElement, SmallDisplacementMixedVolumetricStrainElement, SmallDisplacementMixedVolumetricStrainOssElement, SmallDisplacementMixedVolumetricStrainOssNonLinearElement, SmallDisplacementMixedStrainElement, TotalLagrangianElement, UpdatedLagrangianElement, TotalLagrangianMixedVolumetricStrainElement, TotalLagrangianQ1P0MixedElement, AxisymSmallDisplacementElement, AxisymTotalLagrangianElement, AxisymUpdatedLagrangianElement, SolidShellElementSprism, NonLinearTimoshenkoBeamElement, LinearTimoshenkoBeamElement, LinearTimoshenkoCurvedBeamElement, CrBeamElement, CrLinearBeamElement, LinearTrussElement, TotalLagrangianTrussElement, TrussElement, TrussLinearElement, CableElement, ShellThinElementCorotational, ShellThickElementCorotational, ShellThinElement, MITCThickShellElement, MITCThickShellCorotationalElement, CSDSG3ThickShellLinearElement, CSDSG3ThickShellCorotationalElement, MembraneElement, NodalConcentratedElement, NodalConcentratedDampedElement, LineMassElement, SurfaceMassElement, BushingElement, SpringDamperElement |
 | `schemeType` | Esquema | enum | `"bossak"` |  | newmark, bossak |
@@ -44,6 +44,20 @@ Generado desde la `ProblemtypeDeclaration` incorporada; ejecute `npm run docs:re
 | `rayleighAlpha` | Rayleigh α (masa) | number | `0` |  |  |
 | `rayleighBeta` | Rayleigh β (rigidez) | number | `0` |  |  |
 | `energyBalance` | Record the energy balance | bool | `false` |  |  |
+| `quakeX` | Along X | bool | `true` |  |  |
+| `quakeY` | Along Y | bool | `false` |  |  |
+| `quakeZ` | Along Z | bool | `false` |  |  |
+| `quakeUp` | Vertical axis | enum | `"auto"` |  | auto, x, y, z |
+| `quakeSpectrum` | Spectrum | enum | `"ec8_design"` |  | ec8_design, ec8_elastic, table |
+| `quakeType` | Spectrum type | enum | `"1"` |  | 1, 2 |
+| `quakeGround` | Ground type | enum | `"B"` |  | A, B, C, D, E |
+| `quakeAg` | Ground acceleration on rock | number | `0` | m/s² |  |
+| `quakeTable` | Spectrum table | number | `0` | m/s² |  |
+| `quakeTableUp` | Spectrum table, vertical | number | `0` | m/s² |  |
+| `quakeQ` | Behaviour factor q | number | `1.5` |  |  |
+| `quakeDamping` | Razón de amortiguamiento | number | `0.05` |  |  |
+| `quakeModes` | Combine modes | enum | `"cqc"` |  | cqc, srss |
+| `quakeDirections` | Combine directions | enum | `"srss"` |  | srss, percent |
 | `eigenPreload` | Include the effect of the loads | bool | `false` |  |  |
 | `eigenCount` | Número de autovalores | int | `5` |  |  |
 | `eigenMaxIteration` | Iter. máx. | int | `1000` |  |  |

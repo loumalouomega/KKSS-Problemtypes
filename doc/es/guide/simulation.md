@@ -225,6 +225,31 @@ La tracción sube las frecuencias naturales y la compresión las baja. Con **Ana
 
 Si las cargas superan la carga de pandeo, el cálculo se detiene y lo dice. En una barra de acero biarticulada de 1 m de longitud y 20 mm de canto, la primera frecuencia fue 45,8 Hz sin carga, 55,3 Hz con 30 MPa de tracción y 33,8 Hz con 30 MPa de compresión, cada una dentro del 0,3 % de la solución analítica.
 
+## Respuesta sísmica
+
+Pon **Analysis** en **Earthquake (response spectrum)** para obtener los mayores movimientos, la fuerza sobre el suelo y los esfuerzos de las vigas durante un terremoto. El cálculo obtiene los modos de vibración, lee el espectro en el periodo de cada modo y combina los modos. No avanza en el tiempo.
+
+1. Da a cada parte su densidad y añade el peso que soporta la estructura como **Point mass**. Las cargas no tienen masa y este análisis las deja fuera; Generate dice cuáles.
+2. Elige las direcciones. El eje vertical tiene su propio espectro, así que revisa **Vertical axis** si tu modelo no está de pie según Z (Y en 2D).
+3. Elige el **Spectrum**. *EN 1998-1, design* y *elastic* trazan los espectros recomendados de EN 1998-1:2004 a partir del tipo de terreno y de la aceleración del suelo en roca. *Table* admite pares de periodo y aceleración, para un anejo nacional u otra norma.
+4. Indica **Number of eigenvalues** y calcula.
+
+La lista de ejecuciones muestra, para cada dirección, la fuerza sobre el suelo y el mayor movimiento. El registro y `kkss-earthquake-v1.json` listan además cada modo con su periodo y su parte de la masa. `vtk_output` contiene el máximo de `DISPLACEMENT` y `REACTION` en cada nodo, y `EigenResults` las formas de los modos. Los pórticos de **Beam small displacements (corotational)** escriben también los esfuerzos máximos en `beam-results.jsonl`.
+
+**Los máximos no tienen signo y no actúan a la vez.** No los sumes tal cual a otro resultado. La comprobación de barras de acero de Mesh lo hace por ti: resuelve las cargas permanentes como caso estático, añade las dos ejecuciones y escribe una combinación como `G + 0.3*Q + E`. Cuenta los máximos con ambos signos.
+
+**Una respuesta puede estar incompleta.** Los modos deben contener al menos el 90 % de la masa en cada dirección (EN 1998-1, 4.3.3.3.1). Si no es así, la lista de ejecuciones lo dice y pide más modos.
+
+| Ajuste | Qué hace |
+|---|---|
+| **Behaviour factor q** | Divide las fuerzas, porque una estructura dúctil plastifica, y multiplica los movimientos (4.3.4). El sismo vertical usa como máximo 1,5. Con una tabla, escribe el factor por el que ya está dividida, o 1. |
+| **Combine modes** | *CQC* cuenta también los modos de frecuencias cercanas, que alcanzan su máximo juntos. Una torre con la misma rigidez en ambos sentidos tiene esos pares, y *SRSS* da entonces una respuesta que depende de cómo los giró el solver. |
+| **Combine directions** | La raíz de la suma de cuadrados, o el 100 % de una dirección con el 30 % de las otras. |
+
+No se incluyen las cargas permanentes, la torsión accidental, los efectos de segundo orden ni las tensiones en sólidos y láminas. Se rechazan los enlaces rígidos y otras ecuaciones de restricción, y también las vigas Timoshenko, que no tienen masa en Kratos. No sustituye la comprobación de un ingeniero.
+
+Comprobado en Kratos 10.4.3 con el elemento `quake` de `verify-structural`: una masa sobre una columna dentro del 0,01 % de la solución analítica, un voladizo uniforme con el 61,3, el 18,8 y el 6,5 % de su masa en los tres primeros modos, y un pórtico de tres plantas dentro del 0,03 % de la fuerza en la base y del movimiento de la cubierta calculados a mano.
+
 ## Mostrar conditions en el modelo, y previsualizar un valor
 
 Antes de resolver, el alternador **Show conditions on model** de la tarjeta Conditions dibuja las condiciones asignadas: el eje ajustado y la fuerza de las cargas de cojinete, engranaje y correa, marcadores de apoyo en partes fijas, flechas para cargas puntuales/línea y presiones de superficie escaladas por magnitud, el punto de una fuerza remota con líneas hasta su cara y la fuerza en él, una flecha de gravedad, y marcadores de entrada/salida —nunca elegibles, ocultos si desactiva su SubModelPart, y fuera en cuanto el alternador se apaga (alternar no cambia ningún archivo del caso)—. El botón **Preview** de cada tarjeta de condición evalúa el valor que escribirá —constante, expresión en x/y/z/t, o tabla temporal— por nodo o por cara al tiempo final del caso y lo muestra como un campo de contorno derivado, para que el gradiente de una presión hidrostática (o una rampa que nunca llega) sea visible antes de una corrida. Solo visualización; la vista previa se descarta con el siguiente fotograma.

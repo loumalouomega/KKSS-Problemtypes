@@ -4,6 +4,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 
 import { t } from "../parser/i18n/runtime";
+import { EARTHQUAKE_MASS_SHARE, EARTHQUAKE_RESULTS, parseEarthquake, type EarthquakeResults } from "./earthquake";
 import { ELECTROSTATICS_RESULTS, parseElectrostatics, siValue, type ElectrostaticResults } from "./electrostatics";
 import { JOULE_RESULTS, jouleResistance, parseJoule, type JouleResults } from "./jouleHeating";
 import { ENERGY_DRIFT_LIMIT, ENERGY_RESULTS, energyDrift, parseEnergy, percent, type EnergyBalance } from "./energyBalance";
@@ -20,6 +21,7 @@ import {
 
 export interface AnalysisResults {
   buckling?: BucklingResults;
+  earthquake?: EarthquakeResults;
   loadedFrequencies?: LoadedFrequencies;
   electrostatics?: ElectrostaticResults;
   jouleHeating?: JouleResults;
@@ -50,15 +52,17 @@ export function readAnalysisResults(caseDir: string): AnalysisResults | undefine
     return text === undefined ? undefined : parser(text);
   };
   const buckling = parse(BUCKLING_RESULTS, parseBucklingResults);
+  const earthquake = parse(EARTHQUAKE_RESULTS, parseEarthquake);
   const loadedFrequencies = parse(PRELOAD_RESULTS, parseLoadedFrequencies);
   const electrostatics = parse(ELECTROSTATICS_RESULTS, parseElectrostatics);
   const jouleHeating = parse(JOULE_RESULTS, parseJoule);
   const restsOn = parse(RESTS_ON_RESULTS, parseRestsOn);
   const energy = parse(ENERGY_RESULTS, parseEnergy);
   const particleContact = parse(PARTICLE_CONTACT_RESULTS, parseParticleContact);
-  if (!buckling && !loadedFrequencies && !electrostatics && !jouleHeating && !restsOn && !energy && !particleContact) return undefined;
+  if (!buckling && !earthquake && !loadedFrequencies && !electrostatics && !jouleHeating && !restsOn && !energy && !particleContact) return undefined;
   return {
     ...(buckling ? { buckling } : {}),
+    ...(earthquake ? { earthquake } : {}),
     ...(loadedFrequencies ? { loadedFrequencies } : {}),
     ...(electrostatics ? { electrostatics } : {}),
     ...(jouleHeating ? { jouleHeating } : {}),
@@ -69,12 +73,25 @@ export function readAnalysisResults(caseDir: string): AnalysisResults | undefine
 }
 
 /** The run's answer in one line per analysis, for the run list and the sidebar's status. */
-export function analysisResultRows({ buckling, loadedFrequencies, electrostatics, jouleHeating, restsOn, energy, particleContact }: AnalysisResults): { label: string; ok: boolean }[] {
+export function analysisResultRows({ buckling, earthquake, loadedFrequencies, electrostatics, jouleHeating, restsOn, energy, particleContact }: AnalysisResults): { label: string; ok: boolean }[] {
   const rows: { label: string; ok: boolean }[] = [];
   if (buckling?.status === "ok") {
     rows.push({ label: t("Buckles at {n} times the loads", { n: buckling.factors[0].toPrecision(4) }), ok: buckling.factors[0] >= 1 });
   } else if (buckling) {
     rows.push({ label: t("No buckling load: {reason}", { reason: buckling.reason ?? t("the run did not finish") }), ok: false });
+  }
+  if (earthquake?.status === "ok") {
+    for (const d of earthquake.directions) {
+      if (!d.complete) {
+        rows.push({ label: t("Incomplete along {axis}: the modes hold {p} % of the mass and need {n} %. Ask for more modes", { axis: d.axis.toUpperCase(), p: (100 * d.share).toFixed(0), n: 100 * EARTHQUAKE_MASS_SHARE }), ok: false });
+      }
+    }
+    for (const d of earthquake.directions) {
+      const k = earthquake.axes.indexOf(d.axis);
+      rows.push({ label: t("Along {axis}: {f} on the ground, moves by up to {d}", { axis: d.axis.toUpperCase(), f: siValue(earthquake.groundForce[k], "N"), d: siValue(earthquake.displacement[k].value, "m") }), ok: d.complete });
+    }
+  } else if (earthquake) {
+    rows.push({ label: t("No earthquake response: {reason}", { reason: earthquake.reason ?? t("the run did not finish") }), ok: false });
   }
   if (loadedFrequencies) {
     const [a, b] = [loadedFrequencies.unloaded[0], loadedFrequencies.loaded[0]].map((f) => f.toPrecision(4));

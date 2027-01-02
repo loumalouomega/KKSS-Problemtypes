@@ -290,6 +290,18 @@ const CASES: ExampleCase[] = [
     values: { problem: { solverType: "buckling", elementBase: "TotalLagrangianElement" } },
   },
   {
+    label: "earthquake",
+    file: "structural.py",
+    builtinId: "structural",
+    assignments: [
+      { conditionId: "parts", smpPath: "Parts/Solid", values: {} },
+      { conditionId: "displacement", smpPath: "Support", values: { value: [0, 0, 0], constrained: true } },
+      { conditionId: "surfacePressure", smpPath: "Loaded", values: { value: 1000 } },
+    ],
+    materials: [{ smpPath: "Parts/Solid", lawId: "linear_elastic_3d", values: {} }],
+    values: { problem: { solverType: "response_spectrum", quakeAg: 2, quakeZ: true } },
+  },
+  {
     label: "eigenvalues of the loaded part",
     file: "structural.py",
     builtinId: "structural",
