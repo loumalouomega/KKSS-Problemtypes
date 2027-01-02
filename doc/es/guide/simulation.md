@@ -535,7 +535,7 @@ Los demás casos de flujo siguen los elementos que tiene Kratos:
 |---|---|---|
 | Flujo turbulento, de dos fluidos, embebido, de superficie libre y potencial | se cortan | se cortan |
 | Flotabilidad y transferencia de calor conjugada | se cortan, como [toda malla térmica](#mallas-termicas-y-electricas) | se cortan |
-| Flujo compresible | – | se conservan |
+| Flujo compresible | – | se conservan sin captura de choques y con **Entropy based**, se cortan con **Physics based** |
 | Aguas someras | – | se conservan para **Linear waves** con BDF, si no se cortan |
 | Fluido de un caso de orden reducido, fluido-estructura o CoSimulation | se cortan | como en Fluid |
 
@@ -590,6 +590,7 @@ Dos bugs ascendentes de Kratos salieron a través del arnés. BDF2 monolítico c
 | Familia | Qué se comprueba |
 |---|---|
 | Compressible Fluid (paso adaptativo y fijo) | una corriente libre uniforme permanece exactamente uniforme (densidad, velocidad, presión) |
+| Compressible Fluid (sonido) | una onda de sonido pequeña en una caja cerrada de 1 m ha cambiado de extremo tras el tiempo `L / c`, con el 98 al 99 % de su altura, sobre triángulos y sobre cuadriláteros |
 | Embedded Fluid | una esfera descrita solo por un campo `DISTANCE` acelera el flujo a su alrededor, con arrastre positivo y fuerza lateral despreciable |
 | Free Surface | una columna de agua que colapsa por gravedad: el frente avanza y la columna baja |
 | Buoyancy | una cavidad calentada diferencialmente forma un rollo de convección dentro de las temperaturas de pared |

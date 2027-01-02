@@ -557,7 +557,7 @@ The other flow cases follow the elements that Kratos has:
 |---|---|---|
 | Turbulent, two-fluid, embedded, free-surface and potential flow | cut | cut |
 | Buoyancy and conjugate heat transfer | cut, like [every thermal mesh](#thermal-and-electric-meshes) | cut |
-| Compressible flow | – | kept |
+| Compressible flow | – | kept without shock capturing and with **Entropy based**, cut with **Physics based** |
 | Shallow water | – | kept for **Linear waves** with BDF, cut otherwise |
 | Fluid of a reduced-order, fluid-structure or CoSimulation case | cut | as in Fluid |
 
@@ -612,6 +612,7 @@ Two upstream Kratos bugs surfaced through the harness. Monolithic BDF2 with a cl
 | Family | What is checked |
 |---|---|
 | Compressible Fluid (adaptive and fixed step) | a uniform free stream stays exactly uniform (density, velocity, pressure) |
+| Compressible Fluid (sound) | a small sound wave in a closed box of 1 m has changed ends after the time `L / c`, with 98 to 99 % of its height, on triangles and on quadrilaterals |
 | Embedded Fluid | a sphere given only by a `DISTANCE` field accelerates the flow around it, has positive drag and negligible lateral force |
 | Free Surface | a water column collapsing under gravity: the front advances and the column sinks |
 | Buoyancy | a differentially heated cavity forms one convection roll within the wall temperatures |

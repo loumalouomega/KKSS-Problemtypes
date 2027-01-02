@@ -142,7 +142,8 @@ test("the solvers beside Fluid get triangles and tetrahedra, with the reason", (
     assert.deepEqual(planned(runtime, HEX), { cells: ["4"], why: `Kratos has no hexahedra for ${name}` }, name);
     if (runtime.decl.domainSizes?.includes(2) !== false) assert.deepEqual(planned(runtime, FLAT), { cells: ["3"], why: `Kratos has no quadrilaterals for ${name}` }, name);
   }
-  assert.deepEqual(planned(compressibleFluid, FLAT), { cells: ["4"], why: undefined }, "Kratos has this quadrilateral");
+  assert.deepEqual(planned(compressibleFluid, FLAT), { cells: ["3"], why: 'Kratos has no quadrilaterals for Compressible Fluid with "Physics based" shock capturing' });
+  for (const shockCapturing of ["none", "entropy_based"]) assert.deepEqual(planned(compressibleFluid, FLAT, { shockCapturing }), { cells: ["4"], why: undefined }, shockCapturing);
   assert.deepEqual(planned(romFluid, HEX), { cells: ["4"], why: "Kratos' wall condition has no faces with four nodes" });
   assert.deepEqual(planned(romFluid, FLAT), { cells: ["4"], why: undefined });
 });

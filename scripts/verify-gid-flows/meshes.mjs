@@ -68,7 +68,7 @@ const range = (n) => Array.from({ length: n }, (_, i) => i);
  * `{ elements, sides: {left,right,bottom,top}, columns }` where `columns(i)` is
  * the element ids of the i-th column.
  */
-export function rectangle(b, { x0 = 0, x1 = 1, y0 = 0, y1 = 1, nx, ny }) {
+export function rectangle(b, { x0 = 0, x1 = 1, y0 = 0, y1 = 1, nx, ny, quadrilaterals = false }) {
   const ids = [];
   for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) ids.push(b.node(x0 + ((x1 - x0) * i) / nx, y0 + ((y1 - y0) * j) / ny));
   const at = (i, j) => ids[j * (nx + 1) + i];
@@ -76,10 +76,10 @@ export function rectangle(b, { x0 = 0, x1 = 1, y0 = 0, y1 = 1, nx, ny }) {
   const column = range(nx).map(() => []);
   for (let j = 0; j < ny; j++) {
     for (let i = 0; i < nx; i++) {
-      const lower = b.element([at(i, j), at(i + 1, j), at(i + 1, j + 1)]);
-      const upper = b.element([at(i, j), at(i + 1, j + 1), at(i, j + 1)]);
-      elements.push(lower, upper);
-      column[i].push(lower, upper);
+      const corners = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)];
+      const cells = quadrilaterals ? [b.element(corners)] : [b.element(corners.slice(0, 3)), b.element([corners[0], corners[2], corners[3]])];
+      elements.push(...cells);
+      column[i].push(...cells);
     }
   }
   const sides = {

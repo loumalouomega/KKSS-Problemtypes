@@ -103,6 +103,43 @@ const compressible = (timeStepping) => ({
   },
 });
 
+/**
+ * Sound in a closed box of 1 m: a wave of one half length has changed ends after the time L / c.
+ * Kratos has the element for triangles and for quadrilaterals, but not every shock capturing.
+ */
+const SOUND = { density: 1.225, pressure: 1e5, gamma: 1.4, size: 1e-3 };
+const sound = (id, { quadrilaterals = false, ...problem } = {}) => ({
+  id,
+  problemtype: "compressibleFluid",
+  apps: ["FluidDynamicsApplication"],
+  mesh() {
+    const b = new MeshBuilder();
+    const r = rectangle(b, { x1: 1, y1: 0.1, nx: 40, ny: 4, quadrilaterals });
+    b.part("Parts", { elements: r.elements });
+    b.part("Walls", { conditions: Object.values(r.sides).flat() });
+    return b.text(quadrilaterals ? "Element2D4N" : "Element2D3N", "LineCondition2D2N");
+  },
+  state(s) {
+    const { density, pressure, gamma, size } = SOUND;
+    Object.assign(s.values.problem, { endTime: Math.sqrt(density / (gamma * pressure)), timeStepMode: "fixed", timeStep: 1e-5, ...problem });
+    s.assignments = [
+      assign("parts", "Parts"),
+      assign("initialDensity", "Parts", { value: `${density}*(1+${size}*cos(pi*x))` }),
+      assign("initialMomentum", "Parts", { value: [0, 0, 0] }),
+      assign("initialEnergy", "Parts", { value: `${pressure / (gamma - 1)}*(1+${gamma * size}*cos(pi*x))` }),
+      assign("slip", "Walls"),
+    ];
+    s.materials = [{ smpPath: "Parts", lawId: "newtonian_2d", values: {} }];
+  },
+  async check(dir) {
+    const m = await latestFrame(dir, "FluidModelPart");
+    const rows = samples(m, "DENSITY"), shape = (r) => Math.cos(Math.PI * r.x);
+    const sizeNow = rows.reduce((sum, r) => sum + (r.v[0] / SOUND.density - 1) * shape(r), 0) / rows.reduce((sum, r) => sum + shape(r) ** 2, 0);
+    check(near(-sizeNow / SOUND.size, 1, 0.03), `the wave has ${(-sizeNow / SOUND.size).toFixed(3)} of its height at the other end`);
+    return `the wave changed ends with ${(-sizeNow / SOUND.size).toFixed(3)} of its height`;
+  },
+});
+
 /** A sphere described only by a DISTANCE field in a channel: flow goes around it and drags it. */
 const embedded = {
   id: "embedded",
@@ -265,7 +302,7 @@ const conjugate = {
   },
 };
 
-const FAMILIES = [compressible("adaptive"), compressible("fixed"), embedded, freeSurface, buoyancyCase, conjugate];
+const FAMILIES = [compressible("adaptive"), compressible("fixed"), sound("sound"), sound("sound-cut", { quadrilaterals: true }), sound("sound-quadrilaterals", { quadrilaterals: true, shockCapturing: "none" }), sound("sound-entropy", { quadrilaterals: true, shockCapturing: "entropy_based" }), embedded, freeSurface, buoyancyCase, conjugate];
 
 function parseArgs(argv) {
   const o = { python: process.env.KRATOS_PYTHON, install: process.env.KRATOS_INSTALL, outDir: "", families: "" };

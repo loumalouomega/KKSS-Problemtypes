@@ -53,7 +53,11 @@ const TRIANGLES_ONLY = new Set(["rans", "twoFluids", "embeddedFluid", "potential
 /** The solvers beside Fluid: what the message calls them, and whether Kratos has their elements for quadrilaterals. None has hexahedra. */
 function otherSolver(decl: ProblemtypeDeclaration, id: string, values: Record<string, JsonValue>): { name: string; quads: boolean } | undefined {
   if (TRIANGLES_ONLY.has(id)) return { name: decl.name, quads: false };
-  if (id === "compressibleFluid") return { name: decl.name, quads: true };
+  if (id === "compressibleFluid") {
+    // The element takes quadrilaterals, but this way to find shocks measures triangles and tetrahedra only.
+    const shocks = (values.shockCapturing ?? "physics_based") === "physics_based";
+    return { name: shocks ? `${decl.name} with "Physics based" shock capturing` : decl.name, quads: !shocks };
+  }
   if (id !== "shallowWater") return undefined;
   const solver = values.solver ?? "stabilized_shallow_water_solver";
   // Kratos lists a Boussinesq element with four nodes, but it crashes in the first step that it solves.
