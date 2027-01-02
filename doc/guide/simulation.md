@@ -335,7 +335,11 @@ In 3D, the straight Timoshenko beam for small displacements is also wrong in Kra
 
 Kratos carries on with whatever an iterative solver returns, even when it stopped early. A linear structural run with Multigrid, Conjugate gradients or BiCGStab therefore checks that the forces balance at every node that is not held. If more than 1% of the largest reaction is left over, the run stops and names the node. A nonlinear run has its own criterion and is not checked this way.
 
-Checked with Kratos 10.4.3 by `scripts/verify-structural/run.mjs --item solver`: on a bent bar of quadratic tetrahedra, Multigrid and the direct solver agree to 0.0005% of the highest stress.
+Linear heat runs are checked in the same way, and so are resistive heating and electrostatics. There **Automatic** is Multigrid too, so most such runs have the check. It compares the heat left over with the largest amount at a support or through an element. Runs with radiation, or with properties that follow the temperature, are left out, because a linear step leaves something over there even when it was solved. Coupled, flow and MPI runs have no such check yet.
+
+Electrostatic cases saved with Conjugate gradients or BiCGStab need to be generated again. Kratos took their very small charges for solved equations and returned 0 V everywhere. Generate now has Kratos scale them, and both give the same capacitance as Multigrid.
+
+Checked with Kratos 10.4.3 by `scripts/verify-structural/run.mjs --item solver`: on a bent bar of quadratic tetrahedra, Multigrid and the direct solver agree to 0.0005% of the highest stress. Item `balance` of `scripts/verify-thermal/run.mjs` stops conduction cases limited to five iterations, and ends those with enough of them, with or without supports. Of the runs cut short on a block and on a slender bar, the worst that still passed was 0.05 K off in a range of 84 K.
 
 ## Stress at the nodes
 

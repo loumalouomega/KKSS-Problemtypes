@@ -216,6 +216,16 @@ test("an electrostatic case solves once per electrode and names its results elec
   assert.ok(generated.extraFiles.some((f) => f.name === "kkss_electrostatics.py" && f.content.includes("ELECTRIC_POTENTIAL")));
 });
 
+test("an electrostatic case scales its equations for CG and BiCGStab, which take them for solved otherwise", async () => {
+  for (const [linearSolver, scaling] of [["cg", true], ["bicgstab", true], ["amgcl", undefined]] as const) {
+    const state = capacitor();
+    state.values.problem = { ...state.values.problem, linearSolver };
+    const { projectParameters } = await generateCase(electrostatics, parseMdpa(CUBES), state, "cubes");
+    const { linear_solver_settings } = JSON.parse(projectParameters).solver_settings;
+    assert.deepEqual([linear_solver_settings.solver_type, linear_solver_settings.scaling || undefined], [linearSolver, scaling]);
+  }
+});
+
 test("an electrostatic case needs an electrode and a real insulator", async () => {
   const state = capacitor();
   state.assignments = state.assignments.filter((a) => a.conditionId !== "electrode");

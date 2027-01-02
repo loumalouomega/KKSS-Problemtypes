@@ -3,8 +3,11 @@ import assert from "node:assert/strict";
 
 import { parseMdpa } from "../parser/mdpaParser";
 import { defaultCaseState } from "../problemtype/api";
+import { convectionDiffusion } from "../problemtype/builtins/convectionDiffusion";
+import { electrostatics } from "../problemtype/builtins/electrostatics";
 import { structural } from "../problemtype/builtins/structural";
-import { FORCE_BALANCE_MODULE } from "../problemtype/forceBalance";
+import { ELECTROSTATICS_MODULE } from "../problemtype/electrostatics";
+import { addForceBalance, balanced, FORCE_BALANCE_MODULE } from "../problemtype/forceBalance";
 import { generateCase } from "../problemtype/generate";
 import type { JsonObject, JsonValue } from "../problemtype/types";
 
@@ -62,4 +65,35 @@ test("a linear run with an iterative solver checks the balance of its forces", a
     const { last, file } = await generated(problem);
     assert.deepEqual([last.length, file], [0, false], JSON.stringify(problem));
   }
+});
+
+test("a linear heat run checks the balance of its heat, unless something in it follows the temperature", async () => {
+  const checks = async (problem: Record<string, JsonValue> = {}, face?: Record<string, JsonValue>, material: Record<string, JsonValue> = {}) => {
+    const state = defaultCaseState(convectionDiffusion.decl);
+    state.assignments = [{ conditionId: "parts", smpPath: "Solid", values: {} }, { conditionId: "initialTemperature", smpPath: "Solid", values: { value: 300 } }];
+    if (face) state.assignments.push({ conditionId: "thermalFace", smpPath: "Solid", values: face });
+    state.materials = [{ smpPath: "Solid", lawId: "thermal", values: { DENSITY: 1, CONDUCTIVITY: 1, SPECIFIC_HEAT: 1, ...material } }];
+    state.values.problem = { ...state.values.problem, ...problem };
+    const out = await generateCase(convectionDiffusion, parseMdpa(MDPA), state, "part");
+    const last = (Object.values(JSON.parse(out.projectParameters).processes) as JsonObject[][]).flat().filter((p) => p.python_module === FORCE_BALANCE_MODULE);
+    assert.equal(out.extraFiles.some((f) => f.name === `${FORCE_BALANCE_MODULE}.py`), last.length > 0);
+    return last.map((p) => [p.process_name, (p.Parameters as JsonObject).what]);
+  };
+  // Automatic is AMGCL in Kratos's heat solvers.
+  for (const linearSolver of ["automatic", "amgcl", "cg"]) for (const solverType of ["transient", "stationary"]) {
+    assert.deepEqual(await checks({ linearSolver, solverType }), [["HeatBalanceProcess", "heat"]], `${linearSolver} ${solverType}`);
+  }
+  assert.deepEqual(await checks({ linearSolver: "LinearSolversApplication.sparse_lu" }), []);
+  assert.deepEqual(await checks({ analysisType: "non_linear" }), []);
+  assert.deepEqual(await checks({}, { addRadiation: true, emissivity: 0.9 }), []);
+  assert.equal((await checks({}, { addConvection: true, convectionCoefficient: 10 })).length, 1);
+});
+
+test("an electrostatic run checks its charges before it reports them", () => {
+  const state = defaultCaseState(electrostatics.decl);
+  assert.equal(balanced("electrostatics", state), "charge");
+  const document: JsonObject = { solver_settings: { solver_type: "stationary", analysis_type: "linear" }, processes: { list_other_processes: [{ python_module: "other" }, { python_module: ELECTROSTATICS_MODULE }] } };
+  assert.equal(addForceBalance(document, "ElectricModelPart", "charge"), true);
+  assert.deepEqual(((document.processes as JsonObject).list_other_processes as JsonObject[]).map((p) => p.python_module), ["other", FORCE_BALANCE_MODULE, ELECTROSTATICS_MODULE]);
+  assert.equal(balanced("fluid", state), undefined);
 });

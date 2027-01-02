@@ -313,7 +313,11 @@ En 3D, la viga recta de Timoshenko para pequeños desplazamientos también da re
 
 Kratos sigue adelante con lo que devuelva un solver iterativo, aunque se haya parado antes de tiempo. Por eso un cálculo estructural lineal con Multigrid, Conjugate gradients o BiCGStab comprueba que las fuerzas se equilibran en cada nodo sin sujetar. Si sobra más del 1% de la mayor reacción, el cálculo se detiene y nombra el nodo. Un cálculo no lineal tiene su propio criterio y no se comprueba así.
 
-Comprobado con Kratos 10.4.3 mediante `scripts/verify-structural/run.mjs --item solver`: en una barra a flexión de tetraedros cuadráticos, Multigrid y el solver directo coinciden con una diferencia del 0,0005% de la tensión máxima.
+Los cálculos térmicos lineales se comprueban de la misma forma, y también los de calentamiento resistivo y electrostática. Ahí **Automatic** también es Multigrid, así que la mayoría lleva la comprobación. Compara el calor sobrante con la mayor cantidad en un apoyo o a través de un elemento. Los cálculos con radiación, o con propiedades que dependen de la temperatura, quedan fuera, porque en ellos un paso lineal deja siempre un resto aunque se haya resuelto. Los cálculos acoplados, de flujo y MPI todavía no tienen esta comprobación.
+
+Los casos electrostáticos guardados con Conjugate gradients o BiCGStab deben generarse de nuevo. Kratos tomaba sus cargas, muy pequeñas, por ecuaciones ya resueltas y devolvía 0 V en todas partes. Ahora Generate hace que Kratos las escale, y ambos dan la misma capacidad que Multigrid.
+
+Comprobado con Kratos 10.4.3 mediante `scripts/verify-structural/run.mjs --item solver`: en una barra a flexión de tetraedros cuadráticos, Multigrid y el solver directo coinciden con una diferencia del 0,0005% de la tensión máxima. El ítem `balance` de `scripts/verify-thermal/run.mjs` detiene casos de conducción limitados a cinco iteraciones y termina los que tienen suficientes, con apoyos o sin ellos. De los cálculos cortados antes de tiempo en un bloque y en una barra esbelta, el peor que aún pasó se desviaba 0,05 K en un intervalo de 84 K.
 
 ## Tensión en los nodos
 

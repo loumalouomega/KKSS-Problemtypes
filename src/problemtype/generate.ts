@@ -74,7 +74,7 @@ import { resolveStateExpressions } from "./caseExpressions";
 import { caseEndTime, resolveStateTables } from "./caseTables";
 import { collectFieldSources, fieldSourceField, fieldSourceHold, HELD_FIELD_MODULE, isFieldSourcedAssignment } from "./fieldSource";
 import { addLoadSums, LOAD_SUMS_MODULE, loadSumsPy } from "./loadSums";
-import { addForceBalance, FORCE_BALANCE_MODULE, forceBalancePy } from "./forceBalance";
+import { addForceBalance, balanced, FORCE_BALANCE_MODULE, forceBalancePy } from "./forceBalance";
 import { heldFieldProcess, heldFieldPy, heldFieldValues } from "./heldField";
 import { addSurfaceStress, SURFACE_STRESS_MODULE, surfaceStressPy, surfaceStressRefusal, wantsSurfaceStress } from "./surfaceStress";
 import { computePartMeasures } from "../parser/partMeasuresHost";
@@ -798,7 +798,8 @@ export async function generateCase(
       if (addSurfaceStress(projectParameters, ctx)) extraFiles.push({ name: `${SURFACE_STRESS_MODULE}.py`, content: surfaceStressPy() });
     } else if (state.output.surfaceStress) warnings.push(`The stress at the nodes is not written: ${refusal}.`);
   }
-  if (decl.id.replace(/_py$/, "") === "structural" && !state.parallel && addForceBalance(projectParameters, ctx.modelPartName)) {
+  const balance = state.parallel ? undefined : balanced(decl.id.replace(/_py$/, ""), state);
+  if (balance && addForceBalance(projectParameters, ctx.modelPartName, balance)) {
     extraFiles.push({ name: `${FORCE_BALANCE_MODULE}.py`, content: forceBalancePy() });
   }
   if (ctx.tiedNodes && ["structural", "convectionDiffusion"].includes(decl.id.replace(/_py$/, "")) && state.parallel?.type !== "mpi" && addTiedReactions(projectParameters, ctx.modelPartName)) {

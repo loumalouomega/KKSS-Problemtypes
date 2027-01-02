@@ -20,6 +20,8 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 
 **Delivered (129).** [Beam sections from dimensions](./guide/simulation.md#beam-section-preview) now follow the member axes in the integrated 3D view. The CAD frame regression covers a rolled rectangular tube split into two elements. Custom inertia-only sections still need an outline for an exact preview.
 
+**Delivered.** [Heat runs whose linear solver gave up](./guide/simulation.md#linear-solver) stop and name the node where heat is left over, also in resistive heating and electrostatics. Kratos ended such runs as a success: a conduction case cut off after ten iterations was 26 K off in a range of 84 K. Item `balance` of `verify-thermal` covers solved and unsolved cases, with and without supports. The check found that Conjugate gradients and BiCGStab returned 0 V everywhere in electrostatic cases; they are scaled now and give the right capacitance.
+
 **Delivered.** [Time steps in transient heat cases](./guide/simulation.md#time-steps-in-transient-heat-cases): a choice between Crank-Nicolson and Backward Euler, which damps the swings that long steps leave after a sudden change. Generate warns when they can last until the end of the run and names a step that is short enough, from the cells and materials of the case. Item `steps` of `verify-thermal` covers both. **Open:** materials whose properties come from a table.
 
 **Delivered.** [Eigenvalue solvers](./guide/simulation.md#choosing-the-eigenvalue-solver): three of the five choices never gave a result and are gone. *Dense* and both *Power iteration* choices were run with the settings they lacked: the first cannot run on a mesh, the second returns a wrong mode shape and the third a wrong frequency. The shifted solver started at 159 Hz and left out every lower mode without a message; it now starts at 0.16 Hz, and Generate names the limit. A part without supports is pointed to it. Item `eigen` of `verify-structural` compares both solvers.
@@ -64,13 +66,15 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 
 The [standalone fluid strategy](./guide/simulation.md#vectorized-cfd-on-gpu-or-cpu) targets Kratos #14412. The converted upstream 10×10 cavity imported 200 triangles and 40 skin lines. The 10.4.3 native core lacks the geometry normals adaptor. On a matching build, run the cavity on OpenMP and CUDA with identical settings, compare pressure and velocity at matching times, and record the hardware and tolerances before publishing a performance comparison.
 
-### Stop heat and flow runs whose linear solver gave up — S/M
+### Stop flow, coupled and MPI runs whose linear solver gave up — S/M
 
-**Now.** Kratos reports success when an iterative solver runs out of iterations. CG and BiCGStab print one warning, AMGCL prints nothing. A linear structural run on one machine now checks that its forces balance and stops if they do not (`forceBalance.ts`). Heat, flow and MPI runs have no such check.
+**Now.** Kratos reports success when an iterative solver runs out of iterations. CG and BiCGStab print one warning, AMGCL prints nothing and reports zero iterations either way. Linear structural and heat runs on one machine check that the forces or the heat balance and stop if they do not (`forceBalance.ts`). Flow, coupled and MPI runs have no such check, and neither have linear heat runs with radiation or with properties that follow the temperature.
 
-**Plan.** Heat: compare the heat left at nodes without a fixed temperature with the largest reaction flux, as for forces. Flow: the nonlinear iteration usually shows the fault, so first measure whether a run can end well with an unsolved linear system. MPI: sum the leftover forces over the ranks, and check the AMGCL settings that Trilinos uses on a quadratic mesh.
+The nonlinear iteration of a flow run often repairs the fault, but not always. In a channel flow, BiCGStab cut off after 4 to 10 iterations still ended within 0.02 % of the solved case. AMGCL cut off after one iteration ended with every step called converged and the velocity 89 % off: the criterion looks at how much the answer changes, and a solver that stands still changes it little.
 
-**Done when:** a conduction case limited to 20 CG iterations stops with the reason, the same case with enough iterations passes, and two ranks give the same verdict as one.
+**Plan.** Flow: compare the momentum left at nodes that are not held with the largest reaction, and find the share that separates a solved step at the default tolerances from one that stood still. MPI: sum the leftover forces over the ranks, and check the AMGCL settings that Trilinos uses on a quadratic mesh.
+
+**Done when:** the channel with AMGCL cut off after one iteration stops with the reason, the cases that end well still end, and two ranks give the same verdict as one.
 
 ### The force on a wall in the remaining flow cases — S/M
 
