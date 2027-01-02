@@ -38,7 +38,7 @@ async function generated(problem: Record<string, JsonValue>) {
   state.materials = [{ smpPath: "Solid", lawId: "linear_elastic_3d", values: {} }];
   state.values.problem = { ...state.values.problem, ...problem };
   const out = await generateCase(structural, parseMdpa(MDPA), state, "part");
-  const parameters = JSON.parse(out.projectParametersText) as { solver_settings: JsonObject; processes: Record<string, JsonObject[]> };
+  const parameters = JSON.parse(out.projectParameters) as { solver_settings: JsonObject; processes: Record<string, JsonObject[]> };
   const last = Object.values(parameters.processes).flat().filter((p) => p.python_module === FORCE_BALANCE_MODULE);
   return { linear: parameters.solver_settings.linear_solver_settings as JsonObject | undefined, last, file: out.extraFiles.some((f) => f.name === `${FORCE_BALANCE_MODULE}.py`) };
 }
@@ -57,7 +57,8 @@ test("a linear run with an iterative solver checks the balance of its forces", a
     assert.ok(file, linearSolver);
   }
   // A direct solver solves the equations, and a nonlinear run has its own criterion.
-  for (const problem of [{}, { linearSolver: "LinearSolversApplication.sparse_lu" }, { linearSolver: "cg", analysisType: "non_linear" }]) {
+  const others: Record<string, JsonValue>[] = [{}, { linearSolver: "LinearSolversApplication.sparse_lu" }, { linearSolver: "cg", analysisType: "non_linear" }];
+  for (const problem of others) {
     const { last, file } = await generated(problem);
     assert.deepEqual([last.length, file], [0, false], JSON.stringify(problem));
   }
