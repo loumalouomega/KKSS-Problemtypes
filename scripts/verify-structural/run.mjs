@@ -88,7 +88,7 @@ const ITEMS = [
   { id: "158", describe: "supports that only push: a beam on three supports, blocks that lift at one end, gaps and refusals" },
   { id: "159", describe: "energy balance of dynamic runs, and beams and shells that keep their energy" },
   { id: "axisymmetric", describe: "line, total, pressure and ring loads on an axisymmetric pipe act on the whole circumference" },
-  { id: "pressure", describe: "a pressure keeps its direction in a linear analysis, on a plane and a solid bar" },
+  { id: "pressure", describe: "a pressure keeps its direction in a linear analysis and pushes with its force per area, on a plane and a solid bar" },
   { id: "shells", describe: "every shell element with every law it is offered for, on a bent strip" },
   { id: "laws", describe: "every solid element gives the right force with every material law it is offered for" },
 ];
@@ -2437,24 +2437,32 @@ async function verifyPressure(run) {
   const [a, b] = [2 * n + 1, 2 * n + 2];
   const cases = {
     "plane bar": { law: "linear_elastic_plane_stress", nodes: [a, b], mesh: blockMesh(flat, quads, "Element2D4N", groups) + end([a, b], "LineCondition2D2N") },
+    "plane bar, edge the other way round": { law: "linear_elastic_plane_stress", nodes: [a, b], mesh: blockMesh(flat, quads, "Element2D4N", groups) + end([b, a], "LineCondition2D2N") },
     "solid bar": {
       law: "linear_elastic_3d", nodes: [a, b, a + up, b + up],
       mesh: blockMesh([...flat, ...flat.map(([id, x, y]) => [id + up, x, y, h])], quads.map((q) => [...q, ...q.map((id) => id + up)]), "Element3D8N", groups) + end([a, b, b + up, a + up], "SurfaceCondition3D4N"),
     },
   };
+  const shortening = {};
   for (const [label, c] of Object.entries(cases)) {
-    const bend = {};
+    const bend = {}, along = {};
     for (const pressure of [0, p, -p]) {
       const s = baseStructuralState();
       Object.assign(s.values.problem, { solverType: "static", analysisType: "linear", elementBase: "SmallDisplacementElement" });
       s.assignments = [["parts", "Parts", {}], ["displacement", "Fixed", { value: CLAMP, constrained: true }], ["pointLoad", "Side", { modulus: 1000, direction: [0, 1, 0] }], ...(pressure ? [["surfacePressure", "End", { value: pressure }]] : [])].map(([conditionId, smpPath, values]) => ({ conditionId, smpPath, values }));
       s.materials = [{ smpPath: "Parts", lawId: c.law, values: { ...STEEL, THICKNESS: h } }];
       s.output = { ...s.output, controlType: "step", interval: 1, nodalVariables: ["DISPLACEMENT"] };
-      const { model } = await lastVtkModel((await run(`pressure-${label.replace(" ", "-")}-${pressure}`, c.mesh, s)).dir);
-      bend[pressure] = c.nodes.reduce((sum, id) => sum + nodalValue(model, "DISPLACEMENT", id, 1), 0) / c.nodes.length;
+      const { model } = await lastVtkModel((await run(`pressure-${label.replace(/\W+/g, "-")}-${pressure}`, c.mesh, s)).dir);
+      const mean = (axis) => c.nodes.reduce((sum, id) => sum + nodalValue(model, "DISPLACEMENT", id, axis), 0) / c.nodes.length;
+      bend[pressure] = mean(1);
+      along[pressure] = mean(0);
     }
     add(`${label}: a pressure on its end leaves its sideways bending as it was`, bend[0] > 0 && [p, -p].every((q) => Math.abs(bend[q] / bend[0] - 1) < 1e-5), bend);
+    shortening[label] = along[0] - along[p];
   }
+  // The bars are 1 m long and 0.05 m thick, so a 2D pressure that leaves the thickness out is 20 times too large.
+  const expected = p / STEEL.YOUNG_MODULUS;
+  add("a positive pressure shortens every bar by pL/E, whatever its thickness and the order of the edge's nodes", Object.values(shortening).every((d) => Math.abs(d / expected - 1) < 0.01), { expected, ...shortening });
   return checks;
 }
 

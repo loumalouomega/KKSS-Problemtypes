@@ -18,6 +18,8 @@ import { parseMeshFile } from "../parser/meshFileParser";
 import { sampleNodalFieldAt } from "../parser/meshCompareHost";
 import { subModelPartNodeIds } from "../parser/subModelPartExtract";
 import type { CaseState, ProblemtypeDeclaration } from "./types";
+import { resolveStateExpressions } from "./caseExpressions";
+import { pressureBodies, pressureParts, pressureThickness } from "./edgePressure";
 import { collectFieldSources, type FieldSourceUse } from "./fieldSource";
 
 export interface FieldSourceStat {
@@ -127,6 +129,7 @@ export async function resolveFieldSources(
   // assignments that share it (two parts with one temperature, say); an overlap
   // keeps the later assignment's value and is warned about once.
   const merged = new Map<string, { components: number; byId: Map<number, number[]>; overlapped: boolean }>();
+  const scaleOf = pressureScales(target, state, decl, uses);
 
   for (const use of uses) {
     const abs = path.isAbsolute(use.spec.file) ? use.spec.file : path.resolve(caseDir, use.spec.file);
@@ -222,6 +225,8 @@ export async function resolveFieldSources(
     if (uncovered > 0) {
       warnings.push(`${use.where}: ${uncovered}/${total} nodes lie outside "${use.spec.file}" and keep no initial value.`);
     }
+    const scale = scaleOf(use);
+    if (scale !== 1) flat = flat.map((v) => v * scale);
     const slot = merged.get(use.targetVariable) ?? { components: viewComponents(use, found), byId: new Map(), overlapped: false };
     const c = slot.components;
     for (let i = 0; i < ids.length; i++) {
@@ -262,6 +267,16 @@ export async function resolveFieldSources(
   }
   const files = [...cache.entries()].map(([abs, src]) => ({ file: path.basename(abs), revision: src.revision }));
   return { model, stats, files, warnings };
+}
+
+/** What a mapped pressure is multiplied by: the thickness of the body, in 2D. */
+function pressureScales(target: MdpaModel, state: CaseState, decl: ProblemtypeDeclaration, uses: FieldSourceUse[]): (use: FieldSourceUse) => number {
+  const pressed = pressureParts(decl.conditions, uses);
+  const plane = target.blocks.some((b) => b.kind === "Conditions" && /^\w*Line\w*Condition2D/.test(b.name));
+  if (pressed.length === 0 || !plane) return () => 1;
+  const { materials } = resolveStateExpressions(decl, state).state;
+  const bodies = pressureBodies(target, pressed, materials);
+  return (use) => pressureParts(decl.conditions, [use]).length === 0 ? 1 : pressureThickness(use.where, bodies[use.smpPath], decl.materialLaws, materials);
 }
 
 function viewComponents(use: FieldSourceUse, found: FieldData): number {

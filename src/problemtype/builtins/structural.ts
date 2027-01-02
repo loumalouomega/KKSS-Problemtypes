@@ -1040,7 +1040,7 @@ export const structural = defineProblemtype(
         label: "Surface pressure",
         unit: "Pa",
         icon: "ptLoad",
-        help: "Pressure on boundary faces (3D) or lines (2D).",
+        help: "Force per area on boundary faces (3D) or edges (2D). A positive value pushes on the body.",
       }),
     ],
     materialLaws: [

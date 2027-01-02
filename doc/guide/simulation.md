@@ -277,6 +277,14 @@ Kratos 10.4 does not update angular velocities in implicit runs. With its usual 
 
 Timoshenko beams for small displacements have no mass in Kratos. Dynamic, eigenvalue and harmonic analyses refuse them; use **Beam small displacements (corotational)**.
 
+## Pressure on a 2D body
+
+A **Surface pressure** on the edges of a plane body is in pascals and pushes on the body when it is positive, as it does on a 3D face. The order of an edge's nodes does not matter. Kratos itself reads it as a force per length of edge whose sign depends on that order. Generate therefore multiplies the value by the **Thickness** of the body behind the edges and turns edges around in the case mesh where needed. Your own mesh is not changed.
+
+Edges of bodies with different thickness need one part per body; Generate refuses a pressure on a part that mixes them. An edge that also belongs to a contact pair is not turned, and a warning says so. A **Line load** is still in newtons per metre of edge.
+
+Cases generated before this was corrected left out the thickness, and a pressure could pull where it should push. If a 2D case with a pressure has a thickness other than 1 m, or its edges moved the wrong way, generate it and run it again. Remove any thickness or minus sign you added to the pressure to make up for it. 3D cases are not affected.
+
 ## Pressure in a linear analysis
 
 A pressure keeps the direction of the undeformed face when **Linearity** is **Linear**, as in CalculiX and in hand calculations. In a **Non-linear** analysis, a buckling analysis and a frequency analysis under load, it turns with the face.

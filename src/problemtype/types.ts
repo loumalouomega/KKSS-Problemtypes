@@ -905,6 +905,8 @@ export interface GenContext {
   partMeasures?: Record<string, import("../parser/partMeasures").Measure | null>;
   /** `partMeasures` are of the body revolved about its axis: lengths became areas. */
   revolvedMeasures?: boolean;
+  /** Under each part with a 2D pressure, the parts whose material is behind its edges. */
+  pressureBodies?: Record<string, string[]>;
   /** Condition centres and areas of the faces that carry a remote load. */
   remoteFaces?: Record<string, import("./remoteLoad").FaceQuadrature>;
   /** Id of the problemtype the context was built for. */
