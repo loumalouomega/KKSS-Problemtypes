@@ -152,7 +152,7 @@ const couplingFields: FieldSpec[] = [
     default: "average_value_based",
     group: "acceleration",
     options: [
-      { value: "average_value_based", label: "Average value" },
+      { value: "average_value_based", label: "Average value (weak coupling)" },
       { value: "linear_derivative_based", label: "Linear (from the interface velocity)" },
       { value: "none", label: "None" },
     ],
