@@ -913,8 +913,8 @@ async function awaitRunRecord(sidecarPath: string): Promise<void> {
     return;
   }
   const { sidecar } = parseRunJson(text);
-  const ending = sidecar && endingRuns.get(sidecar.runId);
-  if (ending && sidecar.endedAt === undefined && sidecar.pid !== undefined && !isPidAlive(sidecar.pid)) await ending;
+  if (!sidecar || sidecar.endedAt !== undefined || sidecar.pid === undefined || isPidAlive(sidecar.pid)) return;
+  await endingRuns.get(sidecar.runId);
 }
 
 /** Reads the sidecar and reconciles it, the same way case_status does. */
@@ -1937,7 +1937,8 @@ export async function caseConvergence(args: { meshPath: string; limit?: number; 
       file: read.file,
       supported: support.supported,
       ...(support.adapter ? { adapter: support.adapter } : {}),
-      reason: read.reason === undefined ? support.reason : read.reason.startsWith("No convergence file") ? support.reason : support.reason,
+      // A file that is there but cannot be read has a reason of its own.
+      reason: read.reason === undefined || read.reason.startsWith("No convergence file") ? support.reason : read.reason,
     };
   }
   const summary = summarizeConvergence(read.parsed, status);

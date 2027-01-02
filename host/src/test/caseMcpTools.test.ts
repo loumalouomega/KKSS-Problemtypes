@@ -766,6 +766,11 @@ test("case_convergence reports a case with no monitor file, and rejects a non-cs
   const none = (await caseConvergence({ meshPath: src })) as { available: boolean; reason: string };
   assert.equal(none.available, false);
   assert.match(none.reason, /No convergence file/);
+  // A file that cannot be read is not the same as one that is missing.
+  fs.mkdirSync(path.join(path.dirname(src), "kkss-convergence-v2.jsonl"));
+  const unreadable = (await caseConvergence({ meshPath: src })) as { available: boolean; reason: string };
+  assert.equal(unreadable.available, false);
+  assert.match(unreadable.reason, /could not be read/);
   const { src: other } = convergenceCase("converged.jsonl");
   await assert.rejects(caseConvergence({ meshPath: other, outputPath: path.join(dir, "x.txt") }), /\.csv/);
 });
@@ -1061,7 +1066,7 @@ test("material_preset_import installs a user row and it round-trips back through
 
   // Re-importing the identical file is fine; a different file with the same id
   // is the collision that would lose a hand-written row.
-  assert.doesNotReject(materialPresetImport({ path: source, workspaceDirs: [root] }));
+  await assert.doesNotReject(materialPresetImport({ path: source, workspaceDirs: [root] }));
   const other = path.join(root, "other.json");
   fs.writeFileSync(other, JSON.stringify({ id: "engine-oil-40c", name: "different", values: { DENSITY: 1 }, source: { name: "s" } }));
   await assert.rejects(materialPresetImport({ path: other, workspaceDirs: [root] }), /already exists/);
