@@ -231,6 +231,21 @@ La tracción sube las frecuencias naturales y la compresión las baja. Con **Ana
 
 Si las cargas superan la carga de pandeo, el cálculo se detiene y lo dice. En una barra de acero biarticulada de 1 m de longitud y 20 mm de canto, la primera frecuencia fue 45,8 Hz sin carga, 55,3 Hz con 30 MPa de tracción y 33,8 Hz con 30 MPa de compresión, cada una dentro del 0,3 % de la solución analítica.
 
+### Elegir el solver de autovalores
+
+Los dos solvers de **Eigensolver** dan las mismas frecuencias y formas modales. Se diferencian en dónde empiezan.
+
+| Eigensolver | Qué encuentra | Cuándo usarlo |
+|---|---|---|
+| **Eigensystem** | Los modos más bajos | Piezas con apoyos. Es la opción predeterminada. |
+| **Spectra shift-invert** | Los modos más bajos por encima de **Shift σ** | Piezas sin apoyos y modos en un intervalo que elijas |
+
+El desplazamiento es una frecuencia angular al cuadrado: en Hz es √σ / 2π. El valor predeterminado, 1, son 0,16 Hz. **Los modos por debajo se omiten sin ningún mensaje de Kratos**, así que Generate dice dónde empieza.
+
+Una pieza que nada sujeta necesita el solver desplazado. El otro devuelve ceros y `nan`, también para los modos que doblan la pieza. Lo mismo ocurre si los apoyos la dejan deslizar o girar. Una barra de acero libre de 10 × 1 × 0,8 m da 42,2 Hz con el solver desplazado, y la fórmula para una barra esbelta da 41,5 Hz.
+
+Los casos guardados con *Dense*, *Power iteration* o *Power iteration (highest)* se rechazan. Ninguno daba resultados, porque el caso omitía ajustes que Kratos necesita. Con esos ajustes, Kratos 10.4.3 sigue sin poder ejecutar el primero, devuelve una forma modal errónea con el segundo y una frecuencia errónea con el tercero.
+
 ## Respuesta sísmica
 
 Pon **Analysis** en **Earthquake (response spectrum)** para obtener los mayores movimientos, la fuerza sobre el suelo y los esfuerzos de las vigas durante un terremoto. El cálculo obtiene los modos de vibración, lee el espectro en el periodo de cada modo y combina los modos. No avanza en el tiempo.

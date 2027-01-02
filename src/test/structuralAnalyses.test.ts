@@ -86,19 +86,67 @@ test("the eigensolver, modal decomposition and mass normalization are configurab
   assert.equal(settings.eigensolver_settings.solver_type, "spectra_sym_g_eigs_shift");
   assert.equal(settings.eigensolver_settings.number_of_eigenvalues, 3);
   // The shift solver rejects a tolerance key (not in its defaults) and takes
-  // the shift instead; the dense solver accepts neither count nor tolerance.
-  assert.equal(settings.eigensolver_settings.shift, 1000000);
+  // the shift instead.
+  // The shift solver passes over every mode below the shift, so the default is
+  // below the first frequency of a part, and Generate names the limit.
+  assert.equal(settings.eigensolver_settings.shift, 1);
+  assert.ok(out.warnings.some((w) => /only frequencies above its shift, here 0\.159 Hz/.test(w)), out.warnings.join("\n"));
   assert.ok(!("tolerance" in settings.eigensolver_settings));
   const shifted = await generateCase(structural, parseMdpa(TET), stateFor({ ...eigen, eigenShift: 250000000 }), "m");
   assert.equal(JSON.parse(shifted.projectParameters).solver_settings.eigensolver_settings.shift, 250000000);
-  const dense = await generateCase(structural, parseMdpa(TET), stateFor({ solverType: "eigen_value", eigenSolver: "dense_eigensolver", eigenCount: 3 }), "m");
-  assert.deepEqual(JSON.parse(dense.projectParameters).solver_settings.eigensolver_settings, { solver_type: "dense_eigensolver", echo_level: 1 });
+  assert.ok(shifted.warnings.some((w) => /here 2520 Hz\. Lower ones are missing/.test(w)), shifted.warnings.join("\n"));
+  const plainSolver = await generateCase(structural, parseMdpa(TET), stateFor({ solverType: "eigen_value" }), "m");
+  assert.ok(!plainSolver.warnings.some((w) => /above its shift/.test(w)), plainSolver.warnings.join("\n"));
   assert.equal(settings.compute_modal_decomposition, true);
   assert.equal(settings.normalize_eigenvectors_with_mass_matrix, true);
   assert.ok(out.applications.includes("LinearSolversApplication"));
   assert.ok(out.mainScript.includes("LinearSolversApplication"));
   const plain = await generateCase(structural, parseMdpa(TET), stateFor({ solverType: "static" }), "m");
   assert.ok(!plain.applications.includes("LinearSolversApplication"));
+});
+
+test("a saved case that asks for an eigensolver without a usable result says what to choose", async () => {
+  const retired = [
+    ["dense_eigensolver", /"Dense" cannot run/],
+    ["power_iteration_eigenvalue_solver", /"Power iteration" cannot be used: .*wrong mode shape/],
+    ["power_iteration_highest_eigenvalue_solver", /far above the highest frequency/],
+  ] as const;
+  for (const [eigenSolver, why] of retired) {
+    for (const solverType of ["eigen_value", "response_spectrum"]) {
+      await assert.rejects(generateCase(structural, parseMdpa(TET), stateFor({ solverType, quakeAg: 2, eigenSolver }), "m"), (e: Error) => {
+        assert.match(e.message, why);
+        assert.match(e.message, /Choose "Eigensystem \(Spectra shift-invert\)"/);
+        assert.match(e.message, /no case files were written/);
+        return true;
+      });
+    }
+    // Other analyses do not show the choice, so an old one must not stop them.
+    await generateCase(structural, parseMdpa(TET), stateFor({ solverType: "static", eigenSolver }), "m");
+  }
+  const offered = structural.decl.sections.flatMap((x) => x.fields).find((f) => f.id === "eigenSolver")?.options?.map((o) => o.value);
+  assert.deepEqual(offered, ["eigen_eigensystem", "spectra_sym_g_eigs_shift"]);
+});
+
+test("a vibration case without supports names the eigensolver that can answer it", async () => {
+  const free = /Nothing holds the part.*choose "Spectra shift-invert"/;
+  const support = { conditionId: "displacement", smpPath: "Support", values: { value: [0, 0, 0], constrained: true } };
+  const spring = { conditionId: "spring", smpPath: "Support", values: { stiffness: [1000, 1000, 1000] } };
+  const warned = async (problem: Record<string, unknown>, more: Parameters<typeof stateFor>[1] = []) =>
+    (await generateCase(structural, parseMdpa(TET), stateFor({ solverType: "eigen_value", ...problem }, more), "m")).warnings.some((w) => free.test(w));
+  assert.equal(await warned({}), true);
+  assert.equal(await warned({}, [support]), false);
+  assert.equal(await warned({}, [spring]), false);
+  assert.equal(await warned({ eigenSolver: "spectra_sym_g_eigs_shift" }), false);
+  assert.equal(await warned({ solverType: "static" }), false);
+});
+
+test("the modes of a harmonic analysis come from the solver that misses none, whatever an old case says", async () => {
+  for (const eigenSolver of ["eigen_eigensystem", "spectra_sym_g_eigs_shift", "dense_eigensolver", "power_iteration_eigenvalue_solver", "power_iteration_highest_eigenvalue_solver"]) {
+    const out = await generateCase(structural, parseMdpa(TET), stateFor({ solverType: "harmonic_analysis", harmonicType: "modal", eigenSolver }, [pointLoad]), "m");
+    const settings = JSON.parse(out.projectParameters).stages.eigen.stage_settings.solver_settings.eigensolver_settings;
+    assert.equal(settings.solver_type, "eigen_eigensystem");
+    assert.equal(settings.number_of_eigenvalues, 20);
+  }
 });
 
 test("harmonic modal superposes the eigenmodes for the regular loads", async () => {

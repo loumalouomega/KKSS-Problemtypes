@@ -44,8 +44,8 @@ Generated from the built-in `ProblemtypeDeclaration`; run `npm run docs:referenc
 | `eigenCount` | Number of eigenvalues | int | `5` |  |  |
 | `eigenMaxIteration` | Max iterations | int | `1000` |  |  |
 | `eigenTolerance` | Tolerance | number | `0.000001` |  |  |
-| `eigenSolver` | Eigensolver | enum | `"eigen_eigensystem"` |  | eigen_eigensystem, spectra_sym_g_eigs_shift, dense_eigensolver, power_iteration_eigenvalue_solver, power_iteration_highest_eigenvalue_solver |
-| `eigenShift` | Shift σ (ω² units) | number | `1000000` |  |  |
+| `eigenSolver` | Eigensolver | enum | `"eigen_eigensystem"` |  | eigen_eigensystem, spectra_sym_g_eigs_shift |
+| `eigenShift` | Shift σ (ω² units) | number | `1` |  |  |
 | `eigenModalDecomposition` | Compute modal decomposition | bool | `false` |  |  |
 | `eigenNormalizeEigenvectors` | Normalize eigenvectors with mass matrix | bool | `false` |  |  |
 | `linearSolver` | Solver | enum | `"automatic"` |  | automatic, LinearSolversApplication.sparse_lu, cg, bicgstab, amgcl |

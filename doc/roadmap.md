@@ -20,6 +20,8 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 
 **Delivered (129).** [Beam sections from dimensions](./guide/simulation.md#beam-section-preview) now follow the member axes in the integrated 3D view. The CAD frame regression covers a rolled rectangular tube split into two elements. Custom inertia-only sections still need an outline for an exact preview.
 
+**Delivered.** [Eigenvalue solvers](./guide/simulation.md#choosing-the-eigenvalue-solver): three of the five choices never gave a result and are gone. *Dense* and both *Power iteration* choices were run with the settings they lacked: the first cannot run on a mesh, the second returns a wrong mode shape and the third a wrong frequency. The shifted solver started at 159 Hz and left out every lower mode without a message; it now starts at 0.16 Hz, and Generate names the limit. A part without supports is pointed to it. Item `eigen` of `verify-structural` compares both solvers.
+
 **Delivered (154).** [Frequencies of a part under load](./guide/simulation.md#frequencies-of-a-part-under-load): an eigenvalue case can include the effect of its loads. A pinned steel beam gives 45.8, 55.3 and 33.8 Hz without load, under 30 MPa of tension and under 30 MPa of compression, each within 0.3 % of the closed form. Loads above the buckling load are reported instead of a frequency.
 
 **Delivered (135).** [Resistive heating](./guide/simulation.md#resistive-heating): a thermal case can carry a direct current through its conductors, with a resistance that depends on temperature. FreeCAD's heated wire gives 351.09 K after 50 s, as calculated by hand.
@@ -83,14 +85,6 @@ The [standalone fluid strategy](./guide/simulation.md#vectorized-cfd-on-gpu-or-c
 **Plan.** Apply an outlet pressure as a load on the faces, if a core condition takes one. Cut the mesh, with the reason, in the other flow problemtypes. Solve fluid-structure cases on hexahedra where the formulation has them.
 
 **Done when:** the channel with an outlet at 5 Pa keeps its hexahedra, and a turbulent case on hexahedra runs on tetrahedra with a warning.
-
-### Eigenvalue solvers that never run — S
-
-**Now.** The vibration analysis offers five eigenvalue solvers. In Kratos 10.4.3 only the first two run. **Dense** stops because it takes dense matrices only, and both **Power iteration** choices stop because the case leaves out their `linear_solver_settings`.
-
-**Plan.** Write the missing settings and compare the lowest and the highest frequency with the first solver. Remove **Dense**, and say so when a saved case asks for it.
-
-**Done when:** every solver in the list gives the frequencies of the same bar.
 
 ### Long time steps in transient heat cases — S
 

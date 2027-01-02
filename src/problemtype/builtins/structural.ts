@@ -24,6 +24,7 @@ import { isTableValue, parseTableText } from "../caseTables";
 import { Assignment, ConditionSpec, FieldSpec, GenContext, JsonObject, JsonValue, MeshNamingEntry, SectionSpec, VisibleRule } from "../types";
 import { siblingPathFor } from "../emitLoadConditions";
 import { withEarthquake } from "../earthquake";
+import { DEFAULT_SHIFT, EIGEN_SOLVERS, eigenSolverSettings } from "../eigenSolver";
 import { withStabilityAnalyses } from "../stability";
 import {
   INITIAL,
@@ -528,16 +529,10 @@ export const STRUCTURAL_PROBLEM_SECTION: SectionSpec = {
       default: "eigen_eigensystem",
       group: "eigen",
       visibleWhen: EIGEN,
-      options: [
-        { value: "eigen_eigensystem", label: "Eigensystem (Spectra shift-invert)" },
-        { value: "spectra_sym_g_eigs_shift", label: "Spectra shift-invert" },
-        { value: "dense_eigensolver", label: "Dense" },
-        { value: "power_iteration_eigenvalue_solver", label: "Power iteration" },
-        { value: "power_iteration_highest_eigenvalue_solver", label: "Power iteration (highest)" },
-      ],
-      help: "All but the dense solver need LinearSolversApplication, which the driver then requires.",
+      options: EIGEN_SOLVERS,
+      help: "Both need LinearSolversApplication, which the driver then requires.",
     },
-    { id: "eigenShift", label: "Shift σ (ω² units)", type: "number", default: 1000000, min: 0, group: "eigen", visibleWhen: { field: "eigenSolver", equals: "spectra_sym_g_eigs_shift" }, help: "Shift-invert shift for the Spectra shift solver, in eigenvalue (ω²) units. Keep it well below the first elastic eigenvalue; a free-free body needs σ > 0 because its stiffness is singular at σ = 0." },
+    { id: "eigenShift", label: "Shift σ (ω² units)", type: "number", default: DEFAULT_SHIFT, min: 0, group: "eigen", visibleWhen: { field: "eigenSolver", equals: "spectra_sym_g_eigs_shift" }, help: "Only frequencies above the shift are found. In Hz it is √σ / 2π: 1 is 0.16 Hz, 1000000 is 159 Hz. A body without supports needs σ > 0; its rigid movements are then left out." },
     { id: "eigenModalDecomposition", label: "Compute modal decomposition", type: "bool", default: false, group: "eigen", visibleWhen: EIGEN },
     { id: "eigenNormalizeEigenvectors", label: "Normalize eigenvectors with mass matrix", type: "bool", default: false, group: "eigen", visibleWhen: EIGEN },
     ...linearSolverFields("linear", [MULTIGRID_OPTION]).map((f) => ({ ...f, visibleWhen: f.visibleWhen ? [NOT_EIGEN, f.visibleWhen as never] : NOT_EIGEN })),
@@ -1194,30 +1189,7 @@ export const structural = defineProblemtype(
       if (form?.strain) settings.strain_dofs = true;
       if (form?.volumetricStrain) settings.volumetric_strain_dofs = true;
       if (eigen) {
-        // Per-solver keys: Kratos validates eigensolver_settings against each
-        // solver's defaults and rejects unknown keys outright. The dense
-        // solver accepts only solver_type/echo_level; the shift solver
-        // rejects tolerance but takes the shift; the iterative solvers take
-        // the full set. (Verified against LinearSolversApplication 10.4.3.)
-        const eigenSolver = asStr(v.eigenSolver, "eigen_eigensystem");
-        settings.eigensolver_settings =
-          eigenSolver === "dense_eigensolver"
-            ? { solver_type: eigenSolver, echo_level: 1 }
-            : eigenSolver === "spectra_sym_g_eigs_shift"
-              ? {
-                  solver_type: eigenSolver,
-                  max_iteration: asNum(v.eigenMaxIteration, 1000),
-                  number_of_eigenvalues: asNum(v.eigenCount, 5),
-                  echo_level: 1,
-                  shift: asNum(v.eigenShift, 1000000),
-                }
-              : {
-                  solver_type: eigenSolver,
-                  max_iteration: asNum(v.eigenMaxIteration, 1000),
-                  tolerance: asNum(v.eigenTolerance, 1e-6),
-                  number_of_eigenvalues: asNum(v.eigenCount, 5),
-                  echo_level: 1,
-                };
+        settings.eigensolver_settings = eigenSolverSettings(v);
         settings.compute_modal_decomposition = asBool(v.eigenModalDecomposition, false);
         settings.normalize_eigenvectors_with_mass_matrix = asBool(v.eigenNormalizeEigenvectors, false);
         // The elimination builder takes tied nodes out of the system, but the

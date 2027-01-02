@@ -237,6 +237,21 @@ Tension raises natural frequencies and compression lowers them. With **Analysis*
 
 If the loads are above the buckling load, the run stops and says so. On a pinned steel bar 1 m long and 20 mm deep the first frequency came out at 45.8 Hz without load, 55.3 Hz under 30 MPa of tension and 33.8 Hz under 30 MPa of compression, each within 0.3 % of the closed form.
 
+### Choosing the eigenvalue solver
+
+Both solvers of **Eigensolver** give the same frequencies and mode shapes. They differ in where they start.
+
+| Eigensolver | What it finds | When to use it |
+|---|---|---|
+| **Eigensystem** | The lowest modes | Parts with supports. This is the default. |
+| **Spectra shift-invert** | The lowest modes above **Shift σ** | Parts without supports, and modes in a range you choose |
+
+The shift is a squared angular frequency: in Hz it is √σ / 2π. The default of 1 is 0.16 Hz. **Modes below the shift are left out without a message from Kratos**, so Generate says where it starts.
+
+A part that nothing holds needs the shifted solver. The other one returns zeros and `nan` for it, also for the modes that bend the part. The same happens to a part that its supports let slide or turn. A free steel bar of 10 × 1 × 0.8 m gives 42.2 Hz with the shifted solver, where the formula for a slender bar gives 41.5 Hz.
+
+Cases saved with *Dense*, *Power iteration* or *Power iteration (highest)* are refused. None of them gave a result, because the case left out settings that Kratos needs. With those settings, Kratos 10.4.3 still cannot run the first, returns a wrong mode shape with the second and a wrong frequency with the third.
+
 ## Earthquake response
 
 Set **Analysis** to **Earthquake (response spectrum)** to get the largest movements, the force on the ground and the forces in beams during an earthquake. The run finds the vibration modes, reads the spectrum at the period of each mode and combines the modes. Nothing is stepped through time.
