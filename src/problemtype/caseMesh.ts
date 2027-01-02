@@ -32,7 +32,7 @@ import { addInterfacePointLoads } from "./interfacePointLoad";
 import { emitLoadConditions, LoadEmitRequest } from "./emitLoadConditions";
 import { discreteEmitRequests, emitDiscreteConditions, emitKinematicConstraints } from "./emitDiscreteConditions";
 import { CONTACT_LAYER_CONDITION, emitContactLayers, type ContactLayerRequest } from "./emitContactLayer";
-import { splitToSimplices } from "./simplexCaseMesh";
+import { splitFacesOf, splitToSimplices } from "./simplexCaseMesh";
 import { flowCells, flowNaming } from "./flowCells";
 import { tieHangingNodes } from "./hangingTies";
 import { splitMaterialInterfaces, type MaterialInterfaceRequest } from "./emitMaterialInterfaces";
@@ -132,7 +132,7 @@ function negateCaseFields(
  * Throws the Generate refusal for blocks the resolved naming cannot name, one
  * bullet per block, so preflight reports each as its own error finding.
  */
-function refuseMesh(problems: MeshAdaptProblem[], domain?: string): void {
+function refuseMesh(problems: Pick<MeshAdaptProblem, "message">[], domain?: string): void {
   if (problems.length === 0) return;
   const bullets = problems.map((p) => (domain ? `Domain "${domain}": ${p.message}` : p.message));
   throw new Error(
@@ -575,6 +575,18 @@ function withoutRefineRecords(model: MdpaModel): MdpaModel {
   return fields.length < model.fields.length ? { ...model, fields } : model;
 }
 
+/** Parts of a coupling interface whose faces have nodes in the middle of their edges. */
+function curvedFaces(model: MdpaModel, paths: readonly string[], domainSize: 2 | 3): { message: string }[] {
+  const linear = domainSize === 2 ? [2] : [3, 4];
+  return paths.flatMap((path) => {
+    const own = new Set(findSubModelPart(model, path)?.conditionIds ?? []);
+    const block = model.blocks.find((b) => b.kind === "Conditions" && !linear.includes(b.stride) && b.entityIds.some((id) => own.has(id)));
+    return block ? [{ message: `The coupling interface "${path}" has faces with ${block.stride} nodes, and Kratos copies them with ${linear[0]} nodes only. Mesh this body with linear cells.` }] : [];
+  });
+}
+
+const cutWarning = (cells: number, why: string): string => `The case mesh cuts ${cells} elements into triangles or tetrahedra, because ${why}. The source mesh is unchanged.`;
+
 /**
  * Plans the case mesh for a source mesh of stem `stem`.
  *
@@ -616,7 +628,7 @@ export function planCaseMesh(
   const simplices = decl.caseMeshSimplices || flow.cut ? splitToSimplices(adapted.model) : { model: adapted.model, cells: 0 };
   if (simplices.cells > 0) {
     const why = flow.cut ?? "Kratos integrates its other diffusion elements at one point and can then return wrong values";
-    warnings.push(`The case mesh cuts ${simplices.cells} elements into triangles or tetrahedra, because ${why}. The source mesh is unchanged.`);
+    warnings.push(cutWarning(simplices.cells, why));
   }
   const emitted = emitLoads(simplices.model, decl, values, state.assignments, domainSize);
   warnings.push(...emitted.warnings);
@@ -712,7 +724,11 @@ export function planCaseMesh(
       if (!slice) {
         warnings.push(`Domain "${d.label}": none of its assigned SubModelParts exist in the mesh, so its mesh file is empty.`);
       }
-      const base = slice ?? { ...model, nodeCount: 0, nodeIds: new Int32Array(0), coords: new Float32Array(0), blocks: [], subModelParts: [], fields: [] };
+      const source = slice ?? { ...model, nodeCount: 0, nodeIds: new Int32Array(0), coords: new Float32Array(0), blocks: [], subModelParts: [], fields: [] };
+      const why = flowCells(decl, values, own, source, domainSize, d.id).cut;
+      const whole = why ? splitToSimplices(source) : { model: source, cells: 0 };
+      if (whole.cells > 0) warnings.push(`${d.label}: ${cutWarning(whole.cells, why as string)}`);
+      const base = whole.model;
       const naming = resolveMeshNaming({ ...decl, meshNaming: d.meshNaming ?? decl.meshNaming }, values, domainSize);
       const renamed = adaptMeshNames(base, naming, domainSize);
       refuseMesh(renamed.problems, d.label);
@@ -732,6 +748,11 @@ export function planCaseMesh(
         const applied = addInterfacePointLoads(domainModel, paths, domainSize);
         domainModel = applied.model;
         warnings.push(...applied.warnings.map((w) => `${d.label}: ${w}`));
+      }
+      if (d.triangleInterface) {
+        const on = own.filter((a) => a.conditionId === d.triangleInterface!.conditionId).map((a) => a.smpPath);
+        refuseMesh(curvedFaces(domainModel, on, domainSize), d.label);
+        if (domainSize === 3) domainModel = splitFacesOf(domainModel, on);
       }
       if (d.caseMeshSplitMaterials) {
         const materials = state.materials.filter((m) => domainOfLaw(decl, m.lawId)?.id === d.id);

@@ -25,7 +25,7 @@ import type { JsonObject, JsonValue } from "./types";
 
 export const FLOW_BOUNDARIES_MODULE = "kkss_flow_boundaries";
 
-const APPLICATIONS = new Set(["KratosMultiphysics.FluidDynamicsApplication", "KratosMultiphysics.RANSApplication"]);
+const APPLICATIONS = new Set(["KratosMultiphysics.FluidDynamicsApplication", "KratosMultiphysics.RANSApplication", "KratosMultiphysics.ShallowWaterApplication"]);
 const SLIDING = new Set(["apply_slip_process", "apply_wall_law_process", "apply_wall_function_process", "compressible_slip_wall_process"]);
 
 const isObject = (v: unknown): v is JsonObject => typeof v === "object" && v !== null && !Array.isArray(v);

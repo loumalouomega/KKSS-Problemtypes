@@ -83,7 +83,10 @@ def solver_settings(values, ctx):
         settings["shock_capturing_type"] = values["shockCapturing"]
     if solver != "wave_solver":
         settings["shock_capturing_factor"] = values["shockCapturingFactor"]
-    # The scheme's own parameter, written flat like GiD does.
+    # The stabilized solver only has BDF, and takes no name for it.
+    own = {"boussinesq_solver": ("Adams-Moulton", "Adams-Moulton"), "wave_solver": ("cn", "crank_nicolson")}.get(solver)
+    if own:
+        settings["time_integration_scheme"] = own[1] if scheme == own[0] else "bdf"
     if scheme in ("bdf", "Adams-Moulton"):
         settings["time_integration_order"] = values["timeIntegrationOrder"]
     linear = _linear_solver(values)

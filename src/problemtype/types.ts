@@ -413,6 +413,8 @@ export interface DomainSpec {
    * the interface part itself.
    */
   pointLoadInterface?: { conditionId: string };
+  /** The solver copies the faces of this condition as triangles (as lines in 2D): four-node faces are cut, and curved ones are refused. */
+  triangleInterface?: { conditionId: string };
   /** `caseMeshSplitMaterials` for this domain's own mesh file. */
   caseMeshSplitMaterials?: boolean;
   /** The domain's solver reads the declaration's `splitMeshFiles` instead of one mesh file. */

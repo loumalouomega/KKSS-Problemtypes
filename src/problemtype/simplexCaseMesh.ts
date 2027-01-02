@@ -24,6 +24,7 @@ import type { EntityBlock, EntityKind, FieldData, MdpaModel, SubModelPart } from
 import { VtkCellType as C } from "../parser/geometryMap";
 import { writeHangingNodes, type HangingNode } from "../parser/hangingNodes";
 import { knownTies, keyOf } from "../parser/refineTied";
+import { findSubModelPart } from "../parser/subModelPartExtract";
 import { hangingNodes } from "./hangingTies";
 
 const FACES: Partial<Record<number, number[][]>> = {
@@ -94,7 +95,33 @@ function tiesOnCutFaces(model: MdpaModel, nodes: HangingNode[], rank: Rank): Han
 
 const KIND_OF: Record<Exclude<FieldData["kind"], "Nodal">, EntityKind> = { Elemental: "Elements", Conditional: "Conditions" };
 
-export function splitToSimplices(model: MdpaModel): { model: MdpaModel; cells: number } {
+/** The rows of a block for which `keep` holds. */
+function rowsOf(block: EntityBlock, keep: (id: number) => boolean): EntityBlock {
+  const at = Array.from(block.entityIds.keys()).filter((c) => keep(block.entityIds[c]));
+  return {
+    ...block,
+    count: at.length,
+    entityIds: Int32Array.from(at, (c) => block.entityIds[c]),
+    ...(block.propertyIds ? { propertyIds: Int32Array.from(at, (c) => block.propertyIds![c]) } : {}),
+    connectivity: Int32Array.from(at.flatMap((c) => Array.from(block.connectivity.subarray(c * block.stride, (c + 1) * block.stride)))),
+  };
+}
+
+/** The faces of `paths` with four nodes as triangles. The cells and all other faces stay. */
+export function splitFacesOf(model: MdpaModel, paths: readonly string[]): MdpaModel {
+  const own = new Set(paths.flatMap((path) => Array.from(findSubModelPart(model, path)?.conditionIds ?? [])));
+  const cutting = new Set<EntityBlock>();
+  const blocks = model.blocks.flatMap((block) => {
+    if (block.kind !== "Conditions" || block.vtkCellType !== C.QUAD || !block.entityIds.some((id) => own.has(id))) return [block];
+    const [faces, rest] = [rowsOf(block, (id) => own.has(id)), rowsOf(block, (id) => !own.has(id))];
+    cutting.add(faces);
+    return rest.count > 0 ? [faces, rest] : [faces];
+  });
+  return splitToSimplices({ ...model, blocks }, (block) => cutting.has(block)).model;
+}
+
+/** Cuts the cells and faces of every block, or of those that `chosen` names. */
+export function splitToSimplices(model: MdpaModel, chosen: (block: EntityBlock) => boolean = () => true): { model: MdpaModel; cells: number } {
   const children: Record<EntityKind, Map<number, number[]>> = { Elements: new Map(), Conditions: new Map(), Geometries: new Map() };
   let nextId = 0;
   for (const block of model.blocks) for (const id of block.entityIds) nextId = Math.max(nextId, id);
@@ -104,7 +131,7 @@ export function splitToSimplices(model: MdpaModel): { model: MdpaModel; cells: n
   const slaves = new Set(hanging.map((n) => n.node));
   const rank: Rank = slaves.size > 0 ? (id) => (slaves.has(id) ? id + top : id) : (id) => id;
   const blocks = model.blocks.map((block): EntityBlock => {
-    if (block.vtkCellType !== C.QUAD && !FACES[block.vtkCellType as number]) return block;
+    if (!chosen(block) || (block.vtkCellType !== C.QUAD && !FACES[block.vtkCellType as number])) return block;
     const rows: number[][] = [];
     const ids: number[] = [];
     const properties: number[] = [];

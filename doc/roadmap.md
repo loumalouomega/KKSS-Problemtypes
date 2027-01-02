@@ -8,6 +8,8 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 |---|---|---|---|---|
 | 122 | 2 | Supports in rotated or cylindrical axes | M | Delivered for Z axes and slopes, more cases open |
 
+**Delivered.** [Hexahedra in the other flow cases](./guide/simulation.md#hexahedra-in-flow-cases): turbulent, two-fluid, embedded, free-surface, potential, reduced-order and coupled cases are cut into tetrahedra with the reason, where they stopped before. A plate under a channel carries its load within 1.2 % on hexahedra with both coupled problemtypes. The check of [shallow water](./guide/simulation.md#shallow-water) on quadrilaterals found that waves with slip walls grew without limit, that every case with an imposed flow stopped, and that an imposed level was taken for a depth. Families `hexahedra-*` and `shallow-water` of `verify-fluid` cover all of it.
+
 **Delivered.** [Hexahedra in flow cases](./guide/simulation.md#hexahedra-in-flow-cases) run where Kratos has the element, and are cut into tetrahedra with the reason where it has not; before, every such case stopped when Kratos read it. Other faults in earlier cases came up with it. Slip walls carried the shear of the flow, which spoiled slow flow. Formulas with `log`, `-x^2` or `a^b^c` meant something else in Kratos than in the form's plot. The force on a wall read zero with the fractional step, and half with the elements that integrate in time themselves, also as the load on a structure. The weakly compressible, axisymmetric and P2-P1 elements stopped with the default time scheme, and **Embedded Fluid** dropped its monitors without saying so.
 
 **Delivered.** [The force on a wall](./guide/simulation.md#forces-on-a-wall) in the remaining flow cases: Stokes, weakly compressible, axisymmetric, embedded and two-fluid flow give 1.25 N within 3 % in the channel of `verify-fluid`, also in a channel turned by 30 degrees. The half that was missing went to the slip sides beside the wall. The checks found more faults [where boundaries meet](./guide/simulation.md#where-boundaries-meet). Flow leaked out between slip walls in several parts, which is how every wind tunnel is set up. A structure carried the load of the fluid twice in 3D fluid-structure interaction, and the load of the step before with weak coupling. P2-P1 never started. A [pressure at an outlet](./guide/simulation.md#pressure-at-an-outlet) came out wrong with the fractional step, the axisymmetric element and turbulent flow, which Generate refuses now, and a hydrostatic outlet stopped most elements. **Two Fluids** never started on Kratos 10.4.3, which asks for that solver under a wrong name; the case supplies the name now. **Open:** the force in the turbulent fractional step, which Kratos does not compute.
@@ -86,13 +88,21 @@ The fractional step cannot be checked in this way. In seven channel and obstacle
 
 **Done when:** the channel of `verify-fluid` with an outlet at 20 Pa passes with the fractional step, and a turbulent channel gives the same speeds with its outlet at 20 Pa as at 0 Pa.
 
-### More flow cases on hexahedra — M
+### Outlet pressure on hexahedra — S
 
-**Now.** [Hexahedra](./guide/simulation.md#hexahedra-in-flow-cases) are cut into tetrahedra for an outlet pressure other than zero and for wall laws, because Kratos' wall condition has no faces with four nodes. Turbulent, buoyancy, embedded, two-fluid and coupled cases do not cut them, and stop when Kratos reads the mesh.
+**Now.** A flow mesh of [hexahedra](./guide/simulation.md#hexahedra-in-flow-cases) is cut into tetrahedra when an outlet has a pressure other than zero, or a wall law is assigned, because Kratos' wall condition has no faces with four nodes.
 
-**Plan.** Apply an outlet pressure as a load on the faces, if a core condition takes one. Cut the mesh, with the reason, in the other flow problemtypes. Solve fluid-structure cases on hexahedra where the formulation has them.
+**Plan.** Apply the outlet pressure as a load on the faces, if a core condition takes one. Wall laws stay on tetrahedra.
 
-**Done when:** the channel with an outlet at 5 Pa keeps its hexahedra, and a turbulent case on hexahedra runs on tetrahedra with a warning.
+**Done when:** the channel with an outlet at 5 Pa keeps its hexahedra.
+
+### Dispersive waves against sloping walls — S
+
+**Now.** [Dispersive waves](./guide/simulation.md#shallow-water) need walls along x or y. Kratos sets the dispersion across a wall to zero only for a velocity component that is held, and a sloping wall ties the two components together.
+
+**Plan.** Report it to Kratos with the basin of `verify-fluid`. Check whether a pass over the nodes between the iterations can do the same without a changed Kratos.
+
+**Done when:** the wave in the basin turned by 30 degrees arrives on time with the Boussinesq solver.
 
 ### 122. Supports in rotated or cylindrical axes — M
 

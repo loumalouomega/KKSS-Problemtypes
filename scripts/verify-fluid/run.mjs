@@ -28,10 +28,10 @@
 // benchmarks. The wind-tunnel sphere family additionally proves the tunnel
 // mesh the wizard builds reads in the solver with its named parts.
 //
-// Four groups do compare with an exact answer: `hexahedra-*` (a channel: speed,
+// Five groups do compare with an exact answer: `hexahedra-*` (a channel: speed,
 // pressure and wall force), `edges-*` (the same where boundaries meet, with the
 // force on the wall or on a structure), `slip-*` (a bend with one wall without
-// friction) and `formulas` (the same value in Kratos as in the form). `balance`
+// friction), `shallow-water` (`shallowWater.mjs`) and `formulas` (the same value in Kratos as in the form). `balance`
 // cuts linear solvers off and expects the run to stop.
 
 import { createRequire } from "node:module";
@@ -40,6 +40,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { checkShallowWater, stepOf } from "./shallowWater.mjs";
 
 const require = createRequire(import.meta.url);
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -382,14 +383,14 @@ const CHANNEL = { length: 2, width: 0.5, cells: [8, 16, 2], viscosity: 1, from: 
 // With `deep`, the top of the outlet lies 1 m under the surface of a fluid of 1 kg/m³.
 const GRAVITY = 9.81;
 
-function channelMeshText({ tilt = 0, tetrahedra = 0, distance, split = false, plate = false } = {}) {
+function channelMeshText({ tilt = 0, tetrahedra = 0, distance, split = false, plate = false, oneWall = plate } = {}) {
   const [nx, ny, nz] = CHANNEL.cells;
   const id = (i, j, k) => 1 + i + (nx + 1) * (j + (ny + 1) * k);
   const turn = ([n, x, y, z]) => [n, x * Math.cos(tilt) - y * Math.sin(tilt), x * Math.sin(tilt) + y * Math.cos(tilt), z];
   const nodes = [];
   const cells = [];
   const plateCells = [];
-  const faces = { Inlet: [], Outlet: [], Wall: [], ...(plate ? { PlateTop: [], PlateBottom: [] } : { WallEnds: [] }), Slip: [], ...(split ? { Side: [] } : {}) };
+  const faces = { Inlet: [], Outlet: [], Wall: [], ...(plate ? { PlateTop: [], PlateBottom: [] } : {}), ...(oneWall ? {} : { WallEnds: [] }), Slip: [], ...(split ? { Side: [] } : {}) };
   for (let k = 0; k <= nz; k++) for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) nodes.push([id(i, j, k), (i / nx) * CHANNEL.length, j / ny, (k / nz) * CHANNEL.width]);
   for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     const c = [id(i, j, k), id(i + 1, j, k), id(i + 1, j + 1, k), id(i, j + 1, k), id(i, j, k + 1), id(i + 1, j, k + 1), id(i + 1, j + 1, k + 1), id(i, j + 1, k + 1)];
@@ -398,7 +399,7 @@ function channelMeshText({ tilt = 0, tetrahedra = 0, distance, split = false, pl
     if (i === 0) face("Inlet", [0, 4, 7, 3]);
     if (i === nx - 1) face("Outlet", [1, 2, 6, 5]);
     const x = ((i + 0.5) / nx) * CHANNEL.length;
-    if (j === 0) face(plate || (x > CHANNEL.from && x < CHANNEL.to) ? "Wall" : "WallEnds", [0, 1, 5, 4]);
+    if (j === 0) face(oneWall || (x > CHANNEL.from && x < CHANNEL.to) ? "Wall" : "WallEnds", [0, 1, 5, 4]);
     if (j === ny - 1) face("Slip", [3, 7, 6, 2]);
     if (k === 0) face(split ? "Side" : "Slip", [0, 3, 2, 1]);
     if (k === nz - 1) face(split ? "Side" : "Slip", [4, 5, 6, 7]);
@@ -680,7 +681,7 @@ async function checkPipe({ caseDir }) {
 
 // --- a plate under the channel ---------------------------------------------------------------
 /** The load on the plate is the pressure on it, 20 Pa from the outlet and 2 μ per metre on top, over 1 m². */
-async function checkPlate(python, root) {
+async function checkPlate(python, root, tetrahedra = 1) {
   const { caseGenerate } = out("mcp/caseTools.js");
   const { fsi } = out("problemtype/builtins/fsi.js");
   const { cosim } = out("problemtype/builtins/cosim.js");
@@ -694,7 +695,7 @@ async function checkPlate(python, root) {
   ]) {
     const dir = path.join(root, name.replace(/\W+/g, "-")), meshPath = path.join(dir, "case.mdpa");
     fs.mkdirSync(dir);
-    fs.writeFileSync(meshPath, channelMeshText({ tetrahedra: 1, split: true, plate: true }));
+    fs.writeFileSync(meshPath, channelMeshText({ tetrahedra, split: true, plate: true }));
     const s = defaultCaseState(runtime.decl);
     Object.assign(s.values[group], { startTime: 0, endTime: 5, ...values });
     Object.assign(s.values.fluid, { f_timeStepMode: "fixed", f_timeStep: 0.5, f_relVelTol: 1e-6, f_relPresTol: 1e-6, ...fluidValues });
@@ -717,7 +718,7 @@ async function checkPlate(python, root) {
     const reply = spawnSync(python, [driver], { cwd: dir, encoding: "utf8", maxBuffer: 1 << 28 });
     if (reply.status !== 0) throw new Error(`${name} stopped: ${`${reply.stdout}\n${reply.stderr}`.trim().split("\n").slice(-3).join(" ").slice(-400)}`);
     const results = fs.readdirSync(path.join(dir, "vtk_output")).filter((f) => /^Structure.*\.vtk$/.test(f));
-    const last = results.sort((a, b) => Number(/(\d+)\.vtk$/.exec(a)[1]) - Number(/(\d+)\.vtk$/.exec(b)[1])).pop();
+    const last = results.sort((a, b) => stepOf(a) - stepOf(b)).pop();
     const model = await parseMeshFile(path.join(dir, "vtk_output", last));
     const reaction = valuesById(nodalField(model, "REACTION"));
     const load = Array.from(model.nodeIds).reduce((sum, n, i) => (model.coords[3 * i + 1] < -0.199 ? sum + reaction.get(n)[1] : sum), 0);
@@ -725,7 +726,7 @@ async function checkPlate(python, root) {
     if (!moves) continue;
     // The plate moves by half a millimetre, and the fluid has to end every step where the plate is.
     for (const file of results) {
-      const plate = await parseMeshFile(path.join(dir, "vtk_output", file)), step = /(\d+)\.vtk$/.exec(file)[1];
+      const plate = await parseMeshFile(path.join(dir, "vtk_output", file)), step = stepOf(file);
       const fluid = await parseMeshFile(path.join(dir, "vtk_output", fs.readdirSync(path.join(dir, "vtk_output")).find((f) => f.startsWith("Fluid") && f.endsWith(`_${step}.vtk`))));
       const motion = (model, field) => {
         const of = valuesById(nodalField(model, field));
@@ -816,7 +817,7 @@ async function checkBalance(python, root) {
 }
 
 /** A steady RANS channel case on the 2-tetra box (Walls is the wall-function part). */
-function ransState(model, { assignments, mesh = "box" } = {}) {
+function ransState(model, { assignments, wall = "Walls" } = {}) {
   const s = defaultCaseState(rans.decl);
   Object.assign(s.values.problem, {
     flowSolver: "monolithic",
@@ -844,9 +845,29 @@ function ransState(model, { assignments, mesh = "box" } = {}) {
   ];
   s.materials = [
     { smpPath: "Parts", lawId: "rans_newtonian_3d", values: {} },
-    { smpPath: "Walls", lawId: "rans_wall", values: {} },
+    { smpPath: wall, lawId: "rans_wall", values: {} },
   ];
   return s;
+}
+
+/** No closed form here: the mesh is cut, and the flow through every section is the one at the inlet. */
+async function checkTurbulentChannel({ caseDir }) {
+  const used = JSON.parse(fs.readFileSync(path.join(caseDir, "ProjectParameters.json"), "utf8")).solver_settings.model_import_settings.input_filename;
+  if (/Begin Elements \w+3D8N/.test(fs.readFileSync(path.join(caseDir, `${used}.mdpa`), "utf8"))) throw new Error("the case mesh keeps its hexahedra");
+  const { model } = await readLatest(caseDir);
+  const velocity = valuesById(nodalField(model, "VELOCITY"));
+  const through = new Map();
+  for (let i = 0; i < model.nodeIds.length; i++) {
+    const [x, y, z] = model.coords.slice(3 * i, 3 * i + 3), at = x.toFixed(4);
+    const share = (y < 1e-6 || y > 1 - 1e-6 ? 0.5 : 1) * (z < 1e-6 || z > CHANNEL.width - 1e-6 ? 0.5 : 1);
+    const [flow, area] = through.get(at) ?? [0, 0];
+    through.set(at, [flow + share * velocity.get(model.nodeIds[i])[0], area + share]);
+  }
+  const speeds = [...through.entries()].sort((a, b) => a[0] - b[0]).map(([, [flow, area]]) => flow / area);
+  const off = Math.max(...speeds.map((u) => Math.abs(u / speeds[0] - 1)));
+  const text = `the flow through ${speeds.length} sections is within ${(100 * off).toFixed(2)} % of ${speeds[0].toFixed(3)} m/s`;
+  if (!(speeds[0] > 0.5 && off <= 0.03)) throw new Error(text);
+  return text;
 }
 
 /** Fluid periodic channel: the y = 0 face is the slave of y = 1, the core periodic process. */
@@ -1116,15 +1137,32 @@ const FAMILIES = [
     { id: "dvms", keeps: false, describe: "Dynamic VMS, which has no hexahedron", problem: { elementType: "dvms" } },
     { id: "fractional", keeps: false, describe: "fractional step, which has no hexahedron", problem: { strategy: "fractional_step" } },
     { id: "pressure", keeps: false, describe: "an outlet at 5 Pa, which needs the wall condition", outlet: 5 },
-  ].map((c) => ({
+    { id: "embedded", keeps: false, describe: "Embedded Fluid, far from its body", decl: embeddedFluid.decl, distance: 1 },
+    { id: "two-fluids", keeps: false, describe: "Two Fluids with the same fluid twice", decl: twoFluids.decl, distance: 1, phases: true },
+  ].map(({ distance, ...c }) => ({
     id: `hexahedra-${c.id}`,
     apps: ["FluidDynamicsApplication"],
-    problemtype: "fluid",
+    problemtype: c.decl?.id ?? "fluid",
     describe: `hexahedra in a channel, ${c.describe}: ${c.keeps ? "kept" : "cut into tetrahedra"}, exact profile and pressure${c.force === false ? "" : ", and the force on the wall"}`,
-    mesh: () => channelMeshText(),
+    mesh: () => channelMeshText({ distance }),
     state: () => channelState(c),
     check: (fam, run) => checkChannel(c, run),
   })),
+  {
+    id: "hexahedra-rans",
+    apps: ["FluidDynamicsApplication", "RANSApplication"],
+    problemtype: "rans",
+    describe: "hexahedra in a turbulent channel (k-epsilon): cut into tetrahedra, and what flows in flows out",
+    mesh: () => channelMeshText({ oneWall: true }),
+    state: () => ransState("k_epsilon", { assignments: [
+      { conditionId: "parts", smpPath: "Parts", values: {} },
+      { conditionId: "inlet", smpPath: "Inlet", values: { modulus: 1, direction: "x" } },
+      { conditionId: "outlet", smpPath: "Outlet", values: { value: 0, hydrostatic: false } },
+      { conditionId: "slip", smpPath: "Slip", values: {} },
+      { conditionId: "ransWall", smpPath: "Wall", values: {} },
+    ], wall: "Wall" }),
+    check: (fam, run) => checkTurbulentChannel(run),
+  },
   // Where boundaries meet: a wall between two slip sides, slip sides in two parts, and an outlet under pressure.
   ...[
     { id: "stokes", keeps: true, describe: "Stokes, in a channel turned by 30 degrees", problem: { strategy: "stokes" }, tilt: Math.PI / 6 },
@@ -1160,7 +1198,21 @@ const FAMILIES = [
     apps: ["FluidDynamicsApplication", "FSIApplication", "CoSimulationApplication", "StructuralMechanicsApplication", "MeshMovingApplication", "ConstitutiveLawsApplication"],
     problemtype: "fsi",
     describe: "a stiff plate under the channel with an outlet at 20 Pa: fluid-structure interaction and both couplings of CoSimulation load it with the same force, and where the mesh moves it ends every step on the plate",
-    direct: checkPlate,
+    direct: (python, root) => checkPlate(python, root),
+  },
+  {
+    id: "hexahedra-plate",
+    apps: ["FluidDynamicsApplication", "FSIApplication", "CoSimulationApplication", "StructuralMechanicsApplication", "MeshMovingApplication", "ConstitutiveLawsApplication"],
+    problemtype: "fsi",
+    describe: "the same plate and channel on hexahedra: the fluid is cut into tetrahedra, the plate keeps its cells, and the load is the same",
+    direct: (python, root) => checkPlate(python, root, 0),
+  },
+  {
+    id: "shallow-water",
+    apps: ["ShallowWaterApplication"],
+    problemtype: "shallowWater",
+    describe: "every shallow water solver on quadrilaterals against closed forms: a standing wave, a wave through a side, water at rest over a slope",
+    direct: (python, root) => checkShallowWater({ python, root, out, nodalField, valuesById }),
   },
   // A wall without friction: Kratos' own default puts the shear of the flow back on it, and is 35 % off here.
   ...["inner", "outer"].map((slip) => ({

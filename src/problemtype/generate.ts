@@ -18,6 +18,7 @@ import { LUMPED_MASS_MODULE, dynamicProblems, lumpRotationalMass, lumpedMassProc
 import { ENERGY_MODULE, energyPy, wantsEnergy } from "./energyBalance";
 import { flowCells, flowElementProblems, PLAIN_FACES_MODULE, plainFacesPy } from "./flowCells";
 import { readsWallsEarly, wallForceProblems, weakCouplingNotes } from "./wallForces";
+import { fitShallowBoundaries, SHALLOW_BOUNDARIES_MODULE, shallowBoundariesPy, shallowWaterNotes, shallowWaterProblems } from "./shallowBoundaries";
 import { FLOW_BOUNDARIES_MODULE, flowBoundariesPy, joinFlowBoundaries } from "./flowBoundaries";
 import { DESIGN_REGIONS_MODULE, designRegionsPy, planDesignRegions } from "./designRegions";
 import { MEMBER_HINGES_MODULE, memberHingesProcess, memberHingesPy, planMemberHinges } from "./memberHinges";
@@ -708,6 +709,7 @@ export async function generateCase(
     ...(collectionIssues.length === 0 ? await runtime.validate(ctx) : []),
     ...wallForceProblems(decl, values, state.assignments),
     ...flowElementProblems(decl, values, state.assignments, model),
+    ...shallowWaterProblems(decl, values, state.assignments, model),
     ...outlets.problems,
     ...(buckling || preload ? stabilityProblems(ctx, state) : []),
     ...(earthquake ? earthquakeProblems(values, ctx.domainSize, state) : []),
@@ -726,7 +728,7 @@ export async function generateCase(
   // ride the warnings, so the sidebar and case_validate report them either way.
   warnings.push(...contactPairs.filter((p) => p.severity !== "error").map((p) => p.message));
   if (vibration) warnings.push(...eigenSolverNotes(values, state.assignments));
-  warnings.push(...heatStepNotes(model, values, state.materials), ...weakCouplingNotes(decl, values, state));
+  warnings.push(...heatStepNotes(model, values, state.materials), ...weakCouplingNotes(decl, values, state), ...shallowWaterNotes(decl, values));
   if (!decl.domains && decl.partsCondition !== undefined && ctx.partsModelParts.length === 0) {
     warnings.push("No SubModelPart assigned as Parts/body — solver settings may be incomplete.");
   }
@@ -873,6 +875,7 @@ export async function generateCase(
   if (ctx.values.portal) (finalParameters.solver_settings as JsonObject).move_mesh_flag = false;
   let summed = addLoadSums(finalParameters, model);
   const walls = readsWallsEarly(decl.id.replace(/_py$/, ""), values);
+  const shallow = fitShallowBoundaries(finalParameters);
   let joined = joinFlowBoundaries(finalParameters, walls);
   const finalExtraFiles = withAdditional.extraFiles.map((f) => {
     const document = f.name.startsWith("ProjectParameters") ? parseJsonOrNull(f.content) : null;
@@ -884,6 +887,7 @@ export async function generateCase(
     return { ...f, content: JSON.stringify(document, null, 4) + "\n" };
   });
   if (summed) finalExtraFiles.push({ name: `${LOAD_SUMS_MODULE}.py`, content: loadSumsPy() });
+  if (shallow) finalExtraFiles.push({ name: `${SHALLOW_BOUNDARIES_MODULE}.py`, content: shallowBoundariesPy() });
   if (joined) finalExtraFiles.push({ name: `${FLOW_BOUNDARIES_MODULE}.py`, content: flowBoundariesPy() });
   if (lumped) finalExtraFiles.push({ name: `${LUMPED_MASS_MODULE}.py`, content: lumpedMassProcessPy() });
   const collectionValues = Object.values(state.collections ?? {}).flatMap((entries) => entries.map((e) => e.values));

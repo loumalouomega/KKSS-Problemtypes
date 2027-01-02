@@ -320,7 +320,9 @@ export const shallowWater = defineProblemtype(
         settings.shock_capturing_type = asStr(v.shockCapturing, "residual_viscosity");
       }
       if (solver !== "wave_solver") settings.shock_capturing_factor = asNum(v.shockCapturingFactor, 0.5);
-      // The scheme's own parameter, written flat like GiD does.
+      // The stabilized solver only has BDF, and takes no name for it.
+      const own = ({ boussinesq_solver: ["Adams-Moulton", "Adams-Moulton"], wave_solver: ["cn", "crank_nicolson"] } as Record<string, string[]>)[solver];
+      if (own) settings.time_integration_scheme = scheme === own[0] ? own[1] : "bdf";
       if (scheme === "bdf" || scheme === "Adams-Moulton") {
         settings.time_integration_order = asNum(v.timeIntegrationOrder, scheme === "bdf" ? 2 : 4);
       }

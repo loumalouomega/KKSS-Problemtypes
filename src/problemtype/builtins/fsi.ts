@@ -229,6 +229,7 @@ const decl: ProblemtypeDeclaration = {
       conditionIds: [...structConditions.map((c) => c.id), "structureInterface"],
       required: [{ conditionId: "structureInterface", message: 'mark the structure side of the interface: assign at least one SubModelPart as "FSI structure interface".' }],
       meshNaming: { elements: { field: "s_elementBase", names: STRUCTURAL_ELEMENT_NAMES }, conditions: { 2: "LineLoadCondition", 3: "SurfaceLoadCondition" } },
+      triangleInterface: { conditionId: "structureInterface" },
     },
   ],
   sections: [

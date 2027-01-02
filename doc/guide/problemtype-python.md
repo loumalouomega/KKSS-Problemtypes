@@ -87,7 +87,8 @@ condition(id, label, list="constraints_process_list", target="any",
           icon=None, no_process=None, emit=None)
 domain(id, label, model_part_name, mdpa_suffix, parts_condition,
        condition_ids, materials_file_name=None, required=None,
-       mesh_naming=None)                  # one physics of a coupled problemtype
+       mesh_naming=None, point_load_interface=None,
+       triangle_interface=None)           # one physics of a coupled problemtype
 process(python_module, process_name=None, kratos_module="KratosMultiphysics",
         parameters=None)                  # process_template sugar
 material_law(id, name, variables=(), domain_size=None, domain=None,

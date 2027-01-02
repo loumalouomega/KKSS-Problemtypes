@@ -161,6 +161,7 @@
   "src/flowgraphMessages.ts",
   "src/flowgraphServer.ts",
   "src/test/flowgraphServer.test.ts",
+  "src/test/shallowBoundaries.test.ts",
   "webview/flowgraphPane.ts",
   "flowgraph-bridge/vscode-bridge.js",
   "doc/guide/flowgraph.md",

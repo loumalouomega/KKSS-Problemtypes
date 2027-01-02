@@ -3,10 +3,20 @@ import assert from "node:assert/strict";
 
 import { parseMdpa } from "../parser/mdpaParser";
 import { defaultCaseState } from "../problemtype/api";
+import { compressibleFluid } from "../problemtype/builtins/compressibleFluid";
+import { cosim } from "../problemtype/builtins/cosim";
+import { embeddedFluid } from "../problemtype/builtins/embeddedFluid";
 import { fluid } from "../problemtype/builtins/fluid";
+import { freeSurface } from "../problemtype/builtins/freeSurface";
+import { fsi } from "../problemtype/builtins/fsi";
+import { potentialFlow } from "../problemtype/builtins/potentialFlow";
+import { rans } from "../problemtype/builtins/rans";
+import { romFluid, romPotentialFlow } from "../problemtype/builtins/rom";
+import { shallowWater } from "../problemtype/builtins/shallowWater";
+import { twoFluids } from "../problemtype/builtins/twoFluids";
 import { planCaseMesh } from "../problemtype/caseMesh";
 import { generateCase } from "../problemtype/generate";
-import type { Assignment, CaseState, JsonObject, JsonValue } from "../problemtype/types";
+import type { Assignment, CaseState, JsonObject, JsonValue, ProblemtypeRuntime } from "../problemtype/types";
 
 const list = (name: string, ids: number[]): string => `Begin SubModelPart${name}\n${ids.join("\n")}\nEnd SubModelPart${name}\n`;
 const part = (name: string, nodes: number[], kind: string, ids: number[]): string => `Begin SubModelPart ${name}\n${list("Nodes", nodes)}${list(kind, ids)}End SubModelPart\n`;
@@ -114,6 +124,57 @@ test("quadrilaterals stay with two formulations and are cut with the others", as
   assert.deepEqual((await solved(FLAT, flow({}, [], {}, "newtonian_2d"))).blocks, ["Element2D4N", "WallCondition2D2N"]);
   const cut = await solved(FLAT, flow({ elementType: "vms" }, [], {}, "newtonian_2d"));
   assert.deepEqual(cut, { blocks: ["Element2D3N", "WallCondition2D2N"], why: 'Kratos has no quadrilaterals for the formulation "Classic VMS"', plain: false });
+});
+
+/** The volume blocks of the planned mesh and the reason of a cut, for a problemtype with its own defaults. */
+function planned(runtime: ProblemtypeRuntime, text: string, problem: Record<string, JsonValue> = {}): { cells: string[]; why?: string } {
+  const state = defaultCaseState(runtime.decl);
+  Object.assign(state.values.problem, problem);
+  state.assignments = [{ conditionId: runtime.decl.partsCondition as string, smpPath: "Body", values: {} }];
+  const plan = planCaseMesh(runtime, parseMdpa(text), state, "case", true);
+  const why = plan.warnings.map((w) => /^The case mesh cuts \d+ elements into triangles or tetrahedra, because (.*)\. The source mesh is unchanged\.$/.exec(w)?.[1]).find(Boolean);
+  return { cells: plan.caseModel.blocks.filter((b) => b.kind === "Elements").map((b) => `${b.stride}`), why };
+}
+
+test("the solvers beside Fluid get triangles and tetrahedra, with the reason", () => {
+  for (const runtime of [rans, twoFluids, embeddedFluid, potentialFlow, romPotentialFlow, freeSurface]) {
+    const name = runtime.decl.name;
+    assert.deepEqual(planned(runtime, HEX), { cells: ["4"], why: `Kratos has no hexahedra for ${name}` }, name);
+    if (runtime.decl.domainSizes?.includes(2) !== false) assert.deepEqual(planned(runtime, FLAT), { cells: ["3"], why: `Kratos has no quadrilaterals for ${name}` }, name);
+  }
+  assert.deepEqual(planned(compressibleFluid, FLAT), { cells: ["4"], why: undefined }, "Kratos has this quadrilateral");
+  assert.deepEqual(planned(romFluid, HEX), { cells: ["4"], why: "Kratos' wall condition has no faces with four nodes" });
+  assert.deepEqual(planned(romFluid, FLAT), { cells: ["4"], why: undefined });
+});
+
+test("shallow water keeps quadrilaterals for the waves that Kratos solves on them", () => {
+  const why = (name: string): string => `Kratos has no quadrilaterals for Shallow Water with "${name}"`;
+  assert.deepEqual(planned(shallowWater, FLAT), { cells: ["3"], why: why("Shallow water flow") });
+  assert.deepEqual(planned(shallowWater, FLAT, { solver: "wave_solver", scheme: "cn" }), { cells: ["3"], why: why("Crank-Nicolson") });
+  assert.deepEqual(planned(shallowWater, FLAT, { solver: "boussinesq_solver" }), { cells: ["3"], why: why("Dispersive waves") });
+  assert.deepEqual(planned(shallowWater, FLAT, { solver: "wave_solver" }), { cells: ["4"], why: undefined });
+});
+
+/** The cube of fluid on a cube of structure, with a mesh of its own on each side of the wall. */
+const ON_A_PLATE = HEX.replace("8 0 1 1\nEnd Nodes", "8 0 1 1\n9 0 -1 0\n10 1 -1 0\n11 1 0 0\n12 0 0 0\n13 0 -1 1\n14 1 -1 1\n15 1 0 1\n16 0 0 1\nEnd Nodes")
+  .replace("End Elements", "2 0 9 10 11 12 13 14 15 16\nEnd Elements")
+  .replace("End Conditions", "4 0 12 16 15 11\nEnd Conditions") + part("Plate", [9, 10, 11, 12, 13, 14, 15, 16], "Elements", [2]) + part("Top", [11, 12, 15, 16], "Conditions", [4]);
+
+test("coupled cases cut the fluid and leave the structure as it is", () => {
+  for (const runtime of [fsi, cosim]) {
+    const plan = (values: Record<string, JsonValue> = {}) => {
+      const state = defaultCaseState(runtime.decl);
+      Object.assign(state.values.fluid, values);
+      state.assignments = [["f_parts", "Body"], ["fluidInterface", "Wall"], ["f_inlet", "Inlet"], ["f_outlet", "Outlet"], ["s_parts", "Plate"], ["structureInterface", "Top"]].map(([conditionId, smpPath]) => ({ conditionId, smpPath, values: {} }));
+      return planCaseMesh(runtime, parseMdpa(ON_A_PLATE), state, "case", true);
+    };
+    const blocks = (at: number, from = plan()) => from.domainMeshes![at].model.blocks.map((b) => `${b.kind} ${b.stride} x ${b.count}`);
+    assert.deepEqual(blocks(0), ["Elements 4 x 6", "Conditions 3 x 6"], runtime.decl.id);
+    // Kratos copies the interface of an FSI structure as triangles; CoSimulation maps it as it is.
+    assert.deepEqual(blocks(1).slice(0, 2), ["Elements 8 x 1", runtime === fsi ? "Conditions 3 x 2" : "Conditions 4 x 1"], runtime.decl.id);
+    assert.ok(plan().warnings.includes("Fluid: The case mesh cuts 1 elements into triangles or tetrahedra, because Kratos' wall condition has no faces with four nodes. The source mesh is unchanged."), plan().warnings.join("\n"));
+    assert.ok(plan({ f_strategy: "fractional_step" }).warnings.some((w) => w.includes('because Kratos has no hexahedra for the formulation "Fractional step"')));
+  }
 });
 
 const settingsOf = async (state: CaseState): Promise<JsonObject> => {

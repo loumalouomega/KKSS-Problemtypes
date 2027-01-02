@@ -479,10 +479,13 @@ test("shallow water: custom process lists + Manning materials + gravity", async 
   // The three standard lists exist alongside the app's custom lists.
   assert.deepEqual(pp.processes.constraints_process_list, []);
   assert.equal(pp.processes.boundary_conditions_process_list.length, 1);
-  assert.equal(
-    pp.processes.boundary_conditions_process_list[0].Parameters.variable_name,
-    "HEIGHT"
-  );
+  // The level is an elevation, and the solver's unknown is the depth over the bed.
+  assert.deepEqual(pp.processes.boundary_conditions_process_list[0], {
+    python_module: "kkss_shallow_boundaries",
+    process_name: "WaterLevelProcess",
+    Parameters: { level_part: { model_part_name: "main_model_part.Support", value: 2.5, interval: [0, "End"] } },
+  });
+  assert.ok(out.extraFiles.some((f) => f.name === "kkss_shallow_boundaries.py"));
   assert.equal(
     pp.processes.initial_conditions_process_list[0].python_module,
     "set_initial_water_level_process"

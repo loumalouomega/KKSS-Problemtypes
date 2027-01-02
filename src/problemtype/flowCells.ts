@@ -6,8 +6,11 @@
  * condition in space exists for triangles only. That condition carries the
  * pressure outside an outlet, the friction of a wall law and the like; where a
  * boundary only sets values at its nodes, a condition that does nothing serves
- * as well. So a hexahedral mesh is solved as it is when nothing needs the wall
- * condition, and cut into tetrahedra otherwise.
+ * as well. So a hexahedral mesh of a Fluid case is solved as it is when nothing
+ * needs the wall condition, and cut into tetrahedra otherwise.
+ *
+ * The solvers beside Fluid have elements for triangles and tetrahedra, and a few
+ * for quadrilaterals. Coupled cases cut the cells of the fluid only.
  *
  * Pure: no vscode / DOM / fs.
  */
@@ -45,6 +48,19 @@ function formulation(values: Record<string, JsonValue>): { name: string; allShap
   return { name: names[element] ?? element, allShapes: element === "qsvms" || element === "fic" };
 }
 
+const TRIANGLES_ONLY = new Set(["rans", "twoFluids", "embeddedFluid", "potentialFlow", "romPotentialFlow", "freeSurface"]);
+
+/** The solvers beside Fluid: what the message calls them, and whether Kratos has their elements for quadrilaterals. None has hexahedra. */
+function otherSolver(decl: ProblemtypeDeclaration, id: string, values: Record<string, JsonValue>): { name: string; quads: boolean } | undefined {
+  if (TRIANGLES_ONLY.has(id)) return { name: decl.name, quads: false };
+  if (id === "compressibleFluid") return { name: decl.name, quads: true };
+  if (id !== "shallowWater") return undefined;
+  const solver = values.solver ?? "stabilized_shallow_water_solver";
+  // Kratos lists a Boussinesq element with four nodes, but it crashes in the first step that it solves.
+  const missing = solver === "stabilized_shallow_water_solver" ? "Shallow water flow" : solver === "boussinesq_solver" ? "Dispersive waves" : values.scheme === "cn" ? "Crank-Nicolson" : undefined;
+  return { name: missing ? `${decl.name} with "${missing}"` : decl.name, quads: missing === undefined };
+}
+
 /** The first boundary that Kratos can only apply with its own condition on the faces. */
 function needsFaceCondition(decl: ProblemtypeDeclaration, assignments: readonly Assignment[]): string | undefined {
   for (const a of assignments) {
@@ -56,20 +72,32 @@ function needsFaceCondition(decl: ProblemtypeDeclaration, assignments: readonly 
   return undefined;
 }
 
-export function flowCells(decl: ProblemtypeDeclaration, values: Record<string, JsonValue>, assignments: readonly Assignment[], model: MdpaModel, domainSize: 2 | 3): FlowCells {
-  if (decl.id.replace(/_py$/, "") !== "fluid") return {};
-  const found = new Set<number>();
-  for (const block of model.blocks) if (block.kind === "Elements" && block.count > 0 && block.vtkCellType !== undefined && SHAPES[block.vtkCellType]) found.add(block.vtkCellType);
-  const wanted = domainSize === 3 ? [C.TETRA, C.HEXAHEDRON, C.WEDGE, C.PYRAMID] : [C.TRIANGLE, C.QUAD];
-  const shapes = wanted.filter((type) => found.has(type));
-  const other = shapes.filter((type) => type !== C.TETRA && type !== C.TRIANGLE);
-  if (other.length === 0) return {};
+/** The shapes of the cells, and the first one that is no triangle and no tetrahedron. */
+function cellShapes(model: MdpaModel, domainSize: 2 | 3): { shapes: number[]; other?: number } {
+  const found = new Set(model.blocks.filter((b) => b.kind === "Elements" && b.count > 0).map((b) => b.vtkCellType));
+  const shapes = (domainSize === 3 ? [C.TETRA, C.HEXAHEDRON, C.WEDGE, C.PYRAMID] : [C.TRIANGLE, C.QUAD]).filter((type) => found.has(type));
+  return { shapes, other: shapes.find((type) => type !== C.TETRA && type !== C.TRIANGLE) };
+}
+
+const NO_SQUARE_FACES = "Kratos' wall condition has no faces with four nodes";
+
+/** How a case solves the cells of its mesh. Coupled cases are asked for the mesh of their fluid, with `part` as its id. */
+export function flowCells(decl: ProblemtypeDeclaration, values: Record<string, JsonValue>, assignments: readonly Assignment[], model: MdpaModel, domainSize: 2 | 3, part?: string): FlowCells {
+  const id = decl.id.replace(/_py$/, "");
+  const coupled = PREFIXED.has(id);
+  if (coupled && part !== "fluid") return {};
+  const other = otherSolver(decl, id, values);
+  if (!coupled && !other && id !== "fluid" && id !== "romFluid") return {};
+  const { shapes, other: shape } = cellShapes(model, domainSize);
+  if (shape === undefined) return {};
   if (shapes.length > 1) return { cut: `a flow case in Kratos takes one cell shape, and this mesh has ${shapes.map((s) => SHAPES[s]).join(" and ")}` };
-  const { name, allShapes } = formulation(values);
-  if (!allShapes || (other[0] !== C.HEXAHEDRON && other[0] !== C.QUAD)) return { cut: `Kratos has no ${SHAPES[other[0]]} for the formulation "${name}"` };
+  if (other) return other.quads && shape === C.QUAD ? {} : { cut: `Kratos has no ${SHAPES[shape]} for ${other.name}` };
+  const { name, allShapes } = formulation(coupled ? { strategy: values.f_strategy, elementType: values.f_elementType, timeIntegrated: values.f_timeIntegrated } : values);
+  if (!allShapes || (shape !== C.HEXAHEDRON && shape !== C.QUAD)) return { cut: `Kratos has no ${SHAPES[shape]} for the formulation "${name}"` };
   if (domainSize === 2) return {};
+  if (id !== "fluid") return { cut: NO_SQUARE_FACES };
   const needs = needsFaceCondition(decl, assignments);
-  return needs ? { cut: `${needs}, and Kratos' wall condition has no faces with four nodes` } : { plainFaces: true };
+  return needs ? { cut: `${needs}, and ${NO_SQUARE_FACES}` } : { plainFaces: true };
 }
 
 /**

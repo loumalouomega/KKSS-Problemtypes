@@ -2800,6 +2800,9 @@ mesh_naming={
                    "2": "LineLoadCondition",
                    "3": "SurfaceLoadCondition",
                },
+           },
+           triangle_interface={
+               "conditionId": "structureInterface",
            }),
 ]
 

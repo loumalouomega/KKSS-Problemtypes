@@ -401,7 +401,8 @@ def process(python_module, process_name=None, kratos_module="KratosMultiphysics"
 
 
 def domain(id, label, model_part_name, mdpa_suffix, parts_condition, condition_ids,
-           materials_file_name=None, required=None, mesh_naming=None, point_load_interface=None):
+           materials_file_name=None, required=None, mesh_naming=None, point_load_interface=None,
+           triangle_interface=None):
     """A physics domain of a coupled problemtype (mirrors the JS ``DomainSpec``).
 
     Each domain owns some conditions and material laws and gets its own mesh file
@@ -410,6 +411,8 @@ def domain(id, label, model_part_name, mdpa_suffix, parts_condition, condition_i
     ``point_load_interface`` is ``{"conditionId": ...}`` for the interface that receives
     a mapped POINT_LOAD: one 1-node point condition per interface node is emitted into a
     sibling SubModelPart (mirrors ``DomainSpec.pointLoadInterface``).
+    ``triangle_interface`` has the same shape and names the interface that the solver copies
+    as triangles: its four-node faces are cut (mirrors ``DomainSpec.triangleInterface``).
     """
     _require_str(id, "domain id")
     d = {
@@ -427,11 +430,14 @@ def domain(id, label, model_part_name, mdpa_suffix, parts_condition, condition_i
     naming = _normalize_mesh_naming(mesh_naming, id)
     if naming is not None:
         d["meshNaming"] = naming
-    if point_load_interface is not None:
-        if not isinstance(point_load_interface, dict):
-            raise ValueError(f'domain "{id}": point_load_interface must be {{"conditionId": ...}}')
-        _require_str(point_load_interface.get("conditionId"), f'domain "{id}" point_load_interface conditionId')
-        d["pointLoadInterface"] = {"conditionId": point_load_interface["conditionId"]}
+    for key, name, spec in (("pointLoadInterface", "point_load_interface", point_load_interface),
+                            ("triangleInterface", "triangle_interface", triangle_interface)):
+        if spec is None:
+            continue
+        if not isinstance(spec, dict):
+            raise ValueError(f'domain "{id}": {name} must be {{"conditionId": ...}}')
+        _require_str(spec.get("conditionId"), f'domain "{id}" {name} conditionId')
+        d[key] = {"conditionId": spec["conditionId"]}
     return d
 
 

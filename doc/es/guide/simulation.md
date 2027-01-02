@@ -529,7 +529,19 @@ Una malla de flujo de hexaedros se resuelve tal cual con **Quasi-static VMS**, *
 
 Un aviso da el motivo. Las entradas, las paredes con y sin deslizamiento, las salidas a presión cero y la fuerza sobre una pared funcionan con hexaedros. Los cuadriláteros en 2D siguen la misma regla para la formulación y las formas de celda. Active **Orthogonal subscales** cuando el caudal de entrada y de salida de un tubo deba cuadrar bien: en la [T de tubos](https://github.com/loumalouomega/KKSS/blob/master/doc/guide/tutorial-pipe-tee.md) reduce la diferencia del 1,0 % al 0,2 % con la misma malla.
 
-Las familias `hexahedra` de `scripts/verify-fluid/run.mjs` resuelven un canal con solución conocida de cada una de estas formas.
+Los demás casos de flujo siguen los elementos que tiene Kratos:
+
+| Caso | Hexaedros | Cuadriláteros |
+|---|---|---|
+| Flujo turbulento, de dos fluidos, embebido, de superficie libre y potencial | se cortan | se cortan |
+| Flotabilidad y transferencia de calor conjugada | se cortan, como [toda malla térmica](#mallas-termicas-y-electricas) | se cortan |
+| Flujo compresible | – | se conservan |
+| Aguas someras | – | se conservan para **Linear waves** con BDF, si no se cortan |
+| Fluido de un caso de orden reducido, fluido-estructura o CoSimulation | se cortan | como en Fluid |
+
+En un caso acoplado la estructura conserva sus hexaedros. Para **Fluid-Structure Interaction** en 3D solo se cortan en triángulos las caras de su interfaz, porque Kratos las copia como triángulos. Ahí se rechazan las caras con nodos en medio de sus aristas, así que malle la estructura con celdas lineales.
+
+Las familias `hexahedra` de `scripts/verify-fluid/run.mjs` resuelven un canal con solución conocida de cada una de estas formas, también con un flujo turbulento y con una placa debajo.
 
 ### Mallas refinadas en parte
 
@@ -565,7 +577,7 @@ node scripts/verify-fluid/run.mjs --list
 node scripts/verify-fluid/run.mjs --install ~/src/Kratos/bin/Release --timeout 180
 ```
 
-Las familias `hexahedra`, `slip` y `formulas` se comparan con soluciones exactas: un canal, una curva con una pared sin fricción y 15 fórmulas. Las demás son las formulaciones Fluid monolítica, de paso fraccionario, Stokes y débilmente compresible, los casos embebido y dos fluidos, los tres modelos de turbulencia RANS en un canal, y la esfera de túnel de viento sobre la malla del asistente. Cada una usa una malla diminuta y unos pocos pasos: una corrida de humo que prueba que el `ProjectParameters.json`, los materiales y `MainKratos.py` generados son aceptados y corren hasta completarse, no un benchmark de física. Una familia cuyas aplicaciones Kratos no están instaladas se omite con los nombres faltantes (salida 0); una familia que falla sale 1 con el log; sin Kratos en absoluto sale 2. El informe se escribe a `verify-fluid.json` en el directorio de salida.
+Las familias `hexahedra`, `slip`, `shallow-water` y `formulas` se comparan con soluciones exactas: un canal, una curva con una pared sin fricción, ondas en una cubeta y 15 fórmulas. Las demás son las formulaciones Fluid monolítica, de paso fraccionario, Stokes y débilmente compresible, los casos embebido y dos fluidos, los tres modelos de turbulencia RANS en un canal, y la esfera de túnel de viento sobre la malla del asistente. Cada una usa una malla diminuta y unos pocos pasos: una corrida de humo que prueba que el `ProjectParameters.json`, los materiales y `MainKratos.py` generados son aceptados y corren hasta completarse, no un benchmark de física. Una familia cuyas aplicaciones Kratos no están instaladas se omite con los nombres faltantes (salida 0); una familia que falla sale 1 con el log; sin Kratos en absoluto sale 2. El informe se escribe a `verify-fluid.json` en el directorio de salida.
 
 Dos bugs ascendentes de Kratos salieron a través del arnés. BDF2 monolítico con un elemento clásico (QSVMS/DVMS/VMS/FIC simples) segfaulta Kratos de stock, así que el esquema temporal predeterminado de Fluid es Bossak (el predeterminado propio del solver de Kratos); la familia monolítica ejecuta QSVMS simple con Bossak, y la familia débilmente compresible (cuyo elemento integra en el tiempo) conserva BDF2. La opción BDF2 permanece exactamente como la usan las propias pruebas de Kratos, y una familia vigila el fallo. Kratos 10.4.3 pide su solver serial de dos fluidos con un nombre que no distribuye (`navier_stokes_two_fluid_solver`; solo existe el plural), así que todo caso **Two Fluids** terminaba al instante. El `MainKratos.py` de esos casos aporta ahora el nombre, y no hay que cambiar nada en Kratos.
 
@@ -767,6 +779,31 @@ Kratos resuelve mal algunos flujos donde se encuentran dos fronteras. Generate a
 Una salida con una presión distinta de cero funciona con los elementos monolíticos y con Stokes. Generate la rechaza en lo demás: el elemento axisimétrico la ignora, el paso fraccionario da varias veces esa presión en el interior, y el flujo turbulento llega a velocidades absurdas. A un flujo incompresible solo lo mueven las diferencias de presión, así que ponga la salida a 0 y sume la presión a los resultados.
 
 **Agregar contribución hidrostática** suma el peso del fluido que hay sobre cada punto: la densidad y la gravedad del caso por la profundidad, contada desde la *altura superior* sobre el nodo más alto de la salida. Generate la escribe como una fórmula, porque el proceso de Kratos busca una densidad en los nodos, que la mayoría de los elementos no guarda, y el cálculo se detenía ahí. Necesita un solo material fluido y una presión dada como número o fórmula.
+
+## Aguas someras
+
+**Shallow Water** calcula la profundidad del agua y su flujo sobre un lecho, en el plano de la malla. La topografía es la altura del lecho, y los niveles son alturas sobre el mismo cero. **Solution type** elige las ecuaciones: **Shallow water flow** para crecidas, ríos y resaltos, **Linear waves** para ondas pequeñas, y **Dispersive waves (Boussinesq)** para ondas cortas respecto a la profundidad.
+
+| | Shallow water flow | Dispersive waves | Linear waves |
+|---|---|---|---|
+| Esquema temporal | BDF | BDF o Adams-Moulton | BDF o Crank-Nicolson |
+| Flujo a través de un lado | **Imposed flow rate** | **Imposed velocity** | **Imposed velocity** |
+| Paredes deslizantes | en cualquier dirección | solo según x o y | en cualquier dirección |
+
+Generate se detiene cuando un caso usa el tipo de flujo equivocado a través de un lado, o paredes que el solver no puede sujetar. Con un esquema que el tipo de solución no tiene, el caso corre con BDF y un aviso lo dice.
+
+**Imposed free surface** es un nivel, no una profundidad. La profundidad en ese lado es el nivel menos la altura del lecho.
+
+::: warning Vuelva a correr los casos anteriores de aguas someras
+- **Linear waves** y **Dispersive waves** con paredes deslizantes: Kratos gira el caudal en una pared, pero estos dos calculan la velocidad. Las ondas lineales crecían sin límite, y las dispersivas atravesaban las paredes. `kkss_shallow_boundaries.py`, junto al caso, mantiene ahora en cero la velocidad a través de la pared.
+- **Shallow water flow** con paredes deslizantes en varias partes que se tocan: el agua se escapaba por las esquinas, [como en otros casos de flujo](#donde-se-encuentran-las-fronteras).
+- **Imposed free surface** sobre un lecho que no está a altura cero: el nivel se tomaba por la profundidad, así que el agua en reposo empezaba a moverse.
+- **Crank-Nicolson** y **BDF** para las ondas: la elección no llegaba a Kratos.
+
+Los casos con un caudal o una velocidad impuestos se detenían en el primer paso, y ahora corren.
+:::
+
+La familia `shallow-water` de `scripts/verify-fluid/run.mjs` comprueba cada tipo de solución y esquema sobre cuadriláteros con Kratos 10.4.3. Una onda pequeña en una cubeta cerrada ha cambiado de extremo tras el tiempo `L / √(g h)`, con el 98 al 100 % de su altura. El agua que entra a la velocidad `u` sube el nivel tras el frente en `u √(h / g)`, con un 0,1 % de diferencia. El agua en reposo sobre un lecho inclinado sigue en reposo junto a un lado abierto.
 
 ## Flujo turbulento (RANS)
 

@@ -551,7 +551,19 @@ A flow mesh of hexahedra is solved as it is with **Quasi-static VMS**, **FIC** a
 
 A warning names the reason. Inlets, walls with and without slip, outlets at zero pressure, and the force on a wall work on hexahedra. Quadrilaterals in 2D follow the same rule for the formulation and the cell shapes. Turn on **Orthogonal subscales** when the flow in and out of a pipe has to balance closely: in the [pipe tee](https://github.com/loumalouomega/KKSS/blob/master/doc/guide/tutorial-pipe-tee.md) it takes the difference from 1.0 % to 0.2 % on the same mesh.
 
-The `hexahedra` families of `scripts/verify-fluid/run.mjs` solve a channel with a known answer in each of these ways.
+The other flow cases follow the elements that Kratos has:
+
+| Case | Hexahedra | Quadrilaterals |
+|---|---|---|
+| Turbulent, two-fluid, embedded, free-surface and potential flow | cut | cut |
+| Buoyancy and conjugate heat transfer | cut, like [every thermal mesh](#thermal-and-electric-meshes) | cut |
+| Compressible flow | – | kept |
+| Shallow water | – | kept for **Linear waves** with BDF, cut otherwise |
+| Fluid of a reduced-order, fluid-structure or CoSimulation case | cut | as in Fluid |
+
+In a coupled case the structure keeps its hexahedra. For **Fluid-Structure Interaction** in 3D only the faces of its interface are cut into triangles, because Kratos copies them as triangles. Faces with nodes in the middle of their edges are refused there, so mesh the structure with linear cells.
+
+The `hexahedra` families of `scripts/verify-fluid/run.mjs` solve a channel with a known answer in each of these ways, also with a turbulent flow and with a plate under it.
 
 ### Partly refined meshes
 
@@ -587,7 +599,7 @@ node scripts/verify-fluid/run.mjs --list
 node scripts/verify-fluid/run.mjs --install ~/src/Kratos/bin/Release --timeout 180
 ```
 
-The `hexahedra`, `slip` and `formulas` families compare with exact answers: a channel, a bend with a wall without friction, and 15 formulas. The others are the monolithic, fractional-step, Stokes and weakly compressible Fluid formulations, the embedded and two-fluids cases, the three RANS turbulence models on a channel, and the wind-tunnel sphere on the wizard's mesh. Each of these uses a tiny mesh and a few steps: a smoke run proving the generated `ProjectParameters.json`, materials and `MainKratos.py` are accepted and run to completion, not a physics benchmark. A family whose Kratos applications are not installed is skipped with the missing names (exit 0); a family that fails exits 1 with the log; no Kratos at all exits 2. The report is written to `verify-fluid.json` in the output directory.
+The `hexahedra`, `slip`, `shallow-water` and `formulas` families compare with exact answers: a channel, a bend with a wall without friction, waves in a basin, and 15 formulas. The others are the monolithic, fractional-step, Stokes and weakly compressible Fluid formulations, the embedded and two-fluids cases, the three RANS turbulence models on a channel, and the wind-tunnel sphere on the wizard's mesh. Each of these uses a tiny mesh and a few steps: a smoke run proving the generated `ProjectParameters.json`, materials and `MainKratos.py` are accepted and run to completion, not a physics benchmark. A family whose Kratos applications are not installed is skipped with the missing names (exit 0); a family that fails exits 1 with the log; no Kratos at all exits 2. The report is written to `verify-fluid.json` in the output directory.
 
 Two upstream Kratos bugs surfaced through the harness. Monolithic BDF2 with a classic element (plain QSVMS/DVMS/VMS/FIC) segfaults stock Kratos, so the Fluid default time scheme is Bossak (Kratos' own solver default); the monolithic family runs plain QSVMS with Bossak, and the weakly compressible family (whose element integrates in time) keeps BDF2. The BDF2 option stays exactly what Kratos' own tests use, and a family watches the crash. The serial two-fluid solver of Kratos 10.4.3 is asked for under a name that Kratos does not ship (`navier_stokes_two_fluid_solver`; only the plural exists), so every **Two Fluids** case ended at once. The `MainKratos.py` of such a case now supplies the name, and nothing has to be changed in Kratos.
 
@@ -801,6 +813,31 @@ Kratos gets some flows wrong where two boundaries meet. Generate adds the proces
 An outlet with a pressure other than zero works with the monolithic elements and Stokes. Generate refuses it elsewhere: the axisymmetric element ignores it, the fractional step gives several times that pressure inside, and turbulent flow runs to wild speeds. Only differences of pressure drive an incompressible flow, so set the outlet to 0 and add the pressure to the results.
 
 **Add hydrostatic contribution** adds the weight of the fluid above each point: the density and gravity of the case times the depth, counted from *Top height* above the highest node of the outlet. Generate writes it as a formula, because the process of Kratos looks for a density at the nodes, which most elements do not keep, and the run stopped there. It needs one fluid material, and a pressure given as a number or a formula.
+
+## Shallow water
+
+**Shallow Water** solves for the depth of the water and its flow over a bed, in the plane of the mesh. The topography is the height of the bed, and levels are heights above the same zero. **Solution type** chooses the equations: **Shallow water flow** for floods, rivers and bores, **Linear waves** for small waves, and **Dispersive waves (Boussinesq)** for waves that are short next to the depth.
+
+| | Shallow water flow | Dispersive waves | Linear waves |
+|---|---|---|---|
+| Time scheme | BDF | BDF or Adams-Moulton | BDF or Crank-Nicolson |
+| Flow through a side | **Imposed flow rate** | **Imposed velocity** | **Imposed velocity** |
+| Slip walls | any direction | along x or y only | any direction |
+
+Generate stops when a case uses the wrong kind of flow through a side, or walls that the solver cannot hold. With a scheme that the solution type does not have, the case runs with BDF and a warning says so.
+
+**Imposed free surface** is a level, not a depth. The depth at that side is the level minus the height of the bed.
+
+::: warning Run earlier shallow water cases again
+- **Linear waves** and **Dispersive waves** with slip walls: Kratos turns the flow rate at a wall, but these two solve for the velocity. Linear waves grew without limit, and dispersive waves went through the walls. `kkss_shallow_boundaries.py` beside the case now holds the velocity across the wall at zero.
+- **Shallow water flow** with slip walls in several parts that touch: the water leaked out at the corners, [as in other flow cases](#where-boundaries-meet).
+- **Imposed free surface** over a bed that is not at height zero: the level was taken for the depth, so water at rest started to move.
+- **Crank-Nicolson** and **BDF** for the waves: the choice did not reach Kratos.
+
+Cases with an imposed flow rate or velocity stopped in the first step, and run now.
+:::
+
+Family `shallow-water` of `scripts/verify-fluid/run.mjs` checks every solution type and scheme on quadrilaterals with Kratos 10.4.3. A small wave in a closed basin has changed ends after the time `L / √(g h)`, with 98 to 100 % of its height. Water let in at the speed `u` raises the level behind the front by `u √(h / g)`, within 0.1 %. Water at rest over a sloping bed stays at rest beside an open side.
 
 ## Turbulent flow (RANS)
 
