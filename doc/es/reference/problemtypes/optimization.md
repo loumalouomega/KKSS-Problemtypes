@@ -50,7 +50,7 @@ Generado desde la `ProblemtypeDeclaration` incorporada; ejecute `npm run docs:re
 | `eigenShift` | Shift σ (ω² units) | number | `1000000` |  |  |
 | `eigenModalDecomposition` | Calcular descomposición modal | bool | `false` |  |  |
 | `eigenNormalizeEigenvectors` | Normalizar autovectores con la matriz de masa | bool | `false` |  |  |
-| `linearSolver` | Solver | enum | `"automatic"` |  | automatic, LinearSolversApplication.sparse_lu, cg, bicgstab |
+| `linearSolver` | Solver | enum | `"automatic"` |  | automatic, LinearSolversApplication.sparse_lu, cg, bicgstab, amgcl |
 | `linearMaxIteration` | Iter. máx. | int | `200` |  |  |
 | `linearTolerance` | Tolerancia | number | `1e-7` |  |  |
 | `preconditioner` | Precondicionador | enum | `"none"` |  | none, diagonal, ilu, ilu0 |

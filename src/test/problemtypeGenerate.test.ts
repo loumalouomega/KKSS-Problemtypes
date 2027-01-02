@@ -147,7 +147,13 @@ test("structural static: golden ProjectParameters document", async () => {
           },
         },
       ],
-      list_other_processes: [],
+      list_other_processes: [
+        {
+          python_module: "kkss_surface_stress",
+          process_name: "SurfaceStressProcess",
+          Parameters: { model_part_name: "Structure", plane_strain: false },
+        },
+      ],
     },
     output_processes: {
       gid_output: [],
@@ -167,7 +173,7 @@ test("structural static: golden ProjectParameters document", async () => {
             output_path: "vtk_output",
             save_output_files_in_folder: true,
             nodal_solution_step_data_variables: ["DISPLACEMENT", "REACTION"],
-            nodal_data_value_variables: [],
+            nodal_data_value_variables: ["RECOVERED_STRESS"],
             element_data_value_variables: [],
             condition_data_value_variables: [],
             gauss_point_variables_extrapolated_to_nodes: ["VON_MISES_STRESS"],

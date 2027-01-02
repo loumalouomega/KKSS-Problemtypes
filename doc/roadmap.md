@@ -52,6 +52,14 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 
 The [standalone fluid strategy](./guide/simulation.md#vectorized-cfd-on-gpu-or-cpu) targets Kratos #14412. The converted upstream 10×10 cavity imported 200 triangles and 40 skin lines. The 10.4.3 native core lacks the geometry normals adaptor. On a matching build, run the cavity on OpenMP and CUDA with identical settings, compare pressure and velocity at matching times, and record the hardware and tolerances before publishing a performance comparison.
 
+### Stop heat and flow runs whose linear solver gave up — S/M
+
+**Now.** Kratos reports success when an iterative solver runs out of iterations. CG and BiCGStab print one warning, AMGCL prints nothing. A linear structural run on one machine now checks that its forces balance and stops if they do not (`forceBalance.ts`). Heat, flow and MPI runs have no such check.
+
+**Plan.** Heat: compare the heat left at nodes without a fixed temperature with the largest reaction flux, as for forces. Flow: the nonlinear iteration usually shows the fault, so first measure whether a run can end well with an unsolved linear system. MPI: sum the leftover forces over the ranks, and check the AMGCL settings that Trilinos uses on a quadratic mesh.
+
+**Done when:** a conduction case limited to 20 CG iterations stops with the reason, the same case with enough iterations passes, and two ranks give the same verdict as one.
+
 ### 122. Supports in rotated or cylindrical axes — M
 
 **Delivered for linear static Cartesian cases.** The `rollerXY` condition blocks the direction normal to a slope or the radial or tangential direction about a Z axis. Mesh displays the blocked direction. The planner refuses overlapping displacement constraints and links, and undefined cylindrical directions.

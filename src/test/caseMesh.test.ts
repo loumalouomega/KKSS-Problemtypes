@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { parseMdpa } from "../parser/mdpaParser";
+import { refineModel } from "../parser/refineMesh";
 import { defaultCaseState } from "../problemtype/api";
 import { structural } from "../problemtype/builtins/structural";
 import { CaseState } from "../problemtype/types";
@@ -74,6 +75,16 @@ test("an .mdpa source needing renames writes a _case copy", () => {
   assert.ok(plan.renames.length > 0);
   assert.equal(plan.shouldWriteMesh, true);
   assert.equal(plan.caseStem, "beam_case");
+});
+
+test("a refined mesh reaches Kratos without the notes refining leaves on its cells", () => {
+  const model = refineModel(parseMdpa(MDPA_3D), { levels: 1 }).model;
+  assert.ok(model.fields.some((f) => f.variable === "REFINE_LEVEL"));
+  const plan = planCaseMesh(structural, { ...model, fields: [...model.fields, { kind: "Elemental", variable: "DENSITY", components: 1, ids: Int32Array.of(1), values: Float64Array.of(7850) }] }, structuralState(), "beam", true);
+  assert.deepEqual(plan.caseModel.fields.map((f) => f.variable), ["DENSITY"]);
+  // Even when nothing else about the mesh changes.
+  const points = { ...model, blocks: [], subModelParts: [] };
+  assert.equal(planCaseMesh(structural, points, defaultCaseState(structural.decl), "beam", true).shouldWriteMesh, true);
 });
 
 test("a non-.mdpa source is always converted, even with nothing to rename", () => {

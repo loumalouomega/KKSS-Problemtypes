@@ -36,8 +36,24 @@ export const LINEAR_SOLVER_OPTIONS = [
   { value: "bicgstab", label: "BiCGStab" },
 ];
 
+/** Kratos's algebraic multigrid: a fine solid mesh takes seconds and little memory with it. */
+export const MULTIGRID_OPTION = { value: "amgcl", label: "Multigrid (AMGCL)" };
+
+/**
+ * The settings written for it. Kratos's own (GMRES on an incomplete factorization,
+ * 100 iterations) do not solve quadratic or curved solids and say nothing about it.
+ */
+const MULTIGRID_SETTINGS: JsonObject = {
+  solver_type: "amgcl",
+  krylov_type: "lgmres",
+  smoother_type: "spai0",
+  use_block_matrices_if_possible: true,
+  max_iteration: 1000,
+  tolerance: 1e-8,
+};
+
 /** The "Linear solver" field group's fields, ids shared by every built-in that offers it. */
-export function linearSolverFields(group: string): FieldSpec[] {
+export function linearSolverFields(group: string, more: { value: string; label: string }[] = []): FieldSpec[] {
   const iterative = { field: "linearSolver", oneOf: ["cg", "bicgstab"] as JsonValue[] };
   return [
     {
@@ -45,7 +61,7 @@ export function linearSolverFields(group: string): FieldSpec[] {
       label: "Solver",
       type: "enum",
       default: "automatic",
-      options: LINEAR_SOLVER_OPTIONS,
+      options: [...LINEAR_SOLVER_OPTIONS, ...more],
       group,
       help: "Automatic lets Kratos pick the default solver of the selected strategy.",
     },
@@ -79,7 +95,7 @@ export function linearSolverSettings(v: Record<string, JsonValue>): JsonObject |
       scaling: false,
     };
   }
-  return { solver_type: solver };
+  return solver === MULTIGRID_OPTION.value ? { ...MULTIGRID_SETTINGS } : { solver_type: solver };
 }
 
 interface ConditionBase {

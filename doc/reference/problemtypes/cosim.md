@@ -111,7 +111,7 @@ Generated from the built-in `ProblemtypeDeclaration`; run `npm run docs:referenc
 | `s_eigenShift` | Shift σ (ω² units) | number | `1000000` |  |  |
 | `s_eigenModalDecomposition` | Compute modal decomposition | bool | `false` |  |  |
 | `s_eigenNormalizeEigenvectors` | Normalize eigenvectors with mass matrix | bool | `false` |  |  |
-| `s_linearSolver` | Solver | enum | `"automatic"` |  | automatic, LinearSolversApplication.sparse_lu, cg, bicgstab |
+| `s_linearSolver` | Solver | enum | `"automatic"` |  | automatic, LinearSolversApplication.sparse_lu, cg, bicgstab, amgcl |
 | `s_linearMaxIteration` | Max iterations | int | `200` |  |  |
 | `s_linearTolerance` | Tolerance | number | `1e-7` |  |  |
 | `s_preconditioner` | Preconditioner | enum | `"none"` |  | none, diagonal, ilu, ilu0 |

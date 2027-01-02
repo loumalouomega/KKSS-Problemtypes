@@ -31,6 +31,7 @@ import {
   StageState,
 } from "../src/problemtype/types";
 import { supportsRestart } from "../src/problemtype/restart";
+import { wantsSurfaceStress } from "../src/problemtype/surfaceStress";
 import { computeRayleigh, describeRayleigh } from "../src/problemtype/rayleighHelper";
 import { supportsMpi } from "../src/problemtype/parallel";
 import { supportsContact, CONTACT_FORMULATIONS, CONTACT_FRICTION_VARIABLE, CONTACT_RESULT_VARIABLES } from "../src/problemtype/contact";
@@ -2668,6 +2669,23 @@ function renderOutput(decl: ProblemtypeDeclaration): void {
       }
     )
   );
+  if (decl.id.replace(/_py$/, "") === "structural") {
+    body.appendChild(
+      fieldInput(
+        {
+          id: "surfaceStress",
+          label: t("stress at the nodes"),
+          type: "bool",
+          help: t("Write RECOVERED_STRESS: the stress of a solid extended from inside each element to its nodes. VON_MISES_STRESS averages the values inside the elements and reads too low at an edge. On by default in a static analysis."),
+        },
+        wantsSurfaceStress(state, flattenValues(decl, state)),
+        (v) => {
+          out.surfaceStress = v === true;
+          scheduleSend();
+        }
+      )
+    );
+  }
   body.appendChild(
     fieldInput(
       {

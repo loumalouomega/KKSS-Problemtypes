@@ -52,7 +52,7 @@
 // Usage:
 //   node scripts/verify-structural/run.mjs [--python /usr/bin/python3]
 //       [--install ~/src/Kratos/bin/Release] [--timeout 180]
-//       [--out /tmp/verify-structural] [--item 56,89,92,95,96,98,99,103,107,110,120,131,154,155,158,159,axisymmetric,shells,laws]
+//       [--out /tmp/verify-structural] [--item 56,89,92,95,96,98,99,103,107,110,120,131,154,155,158,159,axisymmetric,pressure,surface,shells,laws]
 //       [--list]
 //
 // Environment: KRATOS_PYTHON and KRATOS_INSTALL override the flags.
@@ -89,6 +89,9 @@ const ITEMS = [
   { id: "159", describe: "energy balance of dynamic runs, and beams and shells that keep their energy" },
   { id: "axisymmetric", describe: "line, total, pressure and ring loads on an axisymmetric pipe act on the whole circumference" },
   { id: "pressure", describe: "a pressure keeps its direction in a linear analysis and pushes with its force per area, on a plane and a solid bar" },
+  { id: "surface", describe: "the stress written at the nodes: bent strips, two materials side by side, and NAFEMS LE1" },
+  { id: "solver", describe: "iterative linear solvers: multigrid against a direct solver, and a run stopped when the equations are not solved" },
+  { id: "zoom", describe: "a closer look at the edge of a hole: a region cut out, refined and driven by the displacements of the whole plate" },
   { id: "shells", describe: "every shell element with every law it is offered for, on a bent strip" },
   { id: "laws", describe: "every solid element gives the right force with every material law it is offered for" },
 ];
@@ -2466,6 +2469,184 @@ async function verifyPressure(run) {
   return checks;
 }
 
+/** A closer look at the edge of a hole: the region is cut out of the solved plate, refined and driven by its displacements. */
+async function verifyZoom(run) {
+  const { checks, add } = passChecks();
+  const { applyOp } = out("parser/operations.js");
+  const { parseMdpa } = out("parser/mdpaParser.js");
+  const { writeMdpa } = out("parser/writers/mdpaWriter.js");
+  const { hotSpots } = out("parser/hotspots.js");
+  const { meshZoomCheck } = out("mcp/tools.js");
+  const steel = { ...STEEL, POISSON_RATIO: 0.3, THICKNESS: 1 };
+  const change = (model, ...ops) => ops.reduce((m, op) => { const r = applyOp(m, op); if (r.noop) throw new Error(`${op.op}: ${r.message}`); console.log(`  ${op.op}: ${r.message}`); return r.model; }, model);
+  /** A quarter of a square plate of half width 5 with a hole of radius 1, pulled along x. */
+  const plate = (across, outwards, layers) => {
+    const nodes = [], cells = [], faces = [], flat = layers === 0, rings = (across + 1) * (outwards + 1);
+    const at = (i, j, l) => 1 + i + (across + 1) * j + rings * l;
+    for (let l = 0; l <= layers; l++) for (let j = 0; j <= outwards; j++) for (let i = 0; i <= across; i++) {
+      const a = (Math.PI / 2) * (i / across), edge = 5 / Math.max(Math.cos(a), Math.sin(a)), r = 1 + (edge - 1) * (j / outwards) ** 1.5;
+      nodes.push([at(i, j, l), i === across ? 0 : r * Math.cos(a), i === 0 ? 0 : r * Math.sin(a), flat ? 0 : l / layers]);
+    }
+    for (let l = 0; l < Math.max(1, layers); l++) for (let j = 0; j < outwards; j++) for (let i = 0; i < across; i++) {
+      const low = [at(i, j, l), at(i, j + 1, l), at(i + 1, j + 1, l), at(i + 1, j, l)];
+      cells.push(flat ? low : [...low, ...low.map((n) => n + rings)]);
+      if (j === outwards - 1 && i < across / 2) faces.push(flat ? [low[1], low[2]] : [low[1], low[2], low[2] + rings, low[1] + rings]);
+    }
+    const on = (name) => `Begin SubModelPart ${name}\nBegin SubModelPartNodes\n${[...new Set(faces.flat())].join("\n")}\nEnd SubModelPartNodes\nBegin SubModelPartConditions\n${faces.map((_, i) => i + 1).join("\n")}\nEnd SubModelPartConditions\nEnd SubModelPart\n`;
+    return parseMdpa(blockMesh(nodes, cells, flat ? "Element2D4N" : "Element3D8N", { OnX: (x) => x[2] === 0, OnY: (x) => x[1] === 0, ...(flat ? {} : { Bottom: (x) => x[3] === 0 }) }) +
+      `Begin Conditions ${flat ? "LineCondition2D2N" : "SurfaceCondition3D4N"}\n${faces.map((f, i) => `${i + 1} 0 ${f.join(" ")}`).join("\n")}\nEnd Conditions\n` + on("Pulled"));
+  };
+  const supports = [["displacement", "OnX", { value: [0, 0, 0], constrained: [false, true, false] }], ["displacement", "OnY", { value: [0, 0, 0], constrained: [true, false, false] }], ["displacement", "Bottom", { value: [0, 0, 0], constrained: [false, false, true] }], ["surfacePressure", "Pulled", { value: -10e6 }]];
+  const solve = async (name, model, more = []) => {
+    const s = baseStructuralState(), has = (part) => model.subModelParts.some((p) => p.name === part && p.nodeIds.length > 0);
+    Object.assign(s.values.problem, { solverType: "static", analysisType: "linear", elementBase: "SmallDisplacementElement", timeStep: 1, endTime: 1, linearSolver: "amgcl" });
+    s.assignments = [["parts", "Parts", {}], ...supports, ...more].filter(([, part]) => has(part)).map(([conditionId, smpPath, values]) => ({ conditionId, smpPath, values }));
+    s.materials = [{ smpPath: "Parts", lawId: model.is3D ? "linear_elastic_3d" : "linear_elastic_plane_stress", values: steel }];
+    const { dir } = await run(`zoom-${name}`, writeMdpa(model), s);
+    return { ...await lastVtkModel(dir), dir };
+  };
+  const peak = (r) => hotSpots(r.model, { variable: "RECOVERED_STRESS", limit: 1 }).hotSpots[0];
+  const finer = [{ op: "refine", levels: 2, round: true }, { op: "linearToQuadratic", round: true }];
+  const starts = { "flat quadrilaterals": plate(8, 8, 0), hexahedra: plate(8, 8, 1), tetrahedra: change(plate(8, 8, 1), { op: "simplexify" }) };
+  for (const [name, mesh] of Object.entries(starts)) {
+    const reference = peak(await solve(`${name}-fine`, change(mesh, ...finer))).value;
+    for (const [order, boxes] of [["linear", [1.5]], ["quadratic", [1.5, 1]]]) {
+      const first = await solve(`${name}-${order}`, order === "linear" ? mesh : change(mesh, { op: "linearToQuadratic", round: true }));
+      const coarse = peak(first).value;
+      for (const half of boxes) {
+        const cut = change(mesh, { op: "cutOut", kind: "bbox", lo: [-1, 1 - half, -1], hi: [half, 1 + half, 2] }, ...finer);
+        const zoom = await solve(`${name}-${order}-zoom-${half}`, cut, [["displacement", "Cut", { value: { fieldSource: { file: first.file, field: "DISPLACEMENT", match: "spatial" } }, constrained: true }]]);
+        const found = peak(zoom).value, off = found / reference - 1;
+        const check = await meshZoomCheck({ path: zoom.file, meshPath: path.join(zoom.dir, "case_case.mdpa"), wholePath: first.file });
+        // A zoom keeps the deflection of its first run, so linear elements there leave part of their error.
+        add(`${name}, ${order} first run, box ${half}`, order === "linear" ? Math.abs(off) < 0.6 * Math.abs(coarse / reference - 1) : Math.abs(off) < 0.01 && !check.tooSmall,
+          { coarseMPa: coarse / 1e6, foundMPa: found / 1e6, referenceMPa: reference / 1e6, off, check: check.message });
+      }
+    }
+  }
+  return checks;
+}
+
+/**
+ * An iterative linear solver solves the equations or the run stops: a bar of
+ * quadratic tetrahedra, bent, and then moved as a whole, which leaves no reactions
+ * to compare the rest with.
+ */
+async function verifySolver(run) {
+  const { checks, add } = passChecks();
+  const { applyOp } = out("parser/operations.js");
+  const { parseMdpa } = out("parser/mdpaParser.js");
+  const { writeMdpa } = out("parser/writers/mdpaWriter.js");
+  const boxes = { Held: (n) => n[1] === 0, Tip: (n) => n[1] === 10 };
+  const nodes = [], cells = [], n = [20, 4, 4], at = (i, j, k) => 1 + i + (n[0] + 1) * (j + (n[1] + 1) * k);
+  for (let k = 0; k <= n[2]; k++) for (let j = 0; j <= n[1]; j++) for (let i = 0; i <= n[0]; i++) nodes.push([at(i, j, k), i / 2, j / 4, k / 4]);
+  for (let k = 0; k < n[2]; k++) for (let j = 0; j < n[1]; j++) for (let i = 0; i < n[0]; i++) cells.push([at(i, j, k), at(i + 1, j, k), at(i + 1, j + 1, k), at(i, j + 1, k), at(i, j, k + 1), at(i + 1, j, k + 1), at(i + 1, j + 1, k + 1), at(i, j + 1, k + 1)]);
+  const mesh = writeMdpa([{ op: "simplexify" }, { op: "linearToQuadratic" }].reduce((m, op) => applyOp(m, op).model, parseMdpa(blockMesh(nodes, cells, "Element3D8N", boxes))));
+  const solve = async (name, problem, tip, held = [0, 0, 0]) => {
+    const s = baseStructuralState();
+    Object.assign(s.values.problem, { solverType: "static", analysisType: "linear", elementBase: "SmallDisplacementElement", timeStep: 1, endTime: 1, ...problem });
+    s.assignments = [["parts", "Parts", {}], ["displacement", "Held", { value: held, constrained: true }], ["displacement", "Tip", { value: tip, constrained: true }]]
+      .map(([conditionId, smpPath, values]) => ({ conditionId, smpPath, values }));
+    s.materials = [{ smpPath: "Parts", lawId: "linear_elastic_3d", values: STEEL }];
+    return (await lastVtkModel((await run(`solver-${name}`, mesh, s)).dir)).model;
+  };
+  const stress = (model) => { const f = model.fields.find((x) => x.variable === "RECOVERED_STRESS"); return f.values; };
+  const bend = [0, 0, -0.01];
+  const direct = stress(await solve("direct", { linearSolver: "LinearSolversApplication.sparse_lu" }, bend)), top = Math.max(...direct.map(Math.abs));
+  const multigrid = stress(await solve("multigrid", { linearSolver: "amgcl" }, bend));
+  const apart = Math.max(...direct.map((v, i) => Math.abs(v - multigrid[i]))) / top;
+  add("multigrid gives the stresses of the direct solver", apart < 1e-4, { apart });
+  let message = "";
+  try { await solve("short", { linearSolver: "cg", linearMaxIteration: 20 }, bend); } catch (e) { message = e.message; }
+  add("conjugate gradients that run out of iterations stop the run", /linear solver did not solve/.test(message), { message: message.slice(-400) });
+  const moved = Math.max(...stress(await solve("moved", { linearSolver: "amgcl" }, bend, bend)).map(Math.abs));
+  add("a part moved as a whole is not stopped over rounding", moved < 1e-4 * top, { stress: moved, bent: top });
+  return checks;
+}
+
+/**
+ * The stress extended to the nodes: exact where the elements can hold the exact
+ * displacement, one-sided where materials meet, and close to LE1's published value.
+ */
+async function verifySurface(run) {
+  const { checks, add } = passChecks();
+  const steel = { ...STEEL, POISSON_RATIO: 0.3, THICKNESS: 1 }, E = steel.YOUNG_MODULUS, k = 1e-3;
+  const solve = async (name, mesh, { lawId, parts, materials }) => {
+    const s = baseStructuralState();
+    Object.assign(s.values.problem, { solverType: "static", analysisType: "linear", elementBase: "SmallDisplacementElement", timeStep: 1, endTime: 1 });
+    s.assignments = [["parts", "Parts", {}], ...parts].map(([conditionId, smpPath, values]) => ({ conditionId, smpPath, values }));
+    s.materials = materials ?? [{ smpPath: "Parts", lawId, values: steel }];
+    return (await lastVtkModel((await run(`surface-${name}`, mesh, s)).dir)).model;
+  };
+  const stress = (model, id) => {
+    const field = model.fields.find((f) => f.kind === "Nodal" && f.variable === "RECOVERED_STRESS"), at = id - 1;
+    return Array.from(field.values.subarray(at * field.components, (at + 1) * field.components));
+  };
+  /** Quadratic cells on an nx by ny (by nz) grid of a box: corners first, then the middles of the edges. */
+  const grid = (size, count, point = (x) => x) => {
+    const dim = size.length, ids = new Map(), nodes = [], cells = [];
+    const at = (...i) => {
+      const key = i.join();
+      if (!ids.has(key)) {
+        ids.set(key, nodes.length + 1);
+        const x = point(i.map((v, a) => (size[a] * v) / (2 * count[a])));
+        nodes.push([nodes.length + 1, x[0], x[1], x[2] ?? 0]);
+      }
+      return ids.get(key);
+    };
+    const square = [[0, 0], [2, 0], [2, 2], [0, 2], [1, 0], [2, 1], [1, 2], [0, 1]];
+    const [low, mid] = [square.slice(0, 4), square.slice(4)];
+    const local = dim === 2 ? square : [...low.map((c) => [...c, 0]), ...low.map((c) => [...c, 2]), ...mid.map((c) => [...c, 0]), ...low.map((c) => [...c, 1]), ...mid.map((c) => [...c, 2])];
+    for (let i = 0; i < count[0]; i++) for (let j = 0; j < count[1]; j++) for (let l = 0; l < (count[2] ?? 1); l++) cells.push(local.map((c) => at(...c.map((v, a) => 2 * [i, j, l][a] + v))));
+    return { nodes, cells, at };
+  };
+  const bent = {
+    "plane stress": { lawId: "linear_elastic_plane_stress", size: [1, 0.2], count: [5, 2], element: "Element2D8N", modulus: E, across: 0 },
+    "plane strain": { lawId: "linear_elastic_plane_strain", size: [1, 0.2], count: [5, 2], element: "Element2D8N", modulus: E / (1 - steel.POISSON_RATIO ** 2), across: steel.POISSON_RATIO },
+    solid: { lawId: "linear_elastic_3d", size: [1, 0.2, 0.1], count: [5, 2, 1], element: "Element3D20N", modulus: E, across: 0 },
+  };
+  for (const [name, c] of Object.entries(bent)) {
+    const plane = c.size.length === 2, nu = name === "plane strain" ? steel.POISSON_RATIO / (1 - steel.POISSON_RATIO) : steel.POISSON_RATIO;
+    const { nodes, cells } = grid(c.size, c.count);
+    const mesh = blockMesh(nodes, cells, c.element, { Ends: (x) => x[1] === 0 || x[1] === 1 });
+    // Pure bending: the exact shape of the two ends bends the strip to sigma = -E k y.
+    const y = "(y-0.1)", square = plane ? `${nu}*${y}*${y}` : `${nu}*(${y}*${y}-z*z)`;
+    const value = [`-${k}*x*${y}`, `${k}*(x*x+${square})/2`, plane ? 0 : `${nu * k}*${y}*z`];
+    const model = await solve(`bent-${name.replace(" ", "-")}`, mesh, { lawId: c.lawId, parts: [["displacement", "Ends", { value, constrained: true }]] });
+    const peak = c.modulus * k * 0.1;
+    const errors = nodes.map((x) => {
+      const s = stress(model, x[0]), exact = -c.modulus * k * (x[2] - 0.1);
+      return Math.max(Math.abs(s[0] - exact), ...s.slice(1).map((v, i) => Math.abs(v - (i === 1 && s.length === 6 ? c.across * exact : 0)))) / peak;
+    });
+    const top = nodes.find((x) => x[1] === 0.5 && x[2] === 0)[0];
+    add(`bent strip, ${name}: the stress is exact at every node`, Math.max(...errors) < 2e-4, { worst: Math.max(...errors), top: stress(model, top), exact: peak, kratosVonMises: nodalValue(model, "VON_MISES_STRESS", top) });
+  }
+
+  // Two strips side by side, one ten times softer, pulled by the same strain.
+  const { nodes, cells } = grid([1, 0.2], [4, 2]);
+  const half = (name, pick) => `Begin SubModelPart ${name}\nBegin SubModelPartNodes\n${[...new Set(cells.filter(pick).flat())].join("\n")}\nEnd SubModelPartNodes\nBegin SubModelPartElements\n${cells.map((c, i) => [c, i + 1]).filter(([c]) => pick(c)).map(([, i]) => i).join("\n")}\nEnd SubModelPartElements\nEnd SubModelPart\n`;
+  const low = (c) => nodes[c[0] - 1][2] < 0.05;
+  const mesh = blockMesh(nodes, cells, "Element2D8N", { Ends: (x) => x[1] === 0 || x[1] === 1 }) + half("Stiff", low) + half("Soft", (c) => !low(c));
+  const material = (smpPath, YOUNG_MODULUS) => ({ smpPath, lawId: "linear_elastic_plane_stress", values: { ...steel, YOUNG_MODULUS, POISSON_RATIO: 0 } });
+  const two = await solve("two-materials", mesh, { parts: [["displacement", "Ends", { value: [`${k}*x`, 0, 0], constrained: true }]], materials: [material("Stiff", E), material("Soft", E / 10)] });
+  const shared = nodes.find((x) => x[1] === 0.5 && Math.abs(x[2] - 0.1) < 1e-12)[0], soft = nodes.find((x) => x[1] === 0.5 && Math.abs(x[2] - 0.2) < 1e-12)[0];
+  add("where two materials meet, the stress is the stiffer one's and not an average", Math.abs(stress(two, shared)[0] / (E * k) - 1) < 1e-4 && Math.abs(stress(two, soft)[0] / (E * k / 10) - 1) < 1e-4, { shared: stress(two, shared), soft: stress(two, soft), kratosVonMises: nodalValue(two, "VON_MISES_STRESS", shared) });
+
+  // NAFEMS LE1: an elliptic membrane under 10 MPa outwards, 92.7 MPa at D (2, 0).
+  const ellipse = ([a, s]) => [(2 + 1.25 * s) * Math.cos(a), (1 + 1.75 * s) * Math.sin(a)];
+  const le1 = grid([Math.PI / 2, 1], [12, 8], ellipse);
+  const turned = le1.cells.map(([a, b, c, d, e, f, g, h]) => [a, d, c, b, h, g, f, e]);
+  const edges = Array.from({ length: 12 }, (_, i) => [le1.at(2 * i, 16), le1.at(2 * i + 2, 16), le1.at(2 * i + 1, 16)]);
+  const outer = `Begin Conditions LineCondition2D3N\n${edges.map((e, i) => `${i + 1} 0 ${e.join(" ")}`).join("\n")}\nEnd Conditions\nBegin SubModelPart Outer\nBegin SubModelPartNodes\n${[...new Set(edges.flat())].join("\n")}\nEnd SubModelPartNodes\nBegin SubModelPartConditions\n${edges.map((_, i) => i + 1).join("\n")}\nEnd SubModelPartConditions\nEnd SubModelPart\n`;
+  const model = await solve("le1", blockMesh(le1.nodes, turned, "Element2D8N", { OnX: (x) => Math.abs(x[2]) < 1e-9, OnY: (x) => Math.abs(x[1]) < 1e-9 }) + outer, {
+    lawId: "linear_elastic_plane_stress",
+    parts: [["displacement", "OnX", { value: [0, 0, 0], constrained: [false, true, true] }], ["displacement", "OnY", { value: [0, 0, 0], constrained: [true, false, true] }], ["surfacePressure", "Outer", { value: -10e6 }]],
+  });
+  const d = le1.at(0, 0), found = stress(model, d)[1] / 1e6;
+  add("NAFEMS LE1 with 96 elements: 92.7 MPa at D within 1 %", Math.abs(found / 92.7 - 1) < 0.01, { found, published: 92.7, kratosVonMises: nodalValue(model, "VON_MISES_STRESS", d) / 1e6 });
+  return checks;
+}
+
 async function main() {
   let opts;
   try {
@@ -2514,7 +2695,7 @@ async function main() {
     process.exitCode = 2;
     return;
   }
-  const runners = { "56": verify56, "89": verify89, "92": verify92, "95": verify95, "96": verify96, "98": verify98, "99": verify99, "103": verify103, "107": verify107, "110": verify110, "120": verify120, "131": verify131, "154": verify154, "155": verify155, "158": verify158, "159": verify159, axisymmetric: verifyAxisymmetric, pressure: verifyPressure, shells: verifyShells, laws: verifyLaws };
+  const runners = { "56": verify56, "89": verify89, "92": verify92, "95": verify95, "96": verify96, "98": verify98, "99": verify99, "103": verify103, "107": verify107, "110": verify110, "120": verify120, "131": verify131, "154": verify154, "155": verify155, "158": verify158, "159": verify159, axisymmetric: verifyAxisymmetric, pressure: verifyPressure, surface: verifySurface, zoom: verifyZoom, solver: verifySolver, shells: verifyShells, laws: verifyLaws };
   const run = makeRunner({ ...opts, python }, root);
   const ctx = {
     root,
