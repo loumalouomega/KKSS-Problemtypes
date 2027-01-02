@@ -16,9 +16,10 @@
 
 import { enabledState } from "./enabled";
 import { orientBoundaryConditions } from "../parser/orientBoundary";
+import { orientPressureEdges, pressureParts } from "./edgePressure";
 import { MdpaModel, SubModelPart, SubModelPartDataEntry } from "../parser/types";
 import { extractSubModelParts, findSubModelPart } from "../parser/subModelPartExtract";
-import { Assignment, CaseState, ConditionEmitSpec, ConditionSpec, FieldSpec, JsonValue, ProblemtypeRuntime, SplitMeshFileSpec, SplitMeshSmpDataLine } from "./types";
+import { Assignment, CaseState, ConditionEmitSpec, ConditionSpec, FieldSpec, JsonValue, ProblemtypeDeclaration, ProblemtypeRuntime, SplitMeshFileSpec, SplitMeshSmpDataLine } from "./types";
 import { prepareImportedMesh } from "./importedMesh";
 import { meshShapeKey } from "./meshNaming";
 import { asStr, fieldDefault, flattenValues, resolveMeshNaming } from "./api";
@@ -554,6 +555,17 @@ function addNodalVectors(
   return out;
 }
 
+/** In 2D, turns the edges under a pressure so that a positive value pushes on the body, as in 3D. */
+function pressEdges(model: MdpaModel, decl: ProblemtypeDeclaration, assignments: Assignment[], contact: CaseState["contact"], domainSize: 2 | 3, warnings: string[]): MdpaModel {
+  const parts = domainSize === 2 ? pressureParts(decl.conditions, assignments) : [];
+  if (parts.length === 0) return model;
+  const { model: pressed, turned, inside, touching } = orientPressureEdges(model, parts, contact?.pairs.flatMap((p) => [p.slave, p.master]));
+  if (turned) warnings.push(`The case mesh turns ${turned} edge(s) around so that a positive pressure pushes on the body; the source mesh is unchanged.`);
+  if (inside) warnings.push(`${inside} edge(s) under a pressure lie inside the body. The pressure acts on them towards one side, which depends on the order of their nodes.`);
+  if (touching) warnings.push(`${touching} edge(s) under a pressure also belong to a contact pair, so their direction was left alone. Check that the pressure pushes the right way.`);
+  return pressed;
+}
+
 /**
  * Plans the case mesh for a source mesh of stem `stem`.
  *
@@ -715,6 +727,7 @@ export function planCaseMesh(
         const materials = state.materials.filter((m) => domainOfLaw(decl, m.lawId)?.id === d.id);
         domainModel = splitMaterialInterfaces(domainModel, materialInterfaceRequest(decl, { assignments: own, materials })).model;
       }
+      domainModel = pressEdges(domainModel, decl, own, state.contact, domainSize, warnings);
       domainMeshes.push({ domainId: d.id, stem: `${stem}_${d.mdpaSuffix}`, model: domainModel, renames: renamed.renames });
     }
     return {
@@ -759,10 +772,11 @@ export function planCaseMesh(
   if (oriented.flipped) {
     warnings.push(`The case mesh reorders ${oriented.flipped} boundary condition(s) to match their element's edge or face, as the solver requires; the source mesh is unchanged.`);
   }
+  const pressed = pressEdges(oriented.model, decl, state.assignments, state.contact, domainSize, warnings);
   const shouldWriteMesh =
-    !isMdpaSource || caseModel !== model || needsFieldCopy || oriented.model !== caseModel;
+    !isMdpaSource || caseModel !== model || needsFieldCopy || pressed !== caseModel;
   return {
-    caseModel: oriented.model,
+    caseModel: pressed,
     caseStem: shouldWriteMesh ? `${stem}_case` : stem,
     shouldWriteMesh,
     domainSize,
