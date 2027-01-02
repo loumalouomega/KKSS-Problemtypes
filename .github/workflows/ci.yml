@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: loumalouomega/VSCode-MDPA-Preview
-          ref: a341f30a3872dec0d2cb90912eb123e1df9e98a0
+          ref: e69f712ff0ee0460d5f31866afafa1e140a2768e
           path: mesh
           persist-credentials: false
       - uses: actions/checkout@v4
