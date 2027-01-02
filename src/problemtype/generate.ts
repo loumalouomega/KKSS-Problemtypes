@@ -41,7 +41,7 @@ import {
   supportsStages,
   synthesizedModalStages,
 } from "./multistage";
-import { multistageMainKratosPy, withAnalysis, multistageWrapperPy, stageClassOf, CONVERGENCE_ADAPTERS } from "./mainKratosTemplate";
+import { TWO_FLUIDS_NAME_PY, multistageMainKratosPy, withAnalysis, multistageWrapperPy, stageClassOf, CONVERGENCE_ADAPTERS } from "./mainKratosTemplate";
 import { MdpaModel, SubModelPart } from "../parser/types";
 import {
   Assignment,
@@ -932,7 +932,7 @@ export async function generateCase(
     finalExtraFiles.push({ name: `${PLAIN_FACES_MODULE}.py`, content: plainFacesPy() });
     restingDriver = withAnalysis(driverScript, PLAIN_FACES_MODULE, "PlainFacesAnalysis", "The same analysis; the faces of hexahedra keep a plain condition.");
   }
-  const mainScript = applicationCheckPy(applications) + mpiPrelude + (turned.length ? turnedBeamsPy(turned) : "") + portalDriver(restingDriver, ctx);
+  const mainScript = applicationCheckPy(applications) + mpiPrelude + (decl.id === "twoFluids" ? TWO_FLUIDS_NAME_PY : "") + (turned.length ? turnedBeamsPy(turned) : "") + portalDriver(restingDriver, ctx);
 
   // Physics-based size advice (roadmap item 33): computed from the same
   // inputs case_validate reports; published into the handoff manifest by

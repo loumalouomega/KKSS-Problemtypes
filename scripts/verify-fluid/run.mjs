@@ -456,7 +456,7 @@ function channelMeshText({ tilt = 0, tetrahedra = 0, distance, split = false, pl
   return `Begin Properties 0\nEnd Properties\nBegin Nodes\n${rows(nodes.map((n) => turn(n).join(" ")))}\nEnd Nodes\nBegin Elements ${cell}\n${rows([...cells, ...plateCells].map((c, i) => `${i + 1} 0 ${c.join(" ")}`))}\nEnd Elements\nBegin Conditions ${side}\n${rows(conditions)}\nEnd Conditions\n${level}${parts.join("\n")}\n`;
 }
 
-function channelState({ decl = fluid.decl, problem = {}, outlet = 0, force = true, tilt = 0, split = false, held = false, deep = false }) {
+function channelState({ decl = fluid.decl, problem = {}, outlet = 0, force = true, tilt = 0, split = false, held = false, deep = false, phases = false }) {
   const s = defaultCaseState(decl);
   Object.assign(s.values.problem, { timeStepMode: "fixed", timeStep: 0.5, startTime: 0, endTime: 5, relVelTol: 1e-6, relPresTol: 1e-6, ...(deep ? { gravityValue: GRAVITY, gravityDirection: [0, -1, 0] } : {}), ...problem });
   s.assignments = [
@@ -470,7 +470,7 @@ function channelState({ decl = fluid.decl, problem = {}, outlet = 0, force = tru
     { conditionId: "noSlip", smpPath: "WallEnds", values: {} },
     ...(force ? [{ conditionId: "flowForces", smpPath: "Wall", values: { referencePoint: [0, 0, 0], writeMoments: false } }] : []),
   ];
-  s.materials = [{ smpPath: "Parts", lawId: "newtonian_3d", values: { DENSITY: 1, DYNAMIC_VISCOSITY: CHANNEL.viscosity } }];
+  s.materials = (phases ? ["phase_1_3d", "phase_2_3d"] : ["newtonian_3d"]).map((lawId) => ({ smpPath: "Parts", lawId, values: { DENSITY: 1, DYNAMIC_VISCOSITY: CHANNEL.viscosity } }));
   s.output = { ...s.output, controlType: "step", interval: 1 };
   return s;
 }
@@ -1008,11 +1008,6 @@ const FAMILIES = [
     problemtype: "twoFluids",
     describe: "two fluids, level set from the mesh DISTANCE",
     needsDistance: true,
-    // Kratos 10.4.3 and 10.4.4: the serial wrapper imports `navier_stokes_two_fluid_solver`; only the plural module ships.
-    upstreamBug: {
-      note: "the serial two-fluids wrapper names KratosMultiphysics.FluidDynamicsApplication.navier_stokes_two_fluid_solver, which Kratos does not ship (only navier_stokes_two_fluids_solver exists)",
-      matches: ({ log }) => /No module named 'KratosMultiphysics\.FluidDynamicsApplication\.navier_stokes_two_fluid_solver'/.test(log),
-    },
     state: () => {
       const s = defaultCaseState(twoFluids.decl);
       shortTime(s);
@@ -1122,6 +1117,7 @@ const FAMILIES = [
     { id: "pressure", describe: "Stokes with an outlet at 5 Pa", problem: { strategy: "stokes" }, outlet: 5 },
     { id: "weakly-compressible", describe: "the weakly compressible element", problem: { elementType: "weakly_compressible", soundVelocity: 1000 } },
     { id: "embedded", describe: "Embedded Fluid, far from its body", decl: embeddedFluid.decl, mesh: { tetrahedra: 1, distance: 1 } },
+    { id: "two-fluids", describe: "Two Fluids with the same fluid twice", decl: twoFluids.decl, mesh: { tetrahedra: 1, distance: 1 }, phases: true },
     { id: "parts", keeps: true, describe: "the slip sides in two parts", split: true },
     { id: "parts-pressure", describe: "the slip sides in two parts and an outlet at 20 Pa", split: true, outlet: 20 },
     { id: "parts-fractional", describe: "the slip sides in two parts, with the fractional step", split: true, problem: { strategy: "fractional_step" } },

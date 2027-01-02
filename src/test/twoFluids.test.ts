@@ -5,6 +5,7 @@ import { parseMdpa } from "../parser/mdpaParser";
 import { generateCase } from "../problemtype/generate";
 import { defaultCaseState } from "../problemtype/api";
 import { preflightCase } from "../problemtype/preflight";
+import { fluid } from "../problemtype/builtins/fluid";
 import { twoFluids } from "../problemtype/builtins/twoFluids";
 import type { Assignment, CaseState, JsonObject, JsonValue } from "../problemtype/types";
 
@@ -156,4 +157,14 @@ test("the preflight asks for the distance field the interface lives in", async (
   const without = parseMdpa(MDPA.replace(/Begin NodalData DISTANCE[\s\S]*?End NodalData\n/, ""));
   const missing = await preflightCase(twoFluids, without, state(), "case", { isMdpaSource: true });
   assert.ok(missing.findings.some((f) => /DISTANCE/.test(f.message)));
+});
+
+test("the driver gives Kratos the name under which it asks for the two-fluid solver", async () => {
+  const two = (await generate()).out.mainScript;
+  assert.ok(two.indexOf("KkssNameTwoFluidsSolver()\n") < two.indexOf("class AnalysisStageWithFlush"));
+  assert.match(two, /asked, shipped = package \+ "navier_stokes_two_fluid_solver", package \+ "navier_stokes_two_fluids_solver"/);
+  const one = defaultCaseState(fluid.decl);
+  one.assignments = [{ conditionId: "parts", smpPath: "Parts/Fluid", values: {} }];
+  one.materials = [{ smpPath: "Parts/Fluid", lawId: "newtonian_3d", values: {} }];
+  assert.doesNotMatch((await generateCase(fluid, parseMdpa(MDPA), one, "case")).mainScript, /TwoFluids/);
 });

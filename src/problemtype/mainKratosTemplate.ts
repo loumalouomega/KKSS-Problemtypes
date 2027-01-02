@@ -907,6 +907,25 @@ function coupledMainScript(adapter: string, criterion: string): string {
     );
 }
 
+/**
+ * Put before the driver of a two-fluid case. Kratos 10.4 asks for its solver as
+ * `navier_stokes_two_fluid_solver` and ships `navier_stokes_two_fluids_solver`, so
+ * such a run ended at once. Does nothing where Kratos has the name it asks for.
+ */
+export const TWO_FLUIDS_NAME_PY = `# Kratos 10.4 asks for its two-fluid solver under a name that it does not ship.
+def KkssNameTwoFluidsSolver():
+    import importlib.util
+    import sys
+    package = "KratosMultiphysics.FluidDynamicsApplication."
+    asked, shipped = package + "navier_stokes_two_fluid_solver", package + "navier_stokes_two_fluids_solver"
+    if importlib.util.find_spec(asked) is None and importlib.util.find_spec(shipped) is not None:
+        sys.modules[asked] = importlib.import_module(shipped)
+
+
+KkssNameTwoFluidsSolver()
+
+`;
+
 /** A standard driver that runs an analysis class of a module written beside the case. */
 export function withAnalysis(standard: string, module: string, analysis: string, why: string): string {
   const line = "    analysis_stage_class = getattr(analysis_stage_module, analysis_stage_class_name)\n";

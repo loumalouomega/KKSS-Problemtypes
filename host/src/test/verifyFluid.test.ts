@@ -36,6 +36,7 @@ const EXPECTED = [
   "edges-pressure",
   "edges-weakly-compressible",
   "edges-embedded",
+  "edges-two-fluids",
   "edges-parts",
   "edges-parts-pressure",
   "edges-parts-fractional",
