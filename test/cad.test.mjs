@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { bindCase, checkMesh } from '../cad/bindings.mjs';
 import { simulationRequest, exportSimulation } from '../cad/storage.js';
 import catalog from '../declarations.json' with {type:'json'};
@@ -97,4 +97,23 @@ test('handoff requires a populated matching region and preserves Mesh edits', t 
   writeFileSync(file,'edited');
   assert.throws(()=>exportSimulation(source,mesh,[next]),/Existing case kept/);
   assert.equal(readFileSync(file,'utf8'),'edited');
+});
+
+// CAD bundles these files beside its own sources, where Mesh's parser does not exist.
+test('the CAD adapters reach no file of Mesh', () => {
+  const root = join(import.meta.dirname,'..'), seen = new Set(), outside = [];
+  const visit = file => {
+    if (seen.has(file)) return;
+    seen.add(file);
+    for (const [,names,from] of readFileSync(file,'utf8').matchAll(/^(?:import|export)\s+(?!type\b)([^;'"]*?\bfrom\s+)?["'](\.[^"']+)["']/gm)) {
+      // `import { type A, type B }` leaves nothing in the bundle.
+      if (/^\{(\s*type\s+[^,}]+,?)+\s*\}/.test(names ?? '')) continue;
+      const target = [from,`${from}.ts`,`${from}.js`,`${from}/index.ts`].map(f => resolve(dirname(file),f)).find(f => existsSync(f) && /\.\w+$/.test(f));
+      if (target) visit(target); else outside.push(`${file.slice(root.length + 1)}: ${from}`);
+    }
+  };
+  visit(join(root,'cad/editor.js'));
+  visit(join(root,'cad/storage.js'));
+  assert.deepEqual(outside,[]);
+  assert.ok(seen.size > 30, `only ${seen.size} files were followed`);
 });

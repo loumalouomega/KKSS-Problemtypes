@@ -36,7 +36,7 @@ import { supportsMpi } from "../src/problemtype/parallel";
 import { supportsContact, CONTACT_FORMULATIONS, CONTACT_FRICTION_VARIABLE, CONTACT_RESULT_VARIABLES } from "../src/problemtype/contact";
 import { gridRowsToText, isTableValue, tableRowsForGrid, tableValueProblem } from "../src/problemtype/caseTables";
 import { sampleKratosFunction } from "../src/problemtype/caseExpressions";
-import { isFieldSourceValue } from "../src/problemtype/fieldSource";
+import { fieldSourceField as nodalValueField, isFieldSourceValue } from "../src/problemtype/fieldSource";
 import { supportsStages, stageLabel, stageChoices } from "../src/problemtype/multistage";
 import { applyHandoffSuggestions, suggestionsOf, type HandoffSuggestionsReport } from "../src/problemtype/handoffSuggestions";
 
@@ -1858,7 +1858,7 @@ function appliedRow(
   icon?: string,
   onEdit?: () => void,
   customField?: (f: FieldSpec) => HTMLElement | undefined,
-  allowFieldSource = false,
+  fieldSourceId?: string,
   onPreview?: () => void,
   toggle?: { on: boolean; change: (on: boolean) => void }
 ): HTMLElement {
@@ -1924,7 +1924,7 @@ function appliedRow(
           scheduleSend();
           onEdit?.();
           if (controlling.has(f.id)) render();
-        }, allowFieldSource)
+        }, f.id === fieldSourceId)
     );
   }
   return box;
@@ -2171,7 +2171,7 @@ function renderAssignments(decl: ProblemtypeDeclaration): void {
           state!.assignments.splice(i, 1);
           scheduleSend();
           render();
-        }, cond!.icon ?? branch.icon, undefined, undefined, true, previewable ? () => conditionPreviewHandler?.(a) : undefined, {
+        }, cond!.icon ?? branch.icon, undefined, undefined, nodalValueField(cond!)?.id, previewable ? () => conditionPreviewHandler?.(a) : undefined, {
           on: a.enabled !== false,
           change: (on) => {
             if (on) delete a.enabled;

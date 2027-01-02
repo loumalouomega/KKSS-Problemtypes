@@ -105,9 +105,9 @@ function partNodesInOrder(model: MdpaModel, smpPath: string): { ids: number[]; c
  * Resolves every field source the state's initial assignments name against the
  * target (case) model: samples the source Nodal field onto the assigned part's
  * nodes and merges the values as NodalData. Refuses a source that does not
- * cover the part above the stated fraction, an unknown source field, a
- * component mismatch and a coupled problemtype (one mesh per domain has no
- * single case model to write into yet).
+ * cover the part above the stated fraction (any gap, for a value the case holds
+ * during the solve), an unknown source field, a component mismatch and a coupled
+ * problemtype (one mesh per domain has no single case model to write into yet).
  */
 export async function resolveFieldSources(
   caseDir: string,
@@ -208,6 +208,11 @@ export async function resolveFieldSources(
     }
 
     const uncoveredFraction = total === 0 ? 0 : uncovered / total;
+    if (use.held && uncovered > 0) {
+      throw new Error(
+        `${use.where}: ${uncovered} of ${total} nodes have no value in "${use.spec.file}". The case holds this value during the solve, so every node needs one. Use a result that covers the whole part.`
+      );
+    }
     if (uncoveredFraction > maxFrac) {
       const pct = (uncoveredFraction * 100).toFixed(1);
       throw new Error(
@@ -279,7 +284,11 @@ function mergeNodalField(model: MdpaModel, incoming: FieldData): MdpaModel {
   }
   const c = prev.components;
   const byId = new Map<number, number[]>();
-  for (let i = 0; i < prev.ids.length; i++) byId.set(prev.ids[i], [...prev.values.slice(i * c, (i + 1) * c)]);
+  const held = new Set<number>();
+  for (let i = 0; i < prev.ids.length; i++) {
+    byId.set(prev.ids[i], [...prev.values.slice(i * c, (i + 1) * c)]);
+    if (prev.fixed?.[i]) held.add(prev.ids[i]);
+  }
   for (let i = 0; i < incoming.ids.length; i++) byId.set(incoming.ids[i], [...incoming.values.slice(i * c, (i + 1) * c)]);
   const ids = Int32Array.from([...byId.keys()].sort((a, b) => a - b));
   const values = new Float64Array(ids.length * c);
@@ -288,7 +297,7 @@ function mergeNodalField(model: MdpaModel, incoming: FieldData): MdpaModel {
     for (let k = 0; k < c; k++) values[i * c + k] = row[k];
   }
   const fields = [...model.fields];
-  fields[at] = { ...prev, ids, values };
+  fields[at] = { ...prev, ids, values, ...(prev.fixed ? { fixed: Uint8Array.from(ids, (id) => (held.has(id) ? 1 : 0)) } : {}) };
   return { ...model, fields };
 }
 

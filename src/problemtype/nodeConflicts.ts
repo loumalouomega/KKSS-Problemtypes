@@ -13,6 +13,7 @@
  */
 import type { MdpaModel } from "../parser/types";
 import { subModelPartNodeIds } from "../parser/subModelPartExtract";
+import { HELD_FIELD_MODULE } from "./fieldSource";
 import type { Finding } from "./preflight";
 import type { ConditionSpec } from "./types";
 
@@ -49,6 +50,7 @@ function entriesOf(pp: unknown, smpByDotted: (name: string) => string | undefine
     if (!p || typeof p.variable_name !== "string" || typeof p.model_part_name !== "string") continue;
     const smpPath = smpByDotted(p.model_part_name);
     if (!smpPath) continue;
+    const fromField = (e as { python_module?: unknown }).python_module === HELD_FIELD_MODULE;
     const value = p.value;
     const constrained = p.constrained;
     const width = Array.isArray(value) ? value.length : Array.isArray(constrained) ? constrained.length : 1;
@@ -60,7 +62,7 @@ function entriesOf(pp: unknown, smpByDotted: (name: string) => string | undefine
         continue;
       }
       const v = Array.isArray(value) ? value[c] : value;
-      fixed.push(typeof v === "number" ? v : v === undefined || v === null ? 0 : JSON.stringify(v));
+      fixed.push(fromField ? "a field" : typeof v === "number" ? v : v === undefined || v === null ? 0 : JSON.stringify(v));
     }
     out.push({ smpPath, variable: p.variable_name, fixed, interval: intervalOf(p.interval), order: i + 1 });
   }
