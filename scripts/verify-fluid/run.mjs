@@ -27,11 +27,16 @@
 // writes are accepted by the solver and run to completion — not physics
 // benchmarks. The wind-tunnel sphere family additionally proves the tunnel
 // mesh the wizard builds reads in the solver with its named parts.
+//
+// Three groups do compare with an exact answer: `hexahedra-*` (a channel: speed,
+// pressure gradient and wall force), `slip-*` (a bend with one wall without
+// friction) and `formulas` (the same value in Kratos as in the form).
 
 import { createRequire } from "node:module";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
@@ -365,6 +370,216 @@ function fluidState(problem = {}, extraAssignments = []) {
 }
 
 
+// --- half a channel of hexahedra -------------------------------------------------------------
+// A wall at y = 0, a plane of symmetry at y = 1 and slip at the sides. The exact flow is
+// u = 2y - y², with a pressure drop of 2 μ per metre and a wall force of 2 μ per square metre.
+// Kratos leaves the flow free to spread behind the outlet, so the last 0.75 m are left out.
+const CHANNEL = { length: 2, width: 0.5, cells: [8, 16, 2], viscosity: 1, from: 0.25, to: 1.25 };
+
+function channelMeshText() {
+  const [nx, ny, nz] = CHANNEL.cells;
+  const id = (i, j, k) => 1 + i + (nx + 1) * (j + (ny + 1) * k);
+  const nodes = [];
+  const cells = [];
+  const faces = { Inlet: [], Outlet: [], Wall: [], WallEnds: [], Slip: [] };
+  for (let k = 0; k <= nz; k++) for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) nodes.push([id(i, j, k), (i / nx) * CHANNEL.length, j / ny, (k / nz) * CHANNEL.width]);
+  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const c = [id(i, j, k), id(i + 1, j, k), id(i + 1, j + 1, k), id(i, j + 1, k), id(i, j, k + 1), id(i + 1, j, k + 1), id(i + 1, j + 1, k + 1), id(i, j + 1, k + 1)];
+    cells.push(c);
+    const face = (name, at) => faces[name].push(at.map((n) => c[n]));
+    if (i === 0) face("Inlet", [0, 4, 7, 3]);
+    if (i === nx - 1) face("Outlet", [1, 2, 6, 5]);
+    const x = ((i + 0.5) / nx) * CHANNEL.length;
+    if (j === 0) face(x > CHANNEL.from && x < CHANNEL.to ? "Wall" : "WallEnds", [0, 1, 5, 4]);
+    if (j === ny - 1) face("Slip", [3, 7, 6, 2]);
+    if (k === 0) face("Slip", [0, 3, 2, 1]);
+    if (k === nz - 1) face("Slip", [4, 5, 6, 7]);
+  }
+  const rows = (list) => list.join("\n");
+  let next = 0;
+  const conditions = [];
+  const parts = [`Begin SubModelPart Parts\nBegin SubModelPartNodes\n${rows(nodes.map((n) => n[0]))}\nEnd SubModelPartNodes\nBegin SubModelPartElements\n${rows(cells.map((_, i) => i + 1))}\nEnd SubModelPartElements\nEnd SubModelPart`];
+  for (const [name, list] of Object.entries(faces)) {
+    const ids = list.map((face) => {
+      conditions.push(`${++next} 0 ${face.join(" ")}`);
+      return next;
+    });
+    parts.push(`Begin SubModelPart ${name}\nBegin SubModelPartNodes\n${rows([...new Set(list.flat())].sort((a, b) => a - b))}\nEnd SubModelPartNodes\nBegin SubModelPartConditions\n${rows(ids)}\nEnd SubModelPartConditions\nEnd SubModelPart`);
+  }
+  return `Begin Properties 0\nEnd Properties\nBegin Nodes\n${rows(nodes.map((n) => n.join(" ")))}\nEnd Nodes\nBegin Elements Element3D8N\n${rows(cells.map((c, i) => `${i + 1} 0 ${c.join(" ")}`))}\nEnd Elements\nBegin Conditions SurfaceCondition3D4N\n${rows(conditions)}\nEnd Conditions\n${parts.join("\n")}\n`;
+}
+
+function channelState({ problem = {}, outlet = 0, force = true }) {
+  const s = defaultCaseState(fluid.decl);
+  Object.assign(s.values.problem, { timeStepMode: "fixed", timeStep: 0.5, startTime: 0, endTime: 5, relVelTol: 1e-6, relPresTol: 1e-6, ...problem });
+  s.assignments = [
+    { conditionId: "parts", smpPath: "Parts", values: {} },
+    { conditionId: "slip", smpPath: "Slip", values: {} },
+    { conditionId: "outlet", smpPath: "Outlet", values: { value: outlet, hydrostatic: false } },
+    { conditionId: "inlet", smpPath: "Inlet", values: { modulus: "2*y-y*y", direction: "x" } },
+    { conditionId: "noSlip", smpPath: "Wall", values: {} },
+    { conditionId: "noSlip", smpPath: "WallEnds", values: {} },
+    ...(force ? [{ conditionId: "flowForces", smpPath: "Wall", values: { referencePoint: [0, 0, 0], writeMoments: false } }] : []),
+  ];
+  s.materials = [{ smpPath: "Parts", lawId: "newtonian_3d", values: { DENSITY: 1, DYNAMIC_VISCOSITY: CHANNEL.viscosity } }];
+  s.output = { ...s.output, controlType: "step", interval: 1 };
+  return s;
+}
+
+/** The force along x in the last row of the force file of a run. */
+function wallForce(caseDir) {
+  const found = [];
+  for (const entry of fs.readdirSync(caseDir, { recursive: true })) if (/drag|forces/i.test(path.basename(String(entry))) && String(entry).endsWith(".dat")) found.push(String(entry));
+  if (found.length !== 1) throw new Error(`expected one force file, found ${found.join(", ") || "none"}`);
+  const rows = fs.readFileSync(path.join(caseDir, found[0]), "utf8").trim().split("\n").filter((line) => !line.startsWith("#"));
+  return Number(rows[rows.length - 1].trim().split(/\s+/)[1]);
+}
+
+async function checkChannel({ keeps, outlet = 0, force = true }, { caseDir }) {
+  const used = JSON.parse(fs.readFileSync(path.join(caseDir, "ProjectParameters.json"), "utf8")).solver_settings.model_import_settings.input_filename;
+  const text = fs.readFileSync(path.join(caseDir, `${used}.mdpa`), "utf8");
+  const kept = /Begin Elements \w+3D8N/.test(text);
+  if (kept !== keeps) throw new Error(`the case mesh ${kept ? "keeps its hexahedra" : "is cut"}`);
+  const { model } = await readLatest(caseDir);
+  const { from, to, viscosity, width, cells } = CHANNEL;
+  const velocity = valuesById(nodalField(model, "VELOCITY"));
+  const pressure = valuesById(nodalField(model, "PRESSURE"));
+  let speedError = 0;
+  const at = { [from]: [], [to]: [] };
+  for (let i = 0; i < model.nodeIds.length; i++) {
+    const [x, y] = [model.coords[3 * i], model.coords[3 * i + 1]];
+    if (x > to + 1e-9) continue;
+    const [u, v, w] = velocity.get(model.nodeIds[i]);
+    speedError = Math.max(speedError, Math.abs(u - (2 * y - y * y)), Math.abs(v), Math.abs(w));
+    for (const end of [from, to]) if (Math.abs(x - end) < 1e-9) at[end].push(pressure.get(model.nodeIds[i])[0]);
+  }
+  const gradient = (mean(at[from]) - mean(at[to])) / (to - from);
+  const problems = [];
+  if (speedError > 0.03) problems.push("speed");
+  if (Math.abs(gradient / (2 * viscosity) - 1) > 0.025) problems.push("pressure gradient");
+  let found = `largest speed error ${speedError.toFixed(4)} m/s, pressure gradient ${gradient.toFixed(4)} of ${2 * viscosity} Pa/m`;
+  if (force) {
+    // The force is summed at the nodes, so the part reaches half a cell past its own edges.
+    const exact = 2 * viscosity * width * (to - from + 2 / cells[0]);
+    const total = wallForce(caseDir);
+    found += `, wall force ${total.toFixed(4)} of ${exact} N`;
+    if (Math.abs(total / exact - 1) > 0.03) problems.push("wall force");
+  }
+  if (problems.length > 0) throw new Error(`${problems.join(" and ")} out of tolerance: ${found}`);
+  return `${found}, outlet at ${outlet} Pa`;
+}
+
+const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
+const valuesById = (f) => new Map(Array.from(f.ids, (id, i) => [id, Array.from(f.values.subarray(i * f.components, (i + 1) * f.components))]));
+
+// --- a bend with a wall without friction -----------------------------------------------------
+// A quarter of a ring, r from 1 to 2, driven around by pressure. One wall holds the fluid and the
+// other lets it slip, so the shear there is zero: u = C r ln r + A r + B / r, with the pressure
+// falling by 2 μ |C| per radian. The inlet is the exact profile, written with ln.
+const BEND = { rings: 16, steps: 38, viscosity: 1 };
+
+function bendProfile(slip) {
+  const B = slip === "inner" ? -0.5 : -2;
+  const A = slip === "inner" ? 2 * Math.log(2) / 2 - B / 4 : -B;
+  const u = (r) => -r * Math.log(r) + A * r + B / r;
+  const top = Math.max(...Array.from({ length: 51 }, (_, k) => Math.abs(u(1 + k / 50)))) * Math.sign(u(1.5));
+  return { C: -1 / top, A: A / top, B: B / top, u: (r) => u(r) / top };
+}
+
+function bendMeshText(slip) {
+  const { rings: n, steps: m } = BEND;
+  const id = (i, j) => 1 + i + (n + 1) * j;
+  const rows = (list) => list.join("\n");
+  const nodes = [];
+  for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) nodes.push(`${id(i, j)} ${(1 + i / n) * Math.cos((Math.PI / 2) * (j / m))} ${(1 + i / n) * Math.sin((Math.PI / 2) * (j / m))} 0`);
+  const cells = [];
+  for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) {
+    const [a, b, c, d] = [id(i, j), id(i + 1, j), id(i + 1, j + 1), id(i, j + 1)];
+    cells.push(...((i + j) % 2 ? [[a, b, c], [a, c, d]] : [[a, b, d], [b, c, d]]));
+  }
+  const along = (count, edge) => Array.from({ length: count }, (_, k) => edge(k));
+  const outer = along(m, (j) => [id(n, j), id(n, j + 1)]);
+  const inner = along(m, (j) => [id(0, j + 1), id(0, j)]);
+  const sides = {
+    Inlet: along(n, (i) => [id(i, 0), id(i + 1, 0)]),
+    Outlet: along(n, (i) => [id(i + 1, m), id(i, m)]),
+    Wall: slip === "inner" ? outer : inner,
+    Slip: slip === "inner" ? inner : outer,
+  };
+  let next = 0;
+  const conditions = [];
+  const parts = [`Begin SubModelPart Parts\nBegin SubModelPartNodes\n${rows(nodes.map((_, i) => i + 1))}\nEnd SubModelPartNodes\nBegin SubModelPartElements\n${rows(cells.map((_, i) => i + 1))}\nEnd SubModelPartElements\nEnd SubModelPart`];
+  for (const [name, edges] of Object.entries(sides)) {
+    const ids = edges.map((e) => (conditions.push(`${++next} 0 ${e.join(" ")}`), next));
+    parts.push(`Begin SubModelPart ${name}\nBegin SubModelPartNodes\n${rows([...new Set(edges.flat())].sort((a, b) => a - b))}\nEnd SubModelPartNodes\nBegin SubModelPartConditions\n${rows(ids)}\nEnd SubModelPartConditions\nEnd SubModelPart`);
+  }
+  return `Begin Properties 0\nEnd Properties\nBegin Nodes\n${rows(nodes)}\nEnd Nodes\nBegin Elements Element2D3N\n${rows(cells.map((c, i) => `${i + 1} 0 ${c.join(" ")}`))}\nEnd Elements\nBegin Conditions LineCondition2D2N\n${rows(conditions)}\nEnd Conditions\n${parts.join("\n")}\n`;
+}
+
+function bendState(slip) {
+  const { C, A, B } = bendProfile(slip);
+  const s = defaultCaseState(fluid.decl);
+  Object.assign(s.values.problem, { timeStepMode: "fixed", timeStep: 0.5, startTime: 0, endTime: 5, relVelTol: 1e-6, relPresTol: 1e-6 });
+  s.assignments = [
+    { conditionId: "parts", smpPath: "Parts", values: {} },
+    { conditionId: "slip", smpPath: "Slip", values: {} },
+    { conditionId: "outlet", smpPath: "Outlet", values: { value: 0, hydrostatic: false } },
+    { conditionId: "inlet", smpPath: "Inlet", values: { modulus: `${C}*x*log(x) + ${A}*x + ${B}/x`, direction: "y" } },
+    { conditionId: "noSlip", smpPath: "Wall", values: {} },
+  ];
+  s.materials = [{ smpPath: "Parts", lawId: "newtonian_2d", values: { DENSITY: 1, DYNAMIC_VISCOSITY: BEND.viscosity } }];
+  s.output = { ...s.output, controlType: "step", interval: 1 };
+  return s;
+}
+
+async function checkBend(slip, { caseDir }) {
+  const { model } = await readLatest(caseDir);
+  const { C, u } = bendProfile(slip);
+  const velocity = valuesById(nodalField(model, "VELOCITY"));
+  const pressure = valuesById(nodalField(model, "PRESSURE"));
+  let speedError = 0;
+  const middle = [];
+  for (let i = 0; i < model.nodeIds.length; i++) {
+    const [x, y] = [model.coords[3 * i], model.coords[3 * i + 1]];
+    const [r, angle] = [Math.hypot(x, y), Math.atan2(y, x)];
+    if (angle < 0.2 || angle > 0.9) continue;
+    const [vx, vy] = velocity.get(model.nodeIds[i]);
+    speedError = Math.max(speedError, Math.abs((vy * x - vx * y) / r - u(r)), Math.abs((vx * x + vy * y) / r));
+    if (Math.abs(r - 1.5) < 1e-5) middle.push([angle, pressure.get(model.nodeIds[i])[0]]);
+  }
+  middle.sort((a, b) => a[0] - b[0]);
+  const [first, last] = [middle[0], middle[middle.length - 1]];
+  const fall = (first[1] - last[1]) / (last[0] - first[0]);
+  const exact = 2 * BEND.viscosity * Math.abs(C);
+  const found = `largest speed error ${speedError.toFixed(4)} m/s, pressure falls by ${fall.toFixed(4)} of ${exact.toFixed(4)} Pa per radian`;
+  if (speedError > 0.02 || Math.abs(fall / exact - 1) > 0.02) throw new Error(found);
+  return found;
+}
+
+// --- formulas --------------------------------------------------------------------------------
+/** Each formula in Kratos, as Generate writes it, against the value the form's plot shows. */
+function checkFormulas(python, root) {
+  const { kratosFunctionPlan } = out("problemtype/caseExpressions.js");
+  const { parseSizeExpr } = require(require.resolve("kkss-common/sizeExpr", { paths: [ROOT] }));
+  const at = { x: 2.5, y: 0.7, z: -1.3, t: 4 };
+  const typed = ["-x^2", "3-2*-x^2", "log(x)", "2^3^y", "min(x,1)", "max(x,y,t)", "clamp(z,-1,1)", "round(x+y)", "-(x-y)^2/2", "x%2", "1E-3*exp(-t)", "sin(2*pi*t)+cos(Y)", "log(x^2)^2", "-abs(z)^3", "2*x-y^2-z^2"];
+  const rows = typed.map((text) => ({ text, sent: kratosFunctionPlan(text, undefined, new Map(), [0]).text, value: parseSizeExpr(text, ["x", "y", "z", "t"]).evaluate(at) }));
+  const script = path.join(root, "formulas.py");
+  fs.writeFileSync(script, "import json, sys\nimport KratosMultiphysics as KM\nprint('FORMULAS ' + json.dumps([KM.GenericFunctionUtility(f).CallFunction(*a, *a[:3]) for f, a in [(f, (2.5, 0.7, -1.3, 4.0)) for f in json.loads(sys.argv[1])]]))\n");
+  const reply = spawnSync(python, [script, JSON.stringify(rows.map((r) => r.sent))], { encoding: "utf8" });
+  const line = (reply.stdout ?? "").split("\n").find((l) => l.startsWith("FORMULAS "));
+  if (!line) throw new Error(`Kratos refused a formula: ${(reply.stderr ?? "").slice(-400)}`);
+  const values = JSON.parse(line.slice(9));
+  const wrong = rows.filter((r, i) => Math.abs(values[i] - r.value) > 1e-9 * Math.max(1, Math.abs(r.value)));
+  if (wrong.length > 0) throw new Error(wrong.map((r) => `${r.text} (sent as ${r.sent}) is ${r.value}, Kratos reads ${values[rows.indexOf(r)]}`).join("; "));
+  return `${rows.length} formulas have the same value in Kratos as in the form`;
+}
+/** Elements that integrate in time themselves give no usable force on a wall, so Generate refuses the request. */
+function withoutWallForces(state) {
+  state.assignments = state.assignments.filter((a) => !["flowForces", "aerodynamicCoefficients", "yPlus"].includes(a.conditionId));
+  return state;
+}
+
 /** A steady RANS channel case on the 2-tetra box (Walls is the wall-function part). */
 function ransState(model, { assignments, mesh = "box" } = {}) {
   const s = defaultCaseState(rans.decl);
@@ -537,7 +752,7 @@ const FAMILIES = [
     apps: ["FluidDynamicsApplication"],
     problemtype: "fluid",
     describe: "stokes (linear, steady-forced)",
-    state: () => fluidState({ strategy: "stokes", forceSteadyState: true }),
+    state: () => withoutWallForces(fluidState({ strategy: "stokes", forceSteadyState: true })),
   },
   {
     id: "fluid-weakly-compressible",
@@ -547,7 +762,7 @@ const FAMILIES = [
     state: () => {
       // The weakly compressible element integrates in time, so BDF2 (which a
       // classic element must not use, see the monolithic family) applies here.
-      const s = fluidState({ strategy: "monolithic", elementType: "weakly_compressible", soundVelocity: 10, timeScheme: "bdf2" });
+      const s = withoutWallForces(fluidState({ strategy: "monolithic", elementType: "weakly_compressible", soundVelocity: 10, timeScheme: "bdf2" }));
       s.materials = [{ smpPath: "Parts", lawId: "newtonian_3d", values: {} }];
       return s;
     },
@@ -601,6 +816,8 @@ const FAMILIES = [
     problemtype: "fluid",
     windTunnel: true,
     describe: "body-fitted tunnel sphere (wizard mesh + Fluid case)",
+    // The planner estimates 43,000.
+    maxTetrahedra: 60000,
     state: null,
     check: checkTunnelWall,
   },
@@ -659,6 +876,41 @@ const FAMILIES = [
       // analysis never started is this bug.
       matches: ({ log, message }) => /SIGSEGV|segmentation fault/i.test(`${message ?? ""} ${log}`) && !/Analysis -END-/.test(log),
     },
+  },
+  // Hexahedra: half a channel, solved as it is where Kratos can and cut into tetrahedra where it cannot.
+  ...[
+    { id: "qsvms", keeps: true, describe: "Quasi-static VMS" },
+    { id: "oss", keeps: true, describe: "Quasi-static VMS with orthogonal subscales", problem: { oss: true } },
+    { id: "fic", keeps: true, describe: "FIC", problem: { elementType: "fic" } },
+    { id: "stokes", keeps: true, describe: "Stokes", problem: { strategy: "stokes" }, force: false },
+    { id: "dvms", keeps: false, describe: "Dynamic VMS, which has no hexahedron", problem: { elementType: "dvms" } },
+    { id: "fractional", keeps: false, describe: "fractional step, which has no hexahedron", problem: { strategy: "fractional_step" } },
+    { id: "pressure", keeps: false, describe: "an outlet at 5 Pa, which needs the wall condition", outlet: 5 },
+  ].map((c) => ({
+    id: `hexahedra-${c.id}`,
+    apps: ["FluidDynamicsApplication"],
+    problemtype: "fluid",
+    describe: `hexahedra in a channel, ${c.describe}: ${c.keeps ? "kept" : "cut into tetrahedra"}, exact profile and pressure${c.force === false ? "" : ", and the force on the wall"}`,
+    mesh: () => channelMeshText(),
+    state: () => channelState(c),
+    check: (fam, run) => checkChannel(c, run),
+  })),
+  // A wall without friction: Kratos' own default puts the shear of the flow back on it, and is 35 % off here.
+  ...["inner", "outer"].map((slip) => ({
+    id: `slip-${slip}`,
+    apps: ["FluidDynamicsApplication"],
+    problemtype: "fluid",
+    describe: `viscous flow around a bend whose ${slip} wall lets it slip: exact profile and pressure`,
+    mesh: () => bendMeshText(slip),
+    state: () => bendState(slip),
+    check: (fam, run) => checkBend(slip, run),
+  })),
+  {
+    id: "formulas",
+    apps: ["FluidDynamicsApplication"],
+    problemtype: "fluid",
+    describe: "formulas of x, y, z and t mean the same in Kratos as in the form",
+    direct: checkFormulas,
   },
   // Stop behavior (former roadmap item 21, delivered 2026-10-20), through case_run and case_stop.
   {
@@ -788,6 +1040,7 @@ async function main() {
 async function runFamily(fam, { python, install, timeout, root }) {
   const dir = fs.mkdtempSync(path.join(root, `${fam.id}-`));
   if (fam.stop) return runStopFamily(fam, { python, install, dir });
+  if (fam.direct) return { family: fam.id, status: PASS, dir, detail: fam.direct(python, dir) };
   let meshPath;
   let tunnelBuilt;
   let problemtype = fam.problemtype;

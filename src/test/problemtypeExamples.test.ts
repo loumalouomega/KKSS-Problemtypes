@@ -478,7 +478,7 @@ const CASES: ExampleCase[] = [
     materials: [{ smpPath: "Parts/Solid", lawId: "newtonian_3d", values: {} }],
   },
   {
-    label: "weakly compressible with bossak, periodic pair, force and coefficient monitors, Bingham fluid",
+    label: "FIC with bossak, periodic pair, force and coefficient monitors, Bingham fluid",
     file: "fluid.py",
     builtinId: "fluid",
     mdpa: PERIODIC_MDPA,
@@ -492,7 +492,27 @@ const CASES: ExampleCase[] = [
       { conditionId: "periodic", smpPath: "Loaded", values: { master: "Support", translation: [0, 1, 0], magnitude: 2 } },
     ],
     materials: [{ smpPath: "Parts/Solid", lawId: "bingham_3d", values: {} }],
-    values: { problem: { elementType: "weakly_compressible", soundVelocity: 340, timeScheme: "bossak", bossakAlpha: -0.2, considerPeriodic: true } },
+    values: { problem: { elementType: "fic", timeScheme: "bossak", bossakAlpha: -0.2, considerPeriodic: true } },
+  },
+  {
+    label: "weakly compressible, which always steps with BDF2",
+    file: "fluid.py",
+    builtinId: "fluid",
+    assignments: [{ conditionId: "parts", smpPath: "Parts/Solid", values: {} }, { conditionId: "slip", smpPath: "Support", values: {} }],
+    materials: [{ smpPath: "Parts/Solid", lawId: "newtonian_3d", values: {} }],
+    values: { problem: { elementType: "weakly_compressible", soundVelocity: 340, timeScheme: "bossak", bossakAlpha: -0.2 } },
+  },
+  {
+    label: "fractional step with the force on a wall, which turns the reactions on",
+    file: "fluid.py",
+    builtinId: "fluid",
+    assignments: [
+      { conditionId: "parts", smpPath: "Parts/Solid", values: {} },
+      { conditionId: "noSlip", smpPath: "Support", values: {} },
+      { conditionId: "flowForces", smpPath: "Support", values: { referencePoint: [0, 0, 0] } },
+    ],
+    materials: [{ smpPath: "Parts/Solid", lawId: "newtonian_3d", values: {} }],
+    values: { problem: { strategy: "fractional_step" } },
   },
   {
     label: "legacy VMS non-Newtonian, FIC beta, time-integrated QSVMS options",

@@ -206,6 +206,20 @@ def _fluid_time_stepping_errors(values):
 
 FLUID_NO_SKIN = ("velocityConstraints", "pressureConstraints")
 # Conditions that name a part without being a boundary condition of the solver.
+# Elements that leave the time integration to the solver; the others have their own, which is BDF2.
+CLASSIC_ELEMENTS = ("qsvms", "dvms", "fic", "vms")
+# Conditions that add up the force of the flow on a wall, from the reactions at its nodes.
+WALL_FORCES = ("flowForces", "aerodynamicCoefficients")
+
+
+def _steps_itself(values):
+    """True when the chosen formulation integrates in time inside its elements."""
+    if values["strategy"] != "monolithic":
+        return values["strategy"] == "stokes"
+    element = values["elementType"]
+    return element not in CLASSIC_ELEMENTS or (element == "qsvms" and values["timeIntegrated"])
+
+
 FLUID_NOT_BOUNDARY = ("flowForces", "aerodynamicCoefficients", "pressureCoefficient", "yPlus", "periodic", "integrationStats")
 # Output variables a monitor writes as non-historical data: nodal and
 # condition variables live on different entities (see fluid.py), so the wall
@@ -323,7 +337,8 @@ def fluid_solver_settings(values, ctx):
         "echo_level": values["echoLevel"],
         # The wall y+ is computed from the wall's REACTION (see fluid.py).
         "compute_reactions": values["computeReactions"] or any(
-            a["conditionId"] == "yPlus" for a in ctx["assignments"]),
+            a["conditionId"] == "yPlus" or (fractional and a["conditionId"] in WALL_FORCES)
+            for a in ctx["assignments"]),
         "volume_model_part_name": (ctx["parts_model_parts"][0]
                                    if ctx["parts_model_parts"] else ctx["model_part_name"]),
         "skin_parts": skin,
@@ -368,7 +383,7 @@ def fluid_solver_settings(values, ctx):
         settings["absolute_velocity_tolerance"] = values["absVelTol"]
         settings["relative_pressure_tolerance"] = values["relPresTol"]
         settings["absolute_pressure_tolerance"] = values["absPresTol"]
-        settings["time_scheme"] = values["timeScheme"]
+        settings["time_scheme"] = "bdf2" if _steps_itself(values) else values["timeScheme"]
         # Kratos' own defaults (alpha -0.3, FIC beta 0.8) are not written.
         if settings["time_scheme"] == "bossak" and values["bossakAlpha"] != -0.3:
             settings["alpha"] = values["bossakAlpha"]
@@ -999,6 +1014,9 @@ def cosim_extra_files(ctx, materials):
         nodal.append("MESH_DISPLACEMENT")
     fluid_document = _participant_document(FLUID_PHYSICS, F, FLUID_CONDITIONS, ctx, domains["fluid"], time, nodal)
     fluid_settings = fluid_document["solver_settings"]
+    # The structure is loaded with the fluid's REACTION, which the fractional step writes only when asked.
+    if fluid_settings["solver_type"] == "FractionalStep":
+        fluid_settings["compute_reactions"] = True
     # The interfaces are skins of the fluid solver, although they are not its processes.
     fluid_settings["skin_parts"] = list(fluid_settings.get("skin_parts") or []) + [
         domains["fluid"]["model_part_name"] + "." + _dotted(smp) for smp in fl]
@@ -1055,8 +1073,8 @@ FLUID_SECTION = section("fluid", "Fluid",
     field("f_timeOrder", "Time order", "int", default=2, visible_when={"field": "f_strategy", "equals": "fractional_step"}, group="f_formulation", min=1, max=2),
     field("f_useSlipConditions", "Slip conditions on the skin", "bool", default=True, visible_when={"field": "f_strategy", "equals": "fractional_step"}, group="f_formulation"),
     field("f_considerPeriodic", "Periodic boundaries", "bool", default=False, help="Turn on when a Periodic boundary condition is assigned.", group="f_formulation"),
-    field("f_timeScheme", "Time scheme", "enum", default="bossak", options=[{"value": "bdf2", "label": "BDF2"}, {"value": "bossak", "label": "Bossak"}], visible_when={"field": "f_strategy", "equals": "monolithic"}, group="f_formulation"),
-    field("f_bossakAlpha", "Bossak alpha", "number", default=-0.3, visible_when=[{"field": "f_strategy", "equals": "monolithic"}, {"field": "f_timeScheme", "equals": "bossak"}], group="f_formulation", min=-0.5, max=0),
+    field("f_timeScheme", "Time scheme", "enum", default="bossak", options=[{"value": "bdf2", "label": "BDF2"}, {"value": "bossak", "label": "Bossak"}], visible_when=[{"field": "f_strategy", "equals": "monolithic"}, {"field": "f_elementType", "one_of": ["qsvms", "dvms", "fic", "vms"]}], group="f_formulation"),
+    field("f_bossakAlpha", "Bossak alpha", "number", default=-0.3, visible_when=[{"field": "f_strategy", "equals": "monolithic"}, {"field": "f_elementType", "one_of": ["qsvms", "dvms", "fic", "vms"]}, {"field": "f_timeScheme", "equals": "bossak"}], group="f_formulation", min=-0.5, max=0),
     field("f_oss", "Orthogonal subscales", "bool", default=False, visible_when=[{"field": "f_strategy", "equals": "monolithic"}, {"field": "f_elementType", "one_of": ["qsvms", "dvms"]}], group="f_formulation"),
     field("f_dynamicTau", "Dynamic tau", "number", default=1, group="f_formulation", min=0),
     field("f_timeStepMode", "Time stepping", "enum", default="fixed", options=[{"value": "fixed", "label": "Fixed step"}, {"value": "adaptive", "label": "Adaptive (CFL)"}], group="f_time"),
@@ -1256,6 +1274,7 @@ FLUID_CONDITIONS = [
                   "process_name": "ApplySlipProcess",
                   "Parameters": {
                       "model_part_name": "$path",
+                      "slip_tangential_correction": False,
                   },
               },
               category="constraints", icon="ptConstraint"),

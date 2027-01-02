@@ -21,6 +21,7 @@ import {
   scalarConstraint,
   vectorConstraint,
 } from "./common";
+import { CLASSIC_ELEMENTS, stepsItself, WALL_FORCES } from "../wallForces";
 
 /** A viscosity that follows the nodal temperature through a property table. */
 const temperatureDependent = (size: 2 | 3): MaterialLawSpec => ({
@@ -200,6 +201,7 @@ const ELEMENT_IS = (v: string) => ({ field: "elementType", equals: v });
 const BOSSAK = { field: "timeScheme", equals: "bossak" };
 const FRACTIONAL = { field: "strategy", equals: "fractional_step" };
 const ADAPTIVE = { field: "timeStepMode", equals: "adaptive" };
+const STEPPED_BY_SOLVER = { field: "elementType", oneOf: [...CLASSIC_ELEMENTS] as JsonValue[] };
 const OSS_ELEMENTS = { field: "elementType", oneOf: ["qsvms", "dvms"] as JsonValue[] };
 
 export const classicFluid = defineProblemtype(
@@ -272,13 +274,13 @@ export const classicFluid = defineProblemtype(
             type: "enum",
             default: "bossak",
             group: "formulation",
-            visibleWhen: MONOLITHIC,
+            visibleWhen: [MONOLITHIC, STEPPED_BY_SOLVER],
             options: [
               { value: "bdf2", label: "BDF2" },
               { value: "bossak", label: "Bossak" },
             ],
           },
-          { id: "bossakAlpha", label: "Bossak alpha", type: "number", default: -0.3, min: -0.5, max: 0, group: "formulation", visibleWhen: [MONOLITHIC, BOSSAK] },
+          { id: "bossakAlpha", label: "Bossak alpha", type: "number", default: -0.3, min: -0.5, max: 0, group: "formulation", visibleWhen: [MONOLITHIC, STEPPED_BY_SOLVER, BOSSAK] },
           { id: "oss", label: "Orthogonal subscales", type: "bool", default: false, group: "formulation", visibleWhen: [MONOLITHIC, OSS_ELEMENTS] },
           { id: "dynamicTau", label: "Dynamic tau", type: "number", default: 1.0, min: 0, group: "formulation" },
           {
@@ -480,7 +482,9 @@ export const classicFluid = defineProblemtype(
           python_module: "apply_slip_process",
           kratos_module: "KratosMultiphysics.FluidDynamicsApplication",
           process_name: "ApplySlipProcess",
-          Parameters: { model_part_name: "$path" },
+          // Kratos' default correction adds the shear of the flow as a load on the wall, which a wall without
+          // friction does not have: in slow or viscous flow the speed there then comes out far too high.
+          Parameters: { model_part_name: "$path", slip_tangential_correction: false },
         },
       },
       {
@@ -850,8 +854,9 @@ export const classicFluid = defineProblemtype(
         // The wall y+ is computed from the wall's REACTION, so a case that
         // asks for it needs the solver to compute the reactions — without
         // them the y+ process reads a variable nobody wrote, and the run
-        // dies in the first time step.
-        compute_reactions: asBool(v.computeReactions, false) || ctx.assignments.some((a) => a.conditionId === "yPlus"),
+        // dies in the first time step. The fractional step writes no reactions
+        // otherwise, and the force on a wall would read zero.
+        compute_reactions: asBool(v.computeReactions, false) || ctx.assignments.some((a) => a.conditionId === "yPlus" || (fractional && WALL_FORCES.has(a.conditionId))),
         // Derived from the assignments — the reason this is a hook, not a template.
         volume_model_part_name: ctx.partsModelParts[0] ?? ctx.modelPartName,
         skin_parts: skin,
@@ -898,7 +903,7 @@ export const classicFluid = defineProblemtype(
         settings.absolute_velocity_tolerance = asNum(v.absVelTol, 1e-5);
         settings.relative_pressure_tolerance = asNum(v.relPresTol, 1e-3);
         settings.absolute_pressure_tolerance = asNum(v.absPresTol, 1e-5);
-        settings.time_scheme = asStr(v.timeScheme, "bossak");
+        settings.time_scheme = stepsItself(v) ? "bdf2" : asStr(v.timeScheme, "bossak");
         // Kratos' own defaults (alpha -0.3, FIC beta 0.8) are not written, so recorded cases keep their bytes.
         if (settings.time_scheme === "bossak" && asNum(v.bossakAlpha, -0.3) !== -0.3) settings.alpha = asNum(v.bossakAlpha, -0.3);
         // Each formulation validates its own key set, so only its keys are written.

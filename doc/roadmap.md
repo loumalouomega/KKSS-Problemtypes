@@ -8,6 +8,8 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 |---|---|---|---|---|
 | 122 | 2 | Supports in rotated or cylindrical axes | M | Delivered for Z axes and slopes, more cases open |
 
+**Delivered.** [Hexahedra in flow cases](./guide/simulation.md#hexahedra-in-flow-cases) run where Kratos has the element, and are cut into tetrahedra with the reason where it has not; before, every such case stopped when Kratos read it. Other faults in earlier cases came up with it. Slip walls carried the shear of the flow, which spoiled slow flow. Formulas with `log`, `-x^2` or `a^b^c` meant something else in Kratos than in the form's plot. The force on a wall read zero with the fractional step, and half with the elements that integrate in time themselves, also as the load on a structure; those are [refused](./guide/simulation.md#forces-on-a-wall) now. The weakly compressible, axisymmetric and P2-P1 elements stopped with the default time scheme, and **Embedded Fluid** dropped its monitors without saying so.
+
 **Delivered.** [Partly refined meshes](./guide/simulation.md#partly-refined-meshes) of hexahedra and quadrilaterals solve in structural cases of solids and in heat conduction, with the hanging nodes tied in what the case solves for. Every other case type refuses them. A cantilever of 472 cells gives the deflection of one of 640 within 0.1 %, and 248 cells give its stress near the clamp. The checks found faults in cases with rigid links and cyclic symmetry: wrong vibration frequencies or a crash, wrong movement in explicit runs, wrong forces at single supports, and rigid links that let beams and shells swing freely. **Open:** flow, shells and buckling, which Mesh lists as item 169.
 
 **Delivered.** [Earthquake response](./guide/simulation.md#earthquake-response) from a response spectrum: peak movements, force on the ground and member forces, with a warning when the modes hold less than 90 % of the mass. The shares of the mass come from Kratos's own mass matrices, so beams, shells and solids are treated alike. Item `quake` of `verify-structural` covers one mass, a cantilever and a three-storey frame worked out by hand. **Open:** stresses in solids and shells, rigid floors through constraint equations, accidental torsion, and the mass missing beyond the last mode.
@@ -65,6 +67,22 @@ The [standalone fluid strategy](./guide/simulation.md#vectorized-cfd-on-gpu-or-c
 **Plan.** Heat: compare the heat left at nodes without a fixed temperature with the largest reaction flux, as for forces. Flow: the nonlinear iteration usually shows the fault, so first measure whether a run can end well with an unsolved linear system. MPI: sum the leftover forces over the ranks, and check the AMGCL settings that Trilinos uses on a quadratic mesh.
 
 **Done when:** a conduction case limited to 20 CG iterations stops with the reason, the same case with enough iterations passes, and two ranks give the same verdict as one.
+
+### The force on a wall in the remaining flow cases — S/M
+
+**Now.** In a channel with a known force, the elements that integrate in time themselves (Stokes, weakly compressible, axisymmetric, P2-P1, embedded, two fluids) give half of it through their reactions, and the turbulent fractional step gives zero. Generate [refuses](./guide/simulation.md#forces-on-a-wall) these outputs.
+
+**Plan.** Find where the half goes. If the reactions cannot be trusted, integrate the pressure and the shear on the faces of the wall from the result instead, as the embedded drag process does on its cut faces.
+
+**Done when:** the channel of `verify-fluid` gives 1.25 N within 3 % with each of them, and an inclined flow gives the same force along and across.
+
+### More flow cases on hexahedra — M
+
+**Now.** [Hexahedra](./guide/simulation.md#hexahedra-in-flow-cases) are cut into tetrahedra for an outlet pressure other than zero and for wall laws, because Kratos' wall condition has no faces with four nodes. Turbulent, buoyancy, embedded, two-fluid and coupled cases do not cut them, and stop when Kratos reads the mesh.
+
+**Plan.** Apply an outlet pressure as a load on the faces, if a core condition takes one. Cut the mesh, with the reason, in the other flow problemtypes. Solve fluid-structure cases on hexahedra where the formulation has them.
+
+**Done when:** the channel with an outlet at 5 Pa keeps its hexahedra, and a turbulent case on hexahedra runs on tetrahedra with a warning.
 
 ### Eigenvalue solvers that never run — S
 
