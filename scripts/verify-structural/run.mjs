@@ -2841,7 +2841,7 @@ async function verifySurface(run) {
 
   // Two strips side by side, one ten times softer, pulled by the same strain.
   const { nodes, cells } = grid([1, 0.2], [4, 2]);
-  const half = (name, pick) => `Begin SubModelPart ${name}\nBegin SubModelPartNodes\n${[...new Set(cells.filter(pick).flat())].join("\n")}\nEnd SubModelPartNodes\nBegin SubModelPartElements\n${cells.map((c, i) => [c, i + 1]).filter(([c]) => pick(c)).map(([, i]) => i).join("\n")}\nEnd SubModelPartElements\nEnd SubModelPart\n`;
+  const half = (name, pick) => `Begin SubModelPart ${name}\nBegin SubModelPartNodes\n${[...new Set(cells.filter((c) => pick(c)).flat())].join("\n")}\nEnd SubModelPartNodes\nBegin SubModelPartElements\n${cells.map((c, i) => [c, i + 1]).filter(([c]) => pick(c)).map(([, i]) => i).join("\n")}\nEnd SubModelPartElements\nEnd SubModelPart\n`;
   const low = (c) => nodes[c[0] - 1][2] < 0.05;
   const mesh = blockMesh(nodes, cells, "Element2D8N", { Ends: (x) => x[1] === 0 || x[1] === 1 }) + half("Stiff", low) + half("Soft", (c) => !low(c));
   const material = (smpPath, YOUNG_MODULUS) => ({ smpPath, lawId: "linear_elastic_plane_stress", values: { ...steel, YOUNG_MODULUS, POISSON_RATIO: 0 } });
