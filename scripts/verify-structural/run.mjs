@@ -1797,7 +1797,7 @@ function blockMesh(nodes, cells, element, groups, bodies = {}) {
     `Begin Properties 0\nEnd Properties\nBegin Nodes\n${nodes.map((n) => n.join(" ")).join("\n")}\nEnd Nodes\n` +
     `Begin Elements ${element}\n${cells.map((c, i) => `${i + 1} 0 ${c.join(" ")}`).join("\n")}\nEnd Elements\n` +
     part("Parts", nodes.map((n) => n[0]), cells.map((_, i) => i + 1)) +
-    Object.entries(groups).map(([name, pick]) => part(name, nodes.filter(pick).map((n) => n[0]))).join("") +
+    Object.entries(groups).map(([name, pick]) => part(name, nodes.filter((n) => pick(n)).map((n) => n[0]))).join("") +
     Object.entries(bodies).map(([name, ids]) => part(name, [...new Set(ids.flatMap((i) => cells[i - 1]))], ids)).join("")
   );
 }
@@ -2987,7 +2987,7 @@ async function verifySurface(run) {
 
   // Two strips side by side, one ten times softer, pulled by the same strain.
   const { nodes, cells } = grid([1, 0.2], [4, 2]);
-  const half = (name, pick) => `Begin SubModelPart ${name}\nBegin SubModelPartNodes\n${[...new Set(cells.filter(pick).flat())].join("\n")}\nEnd SubModelPartNodes\nBegin SubModelPartElements\n${cells.map((c, i) => [c, i + 1]).filter(([c]) => pick(c)).map(([, i]) => i).join("\n")}\nEnd SubModelPartElements\nEnd SubModelPart\n`;
+  const half = (name, pick) => `Begin SubModelPart ${name}\nBegin SubModelPartNodes\n${[...new Set(cells.filter((c) => pick(c)).flat())].join("\n")}\nEnd SubModelPartNodes\nBegin SubModelPartElements\n${cells.map((c, i) => [c, i + 1]).filter(([c]) => pick(c)).map(([, i]) => i).join("\n")}\nEnd SubModelPartElements\nEnd SubModelPart\n`;
   const low = (c) => nodes[c[0] - 1][2] < 0.05;
   const mesh = blockMesh(nodes, cells, "Element2D8N", { Ends: (x) => x[1] === 0 || x[1] === 1 }) + half("Stiff", low) + half("Soft", (c) => !low(c));
   const material = (smpPath, YOUNG_MODULUS) => ({ smpPath, lawId: "linear_elastic_plane_stress", values: { ...steel, YOUNG_MODULUS, POISSON_RATIO: 0 } });
