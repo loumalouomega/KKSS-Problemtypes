@@ -231,6 +231,31 @@ Tension raises natural frequencies and compression lowers them. With **Analysis*
 
 If the loads are above the buckling load, the run stops and says so. On a pinned steel bar 1 m long and 20 mm deep the first frequency came out at 45.8 Hz without load, 55.3 Hz under 30 MPa of tension and 33.8 Hz under 30 MPa of compression, each within 0.3 % of the closed form.
 
+## Earthquake response
+
+Set **Analysis** to **Earthquake (response spectrum)** to get the largest movements, the force on the ground and the forces in beams during an earthquake. The run finds the vibration modes, reads the spectrum at the period of each mode and combines the modes. Nothing is stepped through time.
+
+1. Give every part its density, and add the weight that stands on the structure as **Point mass**. Loads have no mass and are left out of this analysis; Generate says which.
+2. Choose the directions. The vertical axis has its own spectrum, so check **Vertical axis** when your model does not stand along Z (Y in 2D).
+3. Choose the **Spectrum**. *EN 1998-1, design* and *elastic* draw the recommended spectra of EN 1998-1:2004 from the ground type and the ground acceleration on rock. *Table* takes pairs of period and acceleration, for a national annex or another code.
+4. Set **Number of eigenvalues** and run.
+
+The run list shows, for each direction, the force on the ground and the largest movement. The log and `kkss-earthquake-v1.json` also list every mode with its period and its share of the mass. `vtk_output` holds the peak of `DISPLACEMENT` and `REACTION` at every node, and `EigenResults` the shapes of the modes. Frames of **Beam small displacements (corotational)** also write the peak forces to `beam-results.jsonl`.
+
+**Peaks have no sign and do not act at the same time.** Do not add them to another result as they are. Mesh's steel member check does it for you: solve the permanent loads as a static case, add both runs and enter a combination such as `G + 0.3*Q + E`. It counts the peaks with both signs.
+
+**An answer can be incomplete.** The modes must hold at least 90 % of the mass in each direction (EN 1998-1, 4.3.3.3.1). If they do not, the run list says so and asks for more modes.
+
+| Setting | What it does |
+|---|---|
+| **Behaviour factor q** | Divides the forces, because a ductile structure yields, and multiplies the movements (4.3.4). Vertical shaking uses at most 1.5. With a table, enter the factor the table was already divided by, or 1. |
+| **Combine modes** | *CQC* also counts modes of close frequencies, which peak together. A tower with equal stiffness both ways has such pairs, and *SRSS* then gives an answer that depends on how the solver turned them. |
+| **Combine directions** | The root of the sum of squares, or 100 % of one direction with 30 % of the others. |
+
+Not included: permanent loads, accidental torsion, second-order effects, and stresses in solids and shells. Rigid links and other constraint equations are refused, and so are Timoshenko beams, which have no mass in Kratos. This does not replace an engineer's check.
+
+Checked on Kratos 10.4.3 by item `quake` of `verify-structural`: one mass on a column within 0.01 % of the closed form, a uniform cantilever with 61.3, 18.8 and 6.5 % of its mass in the first three modes, and a three-storey frame within 0.03 % of the base force and roof movement worked out by hand.
+
 ## Showing conditions on the model, and previewing a value
 
 **Beam and truss sections.** A beam or truss material takes a **Section**: a rectangle, circle, pipe, ellipse, box, I or H section or channel with its dimensions, from which the area, `I22`, `I33` and torsion constant are written. Local axis 2 is the height, so `I33` is the bending inertia in the x-y plane. The rectangle's torsion constant is a fit within 4 % and the box's is the thin-wall formula. I, H and channel sections count their **Root radius**: with it, the constants of rolled profiles agree within 0.2 % with EN 10365; without it, the corners are sharp. **Typed values** keeps the numbers you enter; the preflight warns while one is still 1.0.

@@ -52,7 +52,7 @@
 // Usage:
 //   node scripts/verify-structural/run.mjs [--python /usr/bin/python3]
 //       [--install ~/src/Kratos/bin/Release] [--timeout 180]
-//       [--out /tmp/verify-structural] [--item 56,89,92,95,96,98,99,103,107,110,120,131,steel,154,155,158,159,axisymmetric,pressure,sums,surface,shells,laws]
+//       [--out /tmp/verify-structural] [--item 56,89,92,95,96,98,99,103,107,110,120,131,steel,quake,154,155,158,159,axisymmetric,pressure,sums,surface,shells,laws]
 //       [--list]
 //
 // Environment: KRATOS_PYTHON and KRATOS_INSTALL override the flags.
@@ -90,6 +90,7 @@ const ITEMS = [
   { id: "159", describe: "energy balance of dynamic runs, and beams and shells that keep their energy" },
   { id: "axisymmetric", describe: "line, total, pressure and ring loads on an axisymmetric pipe act on the whole circumference" },
   { id: "pressure", describe: "a pressure keeps its direction in a linear analysis and pushes with its force per area, on a plane and a solid bar" },
+  { id: "quake", describe: "earthquake response: one mass on a column, a uniform cantilever, a three-storey frame by hand, directions and spectra" },
   { id: "sums", describe: "loads of one kind on the same faces, points and bodies add up" },
   { id: "surface", describe: "the stress written at the nodes: bent strips, two materials side by side, and NAFEMS LE1" },
   { id: "solver", describe: "iterative linear solvers: multigrid against a direct solver, and a run stopped when the equations are not solved" },
@@ -1749,7 +1750,7 @@ function solidBarMesh({ L = 1, b = 0.1, h = 0.02, nx = 16 } = {}) {
   return blockMesh(nodes, cells, "Element3D20N", { Start: (n) => n[1] === 0, End: (n) => n[1] === L });
 }
 
-function blockMesh(nodes, cells, element, groups) {
+function blockMesh(nodes, cells, element, groups, bodies = {}) {
   const part = (name, ids, elements = []) =>
     `Begin SubModelPart ${name}\nBegin SubModelPartNodes\n${ids.join("\n")}\nEnd SubModelPartNodes\n` +
     (elements.length ? `Begin SubModelPartElements\n${elements.join("\n")}\nEnd SubModelPartElements\n` : "") +
@@ -1758,7 +1759,8 @@ function blockMesh(nodes, cells, element, groups) {
     `Begin Properties 0\nEnd Properties\nBegin Nodes\n${nodes.map((n) => n.join(" ")).join("\n")}\nEnd Nodes\n` +
     `Begin Elements ${element}\n${cells.map((c, i) => `${i + 1} 0 ${c.join(" ")}`).join("\n")}\nEnd Elements\n` +
     part("Parts", nodes.map((n) => n[0]), cells.map((_, i) => i + 1)) +
-    Object.entries(groups).map(([name, pick]) => part(name, nodes.filter(pick).map((n) => n[0]))).join("")
+    Object.entries(groups).map(([name, pick]) => part(name, nodes.filter(pick).map((n) => n[0]))).join("") +
+    Object.entries(bodies).map(([name, ids]) => part(name, [...new Set(ids.flatMap((i) => cells[i - 1]))], ids)).join("")
   );
 }
 
@@ -2425,6 +2427,122 @@ async function verifySteel(run) {
   return checks;
 }
 
+/** Earthquake response against one mass on a spring, a uniform cantilever and a three-storey frame worked by hand. */
+async function verifyQuake(run) {
+  const { checks, add } = passChecks();
+  const { readRun } = out("sections/results.js"), { parseEarthquake } = out("problemtype/earthquake.js");
+  const near = (value, expected, tolerance = 1e-3) => Math.abs(value / expected - 1) < tolerance;
+  const clamp = { value: CLAMP, constrained: true }, E = 2.1e11, light = 1e-3;
+  const shake = (s, problem) => Object.assign(s.values.problem, { solverType: "response_spectrum", elementBase: "CrLinearBeamElement", ...problem });
+  const answer = (dir) => parseEarthquake(fs.readFileSync(path.join(dir, "kkss-earthquake-v1.json"), "utf8"));
+  const beams = (dir) => readRun(fs.readFileSync(path.join(dir, "beam-results.jsonl"), "utf8")).frames;
+  // EN 1998-1 type 1, ground B, a_g 2.5 m/s², q 1.5: written out here, apart from the code under test.
+  const ag = 2.5, q = 1.5, design = { quakeAg: ag, quakeQ: q, quakeGround: "B", quakeType: "1" };
+  const Sd = (T) => (T < 0.15 ? ag * 1.2 * (2 / 3 + (T / 0.15) * (2.5 / q - 2 / 3)) : Math.max(0.2 * ag, ag * 1.2 * (2.5 / q) * (T <= 0.5 ? 1 : T <= 2 ? 0.5 / T : 1 / T ** 2)));
+
+  /** A column along Z from a clamped foot. */
+  const column = async (name, { L = 3, n = 6, density = 7850, section = {}, mass, problem, axis, elementBase = "CrLinearBeamElement" }) => {
+    const nodes = Array.from({ length: n + 1 }, (_, i) => [i + 1, 0, 0, (L * i) / n]), cells = nodes.slice(1).map((_, i) => [i + 1, i + 2]);
+    const axes = axis ? `Begin ElementalData LOCAL_AXIS_2\n${cells.map((_, i) => `${i + 1} [3](${axis.join(", ")})`).join("\n")}\nEnd ElementalData\n` : "";
+    const s = baseStructuralState();
+    shake(s, { elementBase, ...design, ...problem });
+    s.assignments = [["parts", "Parts", {}], ["displacement", "Base", clamp], ["rotation", "Base", clamp], ...(mass ? [["pointMass", "Top", { mass }]] : [])].map(([conditionId, smpPath, values]) => ({ conditionId, smpPath, values }));
+    const material = materialFor(elementBase, { CROSS_AREA: 1e-2, I22: 8e-6, I33: 3.2e-5, TORSIONAL_INERTIA: 1e-5, ...section });
+    s.materials = [{ ...material, values: { ...material.values, YOUNG_MODULUS: E, DENSITY: density } }];
+    return (await run(`quake-${name}`, blockMesh(nodes, cells, "Element3D2N", { Base: ([id]) => id === 1, Top: ([id]) => id === n + 1 }) + axes, s)).dir;
+  };
+
+  // One mass on a light column: everything follows from k = 3EI/L³.
+  const L = 3, m = 5000, I = 3.2e-5, k = (3 * E * I) / L ** 3, T = 2 * Math.PI * Math.sqrt(m / k), V = m * Sd(T);
+  const oneDir = await column("mass", { mass: m, density: light, section: { I22: I, I33: I }, problem: { eigenCount: 2 } });
+  const one = answer(oneDir);
+  add("one mass: period, force on the ground m·S_d(T) and movement q·S_d·T²/4π²", near(one.modes[0].period, T) && near(one.groundForce[0], V) && near(one.displacement[0].value, (q * V) / k) && one.directions[0].complete, { T, V, u: (q * V) / k, got: { period: one.modes[0].period, force: one.groundForce[0], u: one.displacement[0].value } });
+  const [peak] = beams(oneDir), worst = Math.max(...peak.members.flatMap((b) => b.samples.map((p) => { const a = p.values.slice(4).map(Math.abs); return Math.abs(Math.hypot(...a) / V - (L - p.x[2])) / L; })));
+  add("one mass: the bending moment is V·(L − z) along the column, and the frame says it holds peaks", peak.peak === true && worst < 2e-3, { worst });
+  const { model } = await lastVtkModel(oneDir);
+  add("one mass: the support carries the force on the ground, and the file holds the movement", near(nodalValue(model, "REACTION", 1, 0), V) && near(nodalValue(model, "DISPLACEMENT", 7, 0), (q * V) / k), { reaction: nodalValue(model, "REACTION", 1, 0) });
+
+  // A uniform cantilever: 61.3, 18.8 and 6.5 % of its mass in the first three modes.
+  const along = (r, axis) => r.modes.map((x) => x.mass[axis] / r.mass.total[axis]).filter((x) => x > 1e-6);
+  const slender = answer(await column("cantilever", { n: 40, L: 6, problem: { eigenCount: 12 } })), shares = along(slender, 0).slice(0, 3);
+  add("a uniform cantilever holds 61.3, 18.8 and 6.5 % of its mass in three modes", [0.6131, 0.1883, 0.0647].every((x, i) => Math.abs(shares[i] - x) < 5e-4) && near(slender.mass.total[0], 7850 * 1e-2 * 6) && near(slender.mass.moving[0], 7850 * 1e-2 * 6 * (1 - 1 / 80)), { shares, mass: slender.mass });
+  const shell = answer((await shakingPlate(run, { ...design, eigenCount: 8 })).dir), plate = along(shell, 2).filter((x) => x > 1e-3).slice(0, 2);
+  add("so does a plate of shells", Math.abs(plate[0] - 0.6131) < 0.01 && Math.abs(plate[1] - 0.1883) < 0.01, { plate });
+  // Equal stiffness both ways: each pair of modes can point anywhere, and the answer must not depend on it.
+  const both = answer(await column("square", { n: 40, L: 6, section: { I22: I, I33: I }, problem: { eigenCount: 12 } })), turned = answer(await column("square-turned", { n: 40, L: 6, section: { I22: I, I33: I }, axis: [1, 2, 0], problem: { eigenCount: 12 } }));
+  add("a square column moves as far whichever way its modes point", near(both.displacement[0].value, turned.displacement[0].value, 1e-6) && both.displacement[1].value < 1e-4 * both.displacement[0].value, { a: both.displacement, b: turned.displacement });
+
+  // The steel check takes the peaks with both signs on top of the weight, whatever axis they bend about.
+  const { casesOf, checkSteel, parseCombinations } = out("sections/steelCheck.js"), weight = m * 9.81;
+  const standing = (name, loads, problem) => {
+    const s = baseStructuralState(), nodes = Array.from({ length: 7 }, (_, i) => [i + 1, 0, 0, (L * i) / 6]), cells = nodes.slice(1).map((_, i) => [i + 1, i + 2]);
+    if (problem) shake(s, { ...design, ...problem }); else Object.assign(s.values.problem, { solverType: "static", analysisType: "linear", elementBase: "CrLinearBeamElement" });
+    s.assignments = [["parts", "Parts", {}], ["displacement", "Base", clamp], ["rotation", "Base", clamp], ...loads].map(([conditionId, smpPath, values]) => ({ conditionId, smpPath, values }));
+    const { CROSS_AREA, I22, I33, TORSIONAL_INERTIA, ...rest } = materialFor("CrLinearBeamElement", { I22: 1, I33: 1 }).values;
+    s.materials = [{ smpPath: "Parts", lawId: "beam_3d", values: { ...rest, DENSITY: light, sectionShape: "i", sectionWidth: 0.26, sectionHeight: 0.25, sectionWall: 0.0075, sectionFlange: 0.0125, sectionRadius: 0.024, steelGrade: "S235" } }];
+    const axes = `Begin ElementalData LOCAL_AXIS_2\n${cells.map((_, i) => `${i + 1} [3](1, 0, 0)`).join("\n")}\nEnd ElementalData\n`;
+    return run(`quake-${name}`, blockMesh(nodes, cells, "Element3D2N", { Base: ([id]) => id === 1, Top: ([id]) => id === 7 }) + axes, s);
+  };
+  const stands = (await standing("steel-weight", [["pointLoad", "Top", { modulus: weight, direction: [0, 0, -1] }]])).dir, shakes = (await standing("steel-shake", [["pointMass", "Top", { mass: m }]], { eigenCount: 3 })).dir;
+  const caseOf = (dir, id) => ({ ...casesOf(readRun(fs.readFileSync(path.join(dir, "beam-results.jsonl"), "utf8")))[0], id });
+  const report = checkSteel([caseOf(stands, "G"), caseOf(shakes, "E")], parseCombinations("Quake: G + E")), steel = report.members[0];
+  const ed = (check, symbol) => check.inputs.find(([name]) => name.startsWith(symbol))[1], bending = steel.checks.find((c) => c.name === "Bending with axial force"), pressed = steel.checks.find((c) => c.clause.startsWith("6.3.3")), base = answer(shakes).groundForce[0];
+  add("the steel check of weight and earthquake finds N = m·g and M = V·L at the foot", bending && pressed && near(ed(pressed, "N_Ed"), weight / 1e3, 2e-3) && near(ed(bending, "M_s,Ed"), (base * L) / 1e3, 2e-3) && near(bending.at + 1, 1) && report.notes.some((note) => /both signs/.test(note)), { utilisation: steel.utilisation, inputs: bending?.inputs, V: base, at: bending?.at });
+
+  // Three equal storeys: ω² = k/m · 2(1 − cos((2n − 1)π/7)), from stiff floors on two columns each.
+  const h = 3, w = 5, storey = 20000, Ic = 1e-4, stiff = (2 * 12 * E * Ic) / h ** 3;
+  const nodes = [0, 1, 2, 3].flatMap((i) => [[2 * i + 1, 0, i * h, 0], [2 * i + 2, w, i * h, 0]]);
+  const cells = [0, 1, 2].flatMap((i) => [[2 * i + 1, 2 * i + 3], [2 * i + 2, 2 * i + 4]]).concat([1, 2, 3].map((i) => [2 * i + 1, 2 * i + 2]));
+  const s = baseStructuralState();
+  shake(s, { ...design, eigenCount: 3, quakeModes: "srss" });
+  s.assignments = [["parts", "Parts", {}], ["displacement", "Base", clamp], ["rotation", "Base", clamp], ["pointMass", "Floors", { mass: storey / 2 }]].map(([conditionId, smpPath, values]) => ({ conditionId, smpPath, values }));
+  const made = (smpPath, I33) => ({ smpPath, lawId: "beam_2d", values: { ...STEEL, DENSITY: light, CROSS_AREA: 10, I33 } });
+  s.materials = [made("Columns", Ic), made("Beams", 1e4 * Ic)];
+  const mesh = blockMesh(nodes, cells, "Element2D2N", { Base: (x) => x[2] === 0, Floors: (x) => x[2] > 0 }, { Columns: [1, 2, 3, 4, 5, 6], Beams: [7, 8, 9] });
+  const frameDir = (await run("quake-frame", mesh, s)).dir, frame = answer(frameDir);
+  const modes = [1, 2, 3].map((n) => {
+    const phi = [1, 2, 3].map((i) => Math.sin((i * (2 * n - 1) * Math.PI) / 7)), sum = phi.reduce((a, b) => a + b, 0), squares = phi.reduce((a, b) => a + b * b, 0);
+    const omega = Math.sqrt((2 * stiff * (1 - Math.cos(((2 * n - 1) * Math.PI) / 7))) / storey), period = (2 * Math.PI) / omega, mass = (storey * sum ** 2) / squares;
+    return { period, mass, shear: mass * Sd(period), top: (q * (sum / squares) * phi[2] * Sd(period)) / omega ** 2 };
+  });
+  const srss = (key) => Math.hypot(...modes.map((x) => x[key]));
+  add("a three-storey frame has the periods and masses worked out by hand", modes.every((x, i) => near(frame.modes[i].period, x.period, 2e-3) && Math.abs(frame.modes[i].mass[0] - x.mass) < 2e-3 * 3 * storey), { hand: modes, got: frame.modes.map((x) => ({ period: x.period, mass: x.mass[0] })) });
+  add("and the same force on the ground and movement of the roof", near(frame.groundForce[0], srss("shear"), 2e-3) && near(frame.displacement[0].value, srss("top"), 2e-3), { hand: { V: srss("shear"), top: srss("top") }, got: { V: frame.groundForce[0], top: frame.displacement[0].value } });
+  const foot = beams(frameDir)[0].members.find((b) => b.element === 1), shear = foot.samples[0].values[1], turning = foot.samples[0].values[2];
+  add("each ground floor column carries half of it, and bends as far at its foot as V·h/4", near(shear, srss("shear") / 2, 2e-3) && near(turning, (srss("shear") * h) / 4, 2e-3), { shear, turning });
+
+  // Two directions on a section turned by 45°: both bend it equally, so 1.3 and √2 times one of them.
+  const moments = {};
+  for (const [name, problem] of Object.entries({ x: {}, srss: { quakeY: true }, percent: { quakeY: true, quakeDirections: "percent" } })) {
+    const [f] = beams(await column(`turned-${name}`, { mass: m, density: light, axis: [1, 1, 0], problem: { eigenCount: 2, ...problem } }));
+    moments[name] = f.members[0].samples[0].values.slice(4);
+  }
+  add("two directions combine to √2 or 1.3 times one", moments.x.every((x, i) => near(moments.srss[i], Math.SQRT2 * x) && near(moments.percent[i], 1.3 * x)), moments);
+
+  // Vertical shaking has its own spectrum: 0.9 a_g, factor 3.0 and corners at 0.05, 0.15 and 1 s.
+  const up = answer(await column("vertical", { mass: 2e6, density: light, problem: { eigenCount: 3, quakeX: false, quakeZ: true, quakeSpectrum: "ec8_elastic" } }));
+  const Tz = 2 * Math.PI * Math.sqrt(2e6 / ((E * 1e-2) / L)), plateau = 0.9 * ag * 3, Sz = Tz < 0.15 ? plateau : Tz < 1 ? (plateau * 0.15) / Tz : (plateau * 0.15) / Tz ** 2;
+  add("vertical shaking follows the vertical spectrum", near(up.groundForce[2], 2e6 * Sz) && near(up.displacement[2].value, (Sz * Tz ** 2) / (4 * Math.PI ** 2)), { Tz, Sz, got: up.groundForce });
+  const table = answer(await column("table", { mass: m, density: light, problem: { eigenCount: 2, quakeSpectrum: "table", quakeTable: { table: "0,2; 0.1,5; 0.2,5" }, quakeQ: 1 } }));
+  add("a table is read at the period, and a mode beyond its end is named", near(table.groundForce[0], m * 5) && table.outsideTable.join() === (T > 0.2 ? "1,2" : ""), { force: table.groundForce, outside: table.outsideTable });
+
+  const few = answer(await column("few", { n: 40, L: 6, problem: { eigenCount: 2 } }));
+  add("modes that hold less than 90 % of the mass make the answer incomplete", few.directions[0].complete === false && few.directions[0].share < 0.9, few.directions[0]);
+  return checks;
+}
+
+/** A clamped plate of shells that shakes across its plane. */
+function shakingPlate(run, problem) {
+  const n = 24, L = 1.2, b = 0.1;
+  const nodes = Array.from({ length: n + 1 }, (_, i) => [[2 * i + 1, (L * i) / n, 0, 0], [2 * i + 2, (L * i) / n, b, 0]]).flat(), quads = Array.from({ length: n }, (_, i) => [2 * i + 1, 2 * i + 3, 2 * i + 4, 2 * i + 2]);
+  const s = baseStructuralState();
+  Object.assign(s.values.problem, { solverType: "response_spectrum", elementBase: "ShellThinElementCorotational", ...problem, quakeX: false, quakeZ: true, quakeUp: "y" });
+  const clamp = { value: CLAMP, constrained: true };
+  s.assignments = [["parts", "Parts", {}], ["displacement", "Base", clamp], ["rotation", "Base", clamp]].map(([conditionId, smpPath, values]) => ({ conditionId, smpPath, values }));
+  s.materials = [{ smpPath: "Parts", lawId: "linear_elastic_plane_stress", values: { ...STEEL, THICKNESS: 0.01 } }];
+  return run("quake-plate", blockMesh(nodes, quads, "Element3D4N", { Base: (x) => x[1] === 0 }), s);
+}
+
 async function verifyAxisymmetric(run) {
   const { checks, add } = passChecks();
   const a = 1, b = 2, L = 1, n = 12, E = 2.1e11, nu = 0.3, area = Math.PI * (b * b - a * a), id = (i, j) => 1 + i + (n + 1) * j;
@@ -2794,7 +2912,7 @@ async function main() {
     process.exitCode = 2;
     return;
   }
-  const runners = { "56": verify56, "89": verify89, "92": verify92, "95": verify95, "96": verify96, "98": verify98, "99": verify99, "103": verify103, "107": verify107, "110": verify110, "120": verify120, "131": verify131, steel: verifySteel, "154": verify154, "155": verify155, "158": verify158, "159": verify159, axisymmetric: verifyAxisymmetric, pressure: verifyPressure, sums: verifySums, surface: verifySurface, zoom: verifyZoom, solver: verifySolver, shells: verifyShells, laws: verifyLaws };
+  const runners = { "56": verify56, "89": verify89, "92": verify92, "95": verify95, "96": verify96, "98": verify98, "99": verify99, "103": verify103, "107": verify107, "110": verify110, "120": verify120, "131": verify131, steel: verifySteel, quake: verifyQuake, "154": verify154, "155": verify155, "158": verify158, "159": verify159, axisymmetric: verifyAxisymmetric, pressure: verifyPressure, sums: verifySums, surface: verifySurface, zoom: verifyZoom, solver: verifySolver, shells: verifyShells, laws: verifyLaws };
   const run = makeRunner({ ...opts, python }, root);
   const ctx = {
     root,
