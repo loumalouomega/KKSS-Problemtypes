@@ -1759,7 +1759,7 @@ function blockMesh(nodes, cells, element, groups, bodies = {}) {
     `Begin Properties 0\nEnd Properties\nBegin Nodes\n${nodes.map((n) => n.join(" ")).join("\n")}\nEnd Nodes\n` +
     `Begin Elements ${element}\n${cells.map((c, i) => `${i + 1} 0 ${c.join(" ")}`).join("\n")}\nEnd Elements\n` +
     part("Parts", nodes.map((n) => n[0]), cells.map((_, i) => i + 1)) +
-    Object.entries(groups).map(([name, pick]) => part(name, nodes.filter(pick).map((n) => n[0]))).join("") +
+    Object.entries(groups).map(([name, pick]) => part(name, nodes.filter((n) => pick(n)).map((n) => n[0]))).join("") +
     Object.entries(bodies).map(([name, ids]) => part(name, [...new Set(ids.flatMap((i) => cells[i - 1]))], ids)).join("")
   );
 }
