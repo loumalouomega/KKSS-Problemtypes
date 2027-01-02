@@ -103,13 +103,37 @@ test("rigid link writes translation rows (and rotation rows with ROTATION dofs)"
   const plain = emitDiscreteConditions(model, [
     { smpPath: "B", conditionId: "rigidLink", values: { masterPart: "A" } },
   ], { domainSize: 2, rotationDofs: false });
-  assert.equal(plain.model.constraints?.length, 3);
-  assert.ok(plain.model.constraints!.every((b) => b.variables.length === 2));
+  // In the plane only: a flat mesh has no stiffness across it.
+  assert.deepEqual(plain.model.constraints?.map((b) => b.variables), [["DISPLACEMENT_X", "DISPLACEMENT_X"], ["DISPLACEMENT_Y", "DISPLACEMENT_Y"]]);
+  const solid = emitDiscreteConditions(model, [
+    { smpPath: "B", conditionId: "rigidLink", values: { masterPart: "A" } },
+  ], { domainSize: 3, rotationDofs: false });
+  assert.equal(solid.model.constraints?.length, 3);
+  assert.ok(solid.model.constraints!.every((b) => b.variables.length === 2));
 
   const rot = emitDiscreteConditions(model, [
     { smpPath: "B", conditionId: "rigidLink", values: { masterPart: "A" } },
-  ], { domainSize: 2, rotationDofs: true });
+  ], { domainSize: 3, rotationDofs: true });
   assert.ok(rot.model.constraints!.some((b) => b.variables.includes("ROTATION_Z")));
+  // Each unknown follows once: u = u_m + θ_m × d and θ = θ_m.
+  const byVariable = new Map(rot.model.constraints!.map((b) => [b.variables[0], b]));
+  assert.equal(rot.model.constraints!.length, 6);
+  assert.equal(byVariable.size, 6);
+  const at = (id: number): number[] => Array.from(model.coords.slice(3 * model.nodeIds.indexOf(id), 3 * model.nodeIds.indexOf(id) + 3));
+  const turn = [0.3, -0.5, 0.7], move = [0.1, 0.2, -0.4], value: Record<string, number> = Object.fromEntries([...["X", "Y", "Z"].map((a, k): [string, number] => [`DISPLACEMENT_${a}`, move[k]]), ...["X", "Y", "Z"].map((a, k): [string, number] => [`ROTATION_${a}`, turn[k]])]);
+  for (const [k, a] of ["X", "Y", "Z"].entries()) {
+    for (const row of byVariable.get(`DISPLACEMENT_${a}`)!.rows) {
+      if (row.kind !== "linear") throw new Error("linear expected");
+      const d = at(row.slaveIds[0]).map((v, i) => v - at(row.masterIds[0])[i]), [p, q] = [(k + 1) % 3, (k + 2) % 3];
+      const got = row.weights.reduce((sum, w, i) => sum + w * value[byVariable.get(`DISPLACEMENT_${a}`)!.variables[i + 1]], 0);
+      assert.ok(Math.abs(got - (move[k] + turn[p] * d[q] - turn[q] * d[p])) < 1e-12);
+    }
+    assert.deepEqual(byVariable.get(`ROTATION_${a}`)!.variables, [`ROTATION_${a}`, `ROTATION_${a}`]);
+  }
+  const flat = emitDiscreteConditions(model, [
+    { smpPath: "B", conditionId: "rigidLink", values: { masterPart: "A" } },
+  ], { domainSize: 2, rotationDofs: true });
+  assert.deepEqual(flat.model.constraints!.map((b) => b.variables), [["DISPLACEMENT_X", "DISPLACEMENT_X", "ROTATION_Z"], ["DISPLACEMENT_Y", "DISPLACEMENT_Y", "ROTATION_Z"], ["ROTATION_Z", "ROTATION_Z"]]);
   // Round-trips through the mdpa writer/parser.
   const text = writeMdpa(rot.model);
   const back = parseMdpa(text) as unknown as import("../parser/types").MdpaModel;

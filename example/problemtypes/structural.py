@@ -112,7 +112,8 @@ def solver_settings(values, ctx):
         }
         settings["compute_modal_decomposition"] = values["eigenModalDecomposition"]
         settings["normalize_eigenvectors_with_mass_matrix"] = values["eigenNormalizeEigenvectors"]
-        settings["builder_and_solver_settings"] = {"use_block_builder": False}
+        # The elimination builder gives wrong frequencies when nodes are tied to others.
+        settings["builder_and_solver_settings"] = {"type": "block"} if ctx.get("tied_nodes") else {"use_block_builder": False}
         return settings
     if harmonic:
         settings["harmonic_analysis_type"] = harmonic_type
@@ -662,7 +663,7 @@ CONDITIONS = [
               process_template={
 
               },
-              help="Each node of this part follows the master part's node (same order) through LinearMasterSlaveConstraint rows — displacement, plus rotation when the formulation carries ROTATION dofs (roadmap item 95). The master part must differ from this part.", category="constraints", icon="ptConstraint", no_process=True),
+              help="Each node of this part follows the master part's node (same order) as if both were joined by a stiff bar, for small rotations. Beams and shells turn with it too; solids have no rotation, so the nodes keep the same displacement (roadmap item 95). The master part must differ from this part.", category="constraints", icon="ptConstraint", no_process=True),
     condition("cyclicLink", "Cyclic symmetry", list="constraints_process_list", target="nodes",
               fields=[field("masterPart", "Master part", "smp"),
                       field("axis", "Rotation axis", "enum", default="z", options=[{"value": "x", "label": "X"}, {"value": "y", "label": "Y"}, {"value": "z", "label": "Z"}]),

@@ -336,36 +336,22 @@ export function emitDiscreteConditions(
       let nextId = nextConstraintId(output);
       let blocks: ConstraintBlock[] = output.constraints ? [...output.constraints] : [];
       const vars = ["DISPLACEMENT_X", "DISPLACEMENT_Y", "DISPLACEMENT_Z"];
-      for (let a = 0; a < 3; a++) {
-        const rows: ConstraintBlock["rows"] = [];
-        for (let i = 0; i < count; i++) {
-          rows.push({ kind: "linear", id: nextId++, constant: 0, weights: [1], slaveIds: [nodes[i]], masterIds: [masters[i]] });
-        }
-        blocks = addConstraintRows(blocks, [vars[a], vars[a]], rows);
+      const rotVars = ["ROTATION_X", "ROTATION_Y", "ROTATION_Z"];
+      const pairs = nodes.slice(0, count).map((slave, i) => ({ slave, master: masters[i], from: nodePos(output, masters[i]), to: nodePos(output, slave) }));
+      const follow = (slaveVariable: string, masterVariables: string[], weights: (d: number[]) => number[]): void => {
+        const rows = pairs.flatMap(({ slave, master: m, from, to }): ConstraintBlock["rows"] =>
+          from && to
+            ? [{ kind: "linear", id: nextId++, constant: 0, weights: weights(to.map((v, k) => v - from[k])), slaveIds: [slave], masterIds: masterVariables.map(() => m) }]
+            : []
+        );
+        if (rows.length > 0) blocks = addConstraintRows(blocks, [slaveVariable, ...masterVariables], rows);
+      };
+      for (let a = 0; a < opts.domainSize; a++) {
+        // u = u_m + θ_m × d, with d from the master to the follower.
+        const turns = opts.rotationDofs ? [[(a + 1) % 3, 1, (a + 2) % 3], [(a + 2) % 3, -1, (a + 1) % 3]].filter(([axis]) => opts.domainSize === 3 || axis === 2) : [];
+        follow(vars[a], [vars[a], ...turns.map(([axis]) => rotVars[axis])], (d) => [1, ...turns.map(([, sign, arm]) => sign * d[arm])]);
       }
-      if (opts.rotationDofs) {
-        const rotVars = ["ROTATION_X", "ROTATION_Y", "ROTATION_Z"];
-        for (let a = 0; a < 3; a++) {
-          const b1 = (a + 1) % 3, b2 = (a + 2) % 3;
-          const header = [vars[a], vars[a], rotVars[b1], rotVars[b2]];
-          const rows: ConstraintBlock["rows"] = [];
-          for (let i = 0; i < count; i++) {
-            const sp = nodePos(output, nodes[i]);
-            const mp = nodePos(output, masters[i]);
-            if (!sp || !mp) continue;
-            const d = [sp[0] - mp[0], sp[1] - mp[1], sp[2] - mp[2]];
-            rows.push({
-              kind: "linear",
-              id: nextId++,
-              constant: 0,
-              weights: [1, d[b1], -d[b2]],
-              slaveIds: [nodes[i]],
-              masterIds: [masters[i], masters[i], masters[i]],
-            });
-          }
-          if (rows.length > 0) blocks = addConstraintRows(blocks, header, rows);
-        }
-      }
+      if (opts.rotationDofs) for (const v of opts.domainSize === 3 ? rotVars : ["ROTATION_Z"]) follow(v, [v], () => [1]);
       output = { ...output, constraints: blocks };
       added.push({ path: req.smpPath, elements: count, name: "LinearMasterSlaveConstraint" });
       continue;
@@ -441,8 +427,12 @@ export function emitDiscreteConditions(
       let blocks: ConstraintBlock[] = output.constraints ? [...output.constraints] : [];
       const dispVars = ["DISPLACEMENT_X", "DISPLACEMENT_Y", "DISPLACEMENT_Z"];
       const rotVars = ["ROTATION_X", "ROTATION_Y", "ROTATION_Z"];
+      // A flat mesh has no stiffness out of its plane. A tie there adds unknowns
+      // that nothing holds, and the vibration solver stops at the empty rows.
+      const inPlane = (name: string): boolean => opts.domainSize === 3 || ["DISPLACEMENT_X", "DISPLACEMENT_Y", "ROTATION_Z"].includes(name);
       const emitRows = (vars: string[]): void => {
         for (let a = 0; a < 3; a++) {
+          if (!inPlane(vars[a])) continue;
           const entries = [0, 1, 2].filter((b) => Math.abs(R[a][b]) > 1e-15);
           const header = [vars[a], ...entries.map((b) => vars[b])];
           const rows: ConstraintBlock["rows"] = pairs.map((p) => ({

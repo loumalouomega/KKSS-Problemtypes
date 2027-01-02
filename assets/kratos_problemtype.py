@@ -122,9 +122,10 @@ Hooks (plain JSON data in and out — no interpreter objects cross the boundary)
 
 ``ctx`` keys (snake_case): mdpa_stem, domain_size, model_part_name,
 materials_file_name, values (all form values flattened), assignments, materials,
-parts_model_parts, skin_model_parts, sub_model_parts, domains (coupled only) and
+parts_model_parts, skin_model_parts, sub_model_parts, domains (coupled only),
 collections (collection id -> entries with defaults merged and dotted
-``modelParts``, when the problemtype declares collections).
+``modelParts``, when the problemtype declares collections) and tied_nodes (how
+many nodes of the mesh follow others; absent when none do).
 
 Validation happens eagerly: malformed specs raise ``ValueError`` naming the
 offending id at definition time, so a broken problemtype fails at load with a
@@ -771,6 +772,7 @@ _CTX_SNAKE = {
     "subModelParts": "sub_model_parts",
     "domains": "domains",
     "collections": "collections",
+    "tiedNodes": "tied_nodes",
 }
 
 
