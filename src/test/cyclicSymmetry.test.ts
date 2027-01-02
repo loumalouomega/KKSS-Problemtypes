@@ -118,7 +118,15 @@ test("cyclic link pairs by rotated position and writes cos/sin rows", () => {
   assert.ok(Math.abs(row.weights[0] + 1) < 1e-12);
   const yBlock = blocks.find((b) => b.variables[0] === "DISPLACEMENT_Y")!;
   assert.deepEqual(yBlock.variables, ["DISPLACEMENT_Y", "DISPLACEMENT_X"]);
-  const zBlock = blocks.find((b) => b.variables[0] === "DISPLACEMENT_Z")!;
+  // A flat mesh has nothing that holds a node out of its plane: a tie there stops the vibration solver.
+  assert.ok(!blocks.some((b) => b.variables.includes("DISPLACEMENT_Z")));
+});
+
+test("cyclic link about z ties the height of a solid as it is", () => {
+  const r = emitDiscreteConditions(model, [
+    { smpPath: "Slave", conditionId: "cyclicLink", values: { masterPart: "Master", axis: "z", angle: 90 } },
+  ], { domainSize: 3, rotationDofs: false });
+  const zBlock = r.model.constraints!.find((b) => b.variables[0] === "DISPLACEMENT_Z")!;
   assert.deepEqual(zBlock.variables, ["DISPLACEMENT_Z", "DISPLACEMENT_Z"]);
 });
 
@@ -168,8 +176,12 @@ test("same-variable constraint blocks keep the plain MDPA path without repair", 
 test("rotation rows appear only with ROTATION dofs; rows round-trip through mdpa", () => {
   const r = emitDiscreteConditions(model, [
     { smpPath: "Slave", conditionId: "cyclicLink", values: { masterPart: "Master", axis: "z", angle: 90 } },
-  ], { domainSize: 2, rotationDofs: true });
+  ], { domainSize: 3, rotationDofs: true });
   assert.ok(r.model.constraints!.some((b) => b.variables.includes("ROTATION_X")));
+  const flat = emitDiscreteConditions(model, [
+    { smpPath: "Slave", conditionId: "cyclicLink", values: { masterPart: "Master", axis: "z", angle: 90 } },
+  ], { domainSize: 2, rotationDofs: true });
+  assert.deepEqual(flat.model.constraints!.map((b) => b.variables[0]).sort(), ["DISPLACEMENT_X", "DISPLACEMENT_Y", "ROTATION_Z"]);
   const text = writeMdpa(r.model);
   const back = parseMdpa(text) as unknown as import("../parser/types").MdpaModel;
   assert.ok((back.constraints?.length ?? 0) >= 6);
@@ -193,7 +205,7 @@ test("generate refuses master = slave and a zero angle; plan forces a case copy"
   const ok = state([{ conditionId: "cyclicLink", smpPath: "Slave", values: { masterPart: "Master", axis: "z", angle: 90 } }]);
   const plan = planCaseMesh(structural as never, model, ok, "case", true);
   assert.equal(plan.shouldWriteMesh, true);
-  assert.ok((plan.caseModel.constraints?.length ?? 0) >= 3);
+  assert.deepEqual(plan.caseModel.constraints?.map((b) => b.variables[0]), ["DISPLACEMENT_X", "DISPLACEMENT_Y"]);
 });
 
 test("manual MPC repair targets only mixed rows and retains repeated master nodes and offsets", async () => {

@@ -33,6 +33,7 @@ import { emitLoadConditions, LoadEmitRequest } from "./emitLoadConditions";
 import { discreteEmitRequests, emitDiscreteConditions, emitKinematicConstraints } from "./emitDiscreteConditions";
 import { CONTACT_LAYER_CONDITION, emitContactLayers, type ContactLayerRequest } from "./emitContactLayer";
 import { splitToSimplices } from "./simplexCaseMesh";
+import { tieHangingNodes } from "./hangingTies";
 import { splitMaterialInterfaces, type MaterialInterfaceRequest } from "./emitMaterialInterfaces";
 import { STRUCTURAL_ROTATION_FORMULATIONS } from "./builtins/structural";
 
@@ -593,9 +594,9 @@ export function planCaseMesh(
   const decl = runtime.decl;
   state = enabledState(state);
   const imported = isMdpaSource ? { model, warnings: [] as string[] } : prepareImportedMesh(model, decl, state);
-  model = withoutRefineRecords(imported.model);
-  const trimmed = model !== imported.model;
   const values = flattenValues(decl, state);
+  model = tieHangingNodes(withoutRefineRecords(imported.model), { id: decl.id, name: decl.name, values, state });
+  const trimmed = model !== imported.model;
   const domainSize = resolveDomainSize(runtime, model, scratch, values.elementBase);
   const naming = resolveMeshNaming(decl, values, domainSize);
   const adapted = adaptMeshNames(model, naming, domainSize);

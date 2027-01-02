@@ -8,6 +8,8 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 |---|---|---|---|---|
 | 122 | 2 | Supports in rotated or cylindrical axes | M | Delivered for Z axes and slopes, more cases open |
 
+**Delivered.** [Partly refined meshes](./guide/simulation.md#partly-refined-meshes) of hexahedra and quadrilaterals solve in structural cases of solids and in heat conduction, with the hanging nodes tied in what the case solves for. Every other case type refuses them. A cantilever of 472 cells gives the deflection of one of 640 within 0.1 %, and 248 cells give its stress near the clamp. The checks found faults in cases with rigid links and cyclic symmetry: wrong vibration frequencies or a crash, wrong movement in explicit runs, wrong forces at single supports, and rigid links that let beams and shells swing freely. **Open:** flow, shells and buckling, which Mesh lists as item 169.
+
 **Delivered.** [Earthquake response](./guide/simulation.md#earthquake-response) from a response spectrum: peak movements, force on the ground and member forces, with a warning when the modes hold less than 90 % of the mass. The shares of the mass come from Kratos's own mass matrices, so beams, shells and solids are treated alike. Item `quake` of `verify-structural` covers one mass, a cantilever and a three-storey frame worked out by hand. **Open:** stresses in solids and shells, rigid floors through constraint equations, accidental torsion, and the mass missing beyond the last mode.
 
 **Delivered.** [I, H and channel sections with a steel grade](./guide/simulation.md#showing-conditions-on-the-model-and-previewing-a-value) for beams, so that Mesh can check each member of a finished run to EN 1993-1-1. Item `steel` of `verify-structural` solves the column of Access Steel SX002a and gets 84 % with N_b,Rd = 1194 kN (printed: 84 % and 1193 kN), and two factored runs add up to the run with the factored loads. The checks showed that two loads of one kind on a part replaced each other, which is corrected, and that the straight 3D Timoshenko beam of Kratos 10.4.3 is right only along global X, which a case now refuses.
@@ -63,6 +65,22 @@ The [standalone fluid strategy](./guide/simulation.md#vectorized-cfd-on-gpu-or-c
 **Plan.** Heat: compare the heat left at nodes without a fixed temperature with the largest reaction flux, as for forces. Flow: the nonlinear iteration usually shows the fault, so first measure whether a run can end well with an unsolved linear system. MPI: sum the leftover forces over the ranks, and check the AMGCL settings that Trilinos uses on a quadratic mesh.
 
 **Done when:** a conduction case limited to 20 CG iterations stops with the reason, the same case with enough iterations passes, and two ranks give the same verdict as one.
+
+### Eigenvalue solvers that never run — S
+
+**Now.** The vibration analysis offers five eigenvalue solvers. In Kratos 10.4.3 only the first two run. **Dense** stops because it takes dense matrices only, and both **Power iteration** choices stop because the case leaves out their `linear_solver_settings`.
+
+**Plan.** Write the missing settings and compare the lowest and the highest frequency with the first solver. Remove **Dense**, and say so when a saved case asks for it.
+
+**Done when:** every solver in the list gives the frequencies of the same bar.
+
+### Long time steps in transient heat cases — S
+
+**Now.** Kratos steps with θ = 0.5 and Generate does not offer the choice. When the step is long for the smallest cell, temperatures swing around the right value for hundreds of steps: 0.015 K after 200 steps of 1 s on a mesh of 4,096 hexahedra, where the exact answer is a straight line.
+
+**Plan.** Offer θ = 1, which damps such swings, and name the longest step that avoids them for the mesh and the material.
+
+**Done when:** the block above is exact after 200 steps with θ = 1.
 
 ### 122. Supports in rotated or cylindrical axes — M
 
