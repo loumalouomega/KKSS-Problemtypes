@@ -85,8 +85,11 @@ test("the surface of a structure counts as a wall, and only the slip sides of a 
   assert.deepEqual(first.slice(2).map((p) => p.Parameters), [{ slip_parts: ["F.A", "F.B"] }, { wall_parts: ["F.Floor", "FluidModelPart.Plate"] }]);
   assert.equal(other.length, 1);
   const water = document("KratosMultiphysics.ShallowWaterApplication");
-  assert.equal(joinFlowBoundaries(water, true), false);
-  assert.deepEqual(water, document("KratosMultiphysics.ShallowWaterApplication"));
+  assert.equal(joinFlowBoundaries(water, true), true, "two banks of a basin leak at the corner they share as well");
+  assert.deepEqual((water.processes as Record<string, JsonObject[]>).fluid_boundary_conditions_process_list[2].Parameters, { slip_parts: ["F.A", "F.B"] });
+  const particles = document("KratosMultiphysics.PfemFluidDynamicsApplication");
+  assert.equal(joinFlowBoundaries(particles, true), false);
+  assert.deepEqual(particles, document("KratosMultiphysics.PfemFluidDynamicsApplication"));
 });
 
 const problems = (runtime: ProblemtypeRuntime, problem: Record<string, JsonValue>, sides: Assignment[], text = LINEAR): string[] => {
