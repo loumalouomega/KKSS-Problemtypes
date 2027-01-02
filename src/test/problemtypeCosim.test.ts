@@ -496,7 +496,6 @@ test("cosim: predictors, mapper choice and the velocity data the linear predicto
 
 test("cosim: two interface pairs exchange separately named data", async () => {
   const state = strongState();
-  state.values.coupling.predictor = "linear_derivative_based";
   state.assignments.push(
     { conditionId: "fluidInterface", smpPath: "FluidWall2", values: {} },
     { conditionId: "structureInterface", smpPath: "SolidWall2", values: {} }
@@ -516,7 +515,9 @@ test("cosim: two interface pairs exchange separately named data", async () => {
   );
   assert.deepEqual(settings.convergence_criteria.map((c: { data_name: string }) => c.data_name), ["fluid_interface_displacement", "fluid_interface_displacement_2"]);
   assert.equal(settings.convergence_accelerators.length, 2);
-  assert.equal(settings.predictors.length, 2);
+  state.values.coupling.predictor = "linear_derivative_based";
+  const predicted = JSON.parse((await generateCase(cosim, parseMdpa(MDPA_TWO_PAIRS), state, "flap")).projectParameters).solver_settings;
+  assert.deepEqual(predicted.predictors.map((p: { data_name: string }) => p.data_name), ["fluid_interface_displacement", "fluid_interface_displacement_2"]);
   const cfd = documentOf(out, "ProjectParametersCFD.json");
   assert.deepEqual(cfd.solver_settings.ale_boundary_parts, ["FluidWall", "FluidWall2"]);
 });
