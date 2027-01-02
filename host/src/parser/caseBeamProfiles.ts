@@ -1,3 +1,5 @@
+/// <reference path="../sections/cdt.d.ts" />
+import triangulate from "cdt2d";
 import { sectionProfilePolygon, type SectionProfile } from "../problemtype/beamSection";
 import type { MaterialAssignment } from "../problemtype/types";
 import { findSubModelPart } from "./subModelPartExtract";
@@ -59,7 +61,19 @@ export function beamSizeRange(profiles: BeamDrawing["profiles"], matched: Map<nu
   return { radiusMin, radiusMax };
 }
 
-/** Sweep convex contours along each deformed chord. Hollow profiles have
+/** The triangles of a solid end, wound like its outline. */
+function endCap(outline: SectionProfile["outer"]): [number, number, number][] {
+  const turn = ([a, b, c]: number[]): number => {
+    const [[y0, z0], [y1, z1], [y2, z2]] = [outline[a], outline[b], outline[c]];
+    return (y1 - y0) * (z2 - z0) - (y2 - y0) * (z1 - z0);
+  };
+  const n = outline.length;
+  if (outline.every((_, i) => turn([i, (i + 1) % n, (i + 2) % n]) >= 0)) return Array.from({ length: n - 2 }, (_, i) => [0, i + 1, i + 2]);
+  const edges = outline.map((_, i): [number, number] => [i, (i + 1) % n]);
+  return triangulate(outline, edges, { exterior: false }).map((t) => (turn(t) < 0 ? [t[0], t[2], t[1]] : t));
+}
+
+/** Sweep closed contours along each deformed chord. Hollow profiles have
  * paired rings, inward-facing walls and annular end caps. */
 export function sweepBeamProfiles(
   drawing: BeamDrawing, frames: BeamLocalAxesResult, matched: Map<number, SectionProfile>, scale: number
@@ -104,10 +118,11 @@ export function sweepBeamProfiles(
         quad(bore + b, bore + a, exit + a, exit + b);
         quad(start + b, start + a, bore + a, bore + b);
         quad(end + a, end + b, exit + b, exit + a);
-      } else if (a > 0 && b !== 0) {
-        triangle(start, start + b, start + a);
-        triangle(end, end + a, end + b);
       }
+    }
+    if (!inner) for (const [a, b, c] of endCap(outer)) {
+      triangle(start + a, start + c, start + b);
+      triangle(end + a, end + b, end + c);
     }
   }
   return { points, polys, pointScalars: { name: "radius", values } };

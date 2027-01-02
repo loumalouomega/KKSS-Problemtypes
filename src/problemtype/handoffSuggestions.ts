@@ -19,6 +19,8 @@ function handoffSectionToFields(sec: HandoffSection): Record<string, string | nu
   if (sec.height !== undefined) out.sectionHeight = sec.height;
   if (sec.diameter !== undefined) out.sectionDiameter = sec.diameter;
   if (sec.wall !== undefined) out.sectionWall = sec.wall;
+  if (sec.flange !== undefined) out.sectionFlange = sec.flange;
+  if (sec.radius !== undefined) out.sectionRadius = sec.radius;
   if (!sec.shape || sec.shape === "custom") {
     if (sec.area !== undefined) out.CROSS_AREA = sec.area;
     if (sec.i22 !== undefined) out.I22 = sec.i22;

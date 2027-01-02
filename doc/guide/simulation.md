@@ -191,7 +191,7 @@ Every process does not take every form: the load processes Kratos drives through
 
 ## Beam section preview
 
-In KKSS, open a frame MDPA with its CAD handoff beside it and apply the structural material suggestions. You can also assign a 2D or 3D beam material directly to a SubModelPart. Choose a rectangle, box, ellipse, circle or pipe and enter dimensions in metres.
+In KKSS, open a frame MDPA with its CAD handoff beside it and apply the structural material suggestions. You can also assign a 2D or 3D beam material directly to a SubModelPart. Choose a rectangle, box, ellipse, circle, pipe, I or H section or channel and enter dimensions in metres.
 
 Open **Beams** and set **Thickness** to **1** for true size. Local axis 2 follows the height and axis 3 the width. Rotate the view to check the bore of a pipe or box. **Detail** changes the tessellation of curved sections. The preview follows the displayed member endpoints. Neither the scale nor the tessellation changes the solver input.
 
@@ -233,11 +233,15 @@ If the loads are above the buckling load, the run stops and says so. On a pinned
 
 ## Showing conditions on the model, and previewing a value
 
-**Beam and truss sections.** A beam or truss material takes a **Section**: a rectangle, circle, pipe, ellipse or box with its dimensions, from which the area, `I22`, `I33` and torsion constant are written. Local axis 2 is the height, so `I33` is the bending inertia in the x-y plane. The rectangle's torsion constant is a fit within 4 % and the box's is the thin-wall formula. **Typed values** keeps the numbers you enter; the preflight warns while one is still 1.0.
+**Beam and truss sections.** A beam or truss material takes a **Section**: a rectangle, circle, pipe, ellipse, box, I or H section or channel with its dimensions, from which the area, `I22`, `I33` and torsion constant are written. Local axis 2 is the height, so `I33` is the bending inertia in the x-y plane. The rectangle's torsion constant is a fit within 4 % and the box's is the thin-wall formula. I, H and channel sections count their **Root radius**: with it, the constants of rolled profiles agree within 0.2 % with EN 10365; without it, the corners are sharp. **Typed values** keeps the numbers you enter; the preflight warns while one is still 1.0.
 
 Each condition has a checkbox that switches it off without deleting it: its values stay in the case file, the generated case leaves it out, and the preflight and preparation report list what is off.
 
 **Free directions.** In a displacement or velocity constraint, an empty box leaves that direction free to move; `0` holds it.
+
+**Steel grade.** Choose one on a beam material to check the members of the finished run to EN 1993-1-1. It changes nothing in the analysis. Open `beam-results.jsonl` in Section Designer and choose **Steel check**, or use `steel_member_check`.
+
+**Several loads on one part.** Loads of the same kind on the same faces or points add up, such as two surface loads, a pressure on a face and another on half of it, or gravity and a second acceleration on one body. Kratos's own processes replace each other there, so only the last one in the list acted. Cases generated before this was corrected lack the other loads: generate and run them again. Loads whose intervals do not overlap still follow each other. Checked by `scripts/verify-structural/run.mjs --item sums`.
 
 **Shell materials.** The thin shell elements take the plane stress laws, and the thick ones (MITC, CS-DSG3) take the **Shell** and laminate laws. A laminate is solved in one step and only as a linear static case, because Kratos adds its deflection again on every further step.
 
@@ -276,6 +280,8 @@ In a dynamic run, the energy put in by the loads must equal the energy that move
 Kratos 10.4 does not update angular velocities in implicit runs. With its usual mass matrix, a swinging beam then gains energy at every swing. Generated cases therefore put the mass of beams and shells on their nodes (`kkss_lumped_mass.py`), which leaves nothing out. Use enough elements along a member; ten give the first frequency within about 1%. A rotational inertia on a **Point mass** and rotational damping on a **Spring** need explicit time integration and are refused otherwise.
 
 Timoshenko beams for small displacements have no mass in Kratos. Dynamic, eigenvalue and harmonic analyses refuse them; use **Beam small displacements (corotational)**.
+
+In 3D, the straight Timoshenko beam for small displacements is also wrong in Kratos 10.4.3 wherever a member does not run along global X without a roll: it turns its stiffness the wrong way. A case with such members says so when it is generated, and the run first asks the installed Kratos for the answer of one tilted beam and stops if it is still wrong. Use the corotational beam, whose results are right in every direction tested.
 
 ## Linear solver
 

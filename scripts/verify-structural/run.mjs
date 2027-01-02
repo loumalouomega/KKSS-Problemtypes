@@ -52,7 +52,7 @@
 // Usage:
 //   node scripts/verify-structural/run.mjs [--python /usr/bin/python3]
 //       [--install ~/src/Kratos/bin/Release] [--timeout 180]
-//       [--out /tmp/verify-structural] [--item 56,89,92,95,96,98,99,103,107,110,120,131,154,155,158,159,axisymmetric,pressure,surface,shells,laws]
+//       [--out /tmp/verify-structural] [--item 56,89,92,95,96,98,99,103,107,110,120,131,steel,154,155,158,159,axisymmetric,pressure,sums,surface,shells,laws]
 //       [--list]
 //
 // Environment: KRATOS_PYTHON and KRATOS_INSTALL override the flags.
@@ -83,12 +83,14 @@ const ITEMS = [
   { id: "110", describe: "2% damped cantilever shake-table sweep peak, amplification and static limit" },
   { id: "120", describe: "buckling loads against Euler and lateral-torsional theory; tension gives no result" },
   { id: "131", describe: "hinged member ends pass on no moment, and a frame they leave loose is refused" },
+  { id: "steel", describe: "steel member checks on solved frames: a published column, a cantilever by hand, factored load cases and turned Timoshenko beams" },
   { id: "154", describe: "frequencies of a bar under tension and compression against the closed form" },
   { id: "155", describe: "load steps that fail are solved again in shorter cuts and reach the same shape" },
   { id: "158", describe: "supports that only push: a beam on three supports, blocks that lift at one end, gaps and refusals" },
   { id: "159", describe: "energy balance of dynamic runs, and beams and shells that keep their energy" },
   { id: "axisymmetric", describe: "line, total, pressure and ring loads on an axisymmetric pipe act on the whole circumference" },
   { id: "pressure", describe: "a pressure keeps its direction in a linear analysis and pushes with its force per area, on a plane and a solid bar" },
+  { id: "sums", describe: "loads of one kind on the same faces, points and bodies add up" },
   { id: "surface", describe: "the stress written at the nodes: bent strips, two materials side by side, and NAFEMS LE1" },
   { id: "solver", describe: "iterative linear solvers: multigrid against a direct solver, and a run stopped when the equations are not solved" },
   { id: "zoom", describe: "a closer look at the edge of a hole: a region cut out, refined and driven by the displacements of the whole plate" },
@@ -2359,6 +2361,70 @@ async function verify131(run) {
   return checks;
 }
 
+/** Steel members of real runs: dimensions, grade, local axes and forces go from the case to the member check. */
+async function verifySteel(run) {
+  const { checks, add } = passChecks();
+  const { readRun } = out("sections/results.js"), { casesOf, checkSteel, parseCombinations } = out("sections/steelCheck.js");
+  const near = (value, expected, tolerance = 1e-3) => Math.abs(value / expected - 1) < tolerance;
+  const clamp = { value: CLAMP, constrained: true }, HEA260 = { sectionShape: "i", sectionWidth: 0.26, sectionHeight: 0.25, sectionWall: 0.0075, sectionFlange: 0.0125, sectionRadius: 0.024, steelGrade: "S235" };
+  const solve = async (name, H, loads, { elementBase = "CrLinearBeamElement", axis, divisions = 3, along = [0, 0, 1] } = {}) => {
+    const nodes = Array.from({ length: divisions + 1 }, (_, i) => [i + 1, ...along.map((v) => (v * H * i) / divisions)]);
+    // The second element runs backwards, so a member is not read from its numbering.
+    const cells = Array.from({ length: divisions }, (_, i) => (i === 1 ? [i + 2, i + 1] : [i + 1, i + 2]));
+    // Beside a member along X stands a second one, or the mesh would be flat and the case 2D.
+    const n = nodes.length;
+    if (!along[2]) { nodes.push([n + 1, 0, 0, 1], [n + 2, H, 0, 1]); cells.push([n + 1, n + 2]); }
+    const axes = axis ? `Begin ElementalData LOCAL_AXIS_2\n${cells.map((_, i) => `${i + 1} [3](${axis.join(", ")})`).join("\n")}\nEnd ElementalData\n` : "";
+    const mesh = blockMesh(nodes, cells, "Element3D2N", { Base: ([id]) => id === 1 || id === n + 1, Top: ([id]) => id === n }) + axes;
+    const s = baseStructuralState();
+    Object.assign(s.values.problem, { solverType: "static", analysisType: "linear", elementBase });
+    s.assignments = [["parts", "Parts", {}], ["displacement", "Base", clamp], ["rotation", "Base", clamp], ...loads.map(([modulus, direction]) => ["pointLoad", "Top", { modulus, direction }])].map(([conditionId, smpPath, values]) => ({ conditionId, smpPath, values }));
+    const material = materialFor(elementBase, { I22: 1, I33: 1 });
+    const { CROSS_AREA, I22, I33, TORSIONAL_INERTIA, ...rest } = material.values;
+    s.materials = [{ ...material, values: { ...rest, ...HEA260, ...(elementBase.includes("Timoshenko") ? { AREA_EFFECTIVE_Y: 2.9e-3, AREA_EFFECTIVE_Z: 5.4e-3 } : {}) } }];
+    const { dir } = await run(`steel-${name}`, mesh, s);
+    return readRun(fs.readFileSync(path.join(dir, "beam-results.jsonl"), "utf8"));
+  };
+  const ed = (check, symbol) => check.inputs.find(([name]) => name.startsWith(symbol))[1];
+
+  // Access Steel SX002a: 1000 kN on a 10.5 m column that is held sideways every 3.5 m.
+  const column = await solve("column", 10.5, [[1e6, [0, 0, -1]]]);
+  const one = checkSteel(casesOf(column), [], { lengths: { 1: { strong: 10.5, weak: 3.5 } } }).members[0];
+  add("SX002a: one member of 10.5 m, N_b,Rd 1193 kN and 84% about the strong axis", near(one.length, 10.5) && one.governing?.name === "Buckling about the strong axis" && near(ed(one.governing, "N_b,Rd"), 1193, 0.01) && near(one.utilisation, 0.84, 0.01), { length: one.length, section: one.section, utilisation: one.utilisation, resistance: one.governing && ed(one.governing, "N_b,Rd"), check: one.governing?.name });
+
+  // A cantilever of 3 m with 20 kN sideways and 300 kN down: M = 60 kN m at the clamp.
+  const H = 3, side = 2e4, down = 3e5, M = (side * H) / 1e3;
+  const bent = {};
+  for (const [name, axis, expected] of [["over its height", [1, 0, 0], "M_s,Ed"], ["over its width", undefined, "M_w,Ed"]]) {
+    const member = checkSteel(casesOf(await solve(axis ? "strong" : "weak", H, [[side, [1, 0, 0]], [down, [0, 0, -1]]], { axis })), []).members[0];
+    const check = member.checks.find((c) => c.name === "Bending with axial force");
+    const moments = Object.fromEntries(check.inputs.filter(([s]) => /^M_[sw],Ed/.test(s)).map(([s, v]) => [s, v]));
+    bent[name] = member.utilisation;
+    add(`a load along X bends the turned section ${name}: 60 kN m at the clamp`, near(moments[expected], M) && near(check.at + 1, 1) && Object.entries(moments).every(([s, v]) => s === expected || Math.abs(v) < 1e-6 * M), { moments, at: check.at, utilisation: member.utilisation });
+  }
+  add("the same load uses the weak direction more", bent["over its width"] > 1.5 * bent["over its height"], bent);
+
+  // A floor beam: along X, its height pointing up, loaded downwards at the tip.
+  const floor = checkSteel(casesOf(await solve("floor", H, [[side, [0, 0, -1]]], { axis: [0, 0, 1], along: [1, 0, 0] })), []).members.find((m) => m.elements.includes(1));
+  const bending = floor.checks.find((c) => c.name.startsWith("Bending"));
+  add("a floor beam with its height pointing up bends over it: 60 kN m at the clamp", bending !== undefined && near(Math.abs(ed(bending, "M_s,Ed")), M) && near(bending.at + 1, 1), { check: bending?.name, moment: bending && ed(bending, "M_s,Ed"), at: bending?.at });
+
+  // Permanent load down and wind sideways, each in its own run.
+  const G = await solve("g", H, [[down, [0, 0, -1]]], { axis: [1, 0, 0] }), Q = await solve("q", H, [[side, [1, 0, 0]]], { axis: [1, 0, 0] });
+  const factored = await solve("factored", H, [[1.5 * side, [1, 0, 0]], [1.35 * down, [0, 0, -1]]], { axis: [1, 0, 0] });
+  const cases = [{ ...casesOf(G)[0], id: "G" }, { ...casesOf(Q)[0], id: "Q" }];
+  const added = checkSteel(cases, parseCombinations("ULS: 1.35*G + 1.5*Q")).members[0], direct = checkSteel(casesOf(factored), []).members[0];
+  add("1.35 G + 1.5 Q from two runs equals one run with the factored loads", near(added.utilisation, direct.utilisation, 1e-6) && added.governing.combination === "ULS", { added: added.utilisation, direct: direct.utilisation });
+
+  // Kratos 10.4 turns the 3D linear Timoshenko beam the wrong way.
+  const timoshenko = async (name, along) => { try { return await solve(name, H, [[side, along[0] ? [0, 0, -1] : [1, 0, 0]]], { elementBase: "LinearTimoshenkoBeamElement", along }); } catch (e) { return e.message; } };
+  const straight = await timoshenko("timoshenko-x", [1, 0, 0]), turned = await timoshenko("timoshenko-z", [0, 0, 1]);
+  const member = typeof straight === "string" ? undefined : checkSteel(casesOf(straight), []).members[0];
+  add("a Timoshenko beam along X is checked with its own default axes", member && near(ed(member.checks.find((c) => c.name.startsWith("Bending")), "M_w,Ed"), M), typeof straight === "string" ? straight.slice(0, 300) : { utilisation: member.utilisation });
+  add("a Timoshenko column stops with a reason, or this Kratos is repaired", typeof turned === "string" ? /wrong stiffness unless they run along global X/.test(turned) : turned.frames[0].members.at(-1).nodes[1].u[0] > 0, typeof turned === "string" ? turned.slice(0, 300) : "it ran");
+  return checks;
+}
+
 async function verifyAxisymmetric(run) {
   const { checks, add } = passChecks();
   const a = 1, b = 2, L = 1, n = 12, E = 2.1e11, nu = 0.3, area = Math.PI * (b * b - a * a), id = (i, j) => 1 + i + (n + 1) * j;
@@ -2466,6 +2532,39 @@ async function verifyPressure(run) {
   // The bars are 1 m long and 0.05 m thick, so a 2D pressure that leaves the thickness out is 20 times too large.
   const expected = p / STEEL.YOUNG_MODULUS;
   add("a positive pressure shortens every bar by pL/E, whatever its thickness and the order of the edge's nodes", Object.values(shortening).every((d) => Math.abs(d / expected - 1) < 0.01), { expected, ...shortening });
+  return checks;
+}
+
+/** Several loads on one part: the reactions must carry all of them. */
+async function verifySums(run) {
+  const { checks, add } = passChecks();
+  // A cube of 1 m: the top face is a part, half of it another part, and the corner nodes carry point loads.
+  const at = (i, j, k) => 1 + i + 3 * j + 9 * k, grid = [0, 1, 2];
+  const nodes = grid.flatMap((k) => grid.flatMap((j) => grid.map((i) => [at(i, j, k), i / 2, j / 2, k / 2])));
+  const cells = [0, 1].flatMap((k) => [0, 1].flatMap((j) => [0, 1].map((i) => [at(i, j, k), at(i + 1, j, k), at(i + 1, j + 1, k), at(i, j + 1, k), at(i, j, k + 1), at(i + 1, j, k + 1), at(i + 1, j + 1, k + 1), at(i, j + 1, k + 1)])));
+  const faces = [[0, 0], [0, 1], [1, 0], [1, 1]].map(([i, j]) => [at(i, j, 2), at(i + 1, j, 2), at(i + 1, j + 1, 2), at(i, j + 1, 2)]);
+  const part = (name, ids) => `Begin SubModelPart ${name}\nBegin SubModelPartNodes\n${[...new Set(ids.flatMap((i) => faces[i - 1]))].join("\n")}\nEnd SubModelPartNodes\nBegin SubModelPartConditions\n${ids.join("\n")}\nEnd SubModelPartConditions\nEnd SubModelPart\n`;
+  const mesh = blockMesh(nodes, cells, "Element3D8N", { Base: (n) => n[3] === 0, Corner: (n) => n[0] === at(2, 2, 2) }) +
+    `Begin Conditions SurfaceCondition3D4N\n${faces.map((f, i) => `${i + 1} 0 ${f.join(" ")}`).join("\n")}\nEnd Conditions\n` + part("Top", [1, 2, 3, 4]) + part("Half", [1, 2]);
+  const solve = async (name, loads, steps = 1) => {
+    const s = baseStructuralState();
+    Object.assign(s.values.problem, { solverType: "static", analysisType: "linear", elementBase: "SmallDisplacementElement", timeStep: 1, endTime: steps });
+    s.assignments = [["parts", "Parts", {}], ["displacement", "Base", { value: CLAMP, constrained: true }], ...loads].map(([conditionId, smpPath, values]) => ({ conditionId, smpPath, values }));
+    s.materials = [{ smpPath: "Parts", lawId: "linear_elastic_3d", values: { ...STEEL } }];
+    s.output = { ...s.output, controlType: "step", interval: 1, nodalVariables: ["DISPLACEMENT", "REACTION"] };
+    const { dir } = await run(`sums-${name}`, mesh, s), { model } = await lastVtkModel(dir);
+    const base = nodes.filter((n) => n[3] === 0).map((n) => n[0]);
+    return [0, 1, 2].map((k) => -base.reduce((sum, id) => sum + nodalValue(model, "REACTION", id, k), 0));
+  };
+  const same = (got, want) => got.every((v, k) => Math.abs(v - want[k]) < 1e-4 * Math.hypot(...want));
+  const check = async (name, label, want, loads, steps) => { const got = await solve(name, loads, steps); add(label, same(got, want), { got, want }); };
+  const W = 9.81 * STEEL.DENSITY;
+  await check("point", "two point loads on one node: both act", [300, 0, -1000], [["pointLoad", "Corner", { modulus: 300, direction: [1, 0, 0] }], ["pointLoad", "Corner", { modulus: 1000, direction: [0, 0, -1] }]]);
+  await check("pressure", "a pressure on the top and a second one on half of it", [0, 0, -2e5], [["surfacePressure", "Top", { value: 1e5 }], ["surfacePressure", "Half", { value: 2e5 }]]);
+  await check("surface", "a surface load with a formula on top of a constant one", [500, 0, -1000], [["surfaceLoad", "Top", { modulus: 1000, direction: [0, 0, -1] }], ["surfaceLoad", "Top", { modulus: "1000*x", direction: [1, 0, 0] }]]);
+  await check("remote", "a remote force on a face that carries a surface load too", [0, 700, -1000], [["surfaceLoad", "Top", { modulus: 1000, direction: [0, 0, -1] }], ["remoteLoad", "Top", { point: [0.5, 0.5, 2], force: [0, 700, 0], moment: [0, 0, 0] }]]);
+  await check("weight", "gravity and a second acceleration on one body", [W, 0, -W], [["selfWeight", "Parts", { modulus: 9.81, direction: [0, 0, -1] }], ["selfWeight", "Parts", { modulus: 9.81, direction: [1, 0, 0] }]]);
+  await check("rising", "a load that rises with time on top of a constant one", [300, 0, -100], [["pointLoad", "Corner", { modulus: 100, direction: [0, 0, -1] }], ["pointLoad", "Corner", { modulus: "100*t", direction: [1, 0, 0] }]], 3);
   return checks;
 }
 
@@ -2695,7 +2794,7 @@ async function main() {
     process.exitCode = 2;
     return;
   }
-  const runners = { "56": verify56, "89": verify89, "92": verify92, "95": verify95, "96": verify96, "98": verify98, "99": verify99, "103": verify103, "107": verify107, "110": verify110, "120": verify120, "131": verify131, "154": verify154, "155": verify155, "158": verify158, "159": verify159, axisymmetric: verifyAxisymmetric, pressure: verifyPressure, surface: verifySurface, zoom: verifyZoom, solver: verifySolver, shells: verifyShells, laws: verifyLaws };
+  const runners = { "56": verify56, "89": verify89, "92": verify92, "95": verify95, "96": verify96, "98": verify98, "99": verify99, "103": verify103, "107": verify107, "110": verify110, "120": verify120, "131": verify131, steel: verifySteel, "154": verify154, "155": verify155, "158": verify158, "159": verify159, axisymmetric: verifyAxisymmetric, pressure: verifyPressure, sums: verifySums, surface: verifySurface, zoom: verifyZoom, solver: verifySolver, shells: verifyShells, laws: verifyLaws };
   const run = makeRunner({ ...opts, python }, root);
   const ctx = {
     root,
