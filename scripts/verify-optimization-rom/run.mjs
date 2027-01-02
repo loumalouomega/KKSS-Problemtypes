@@ -560,7 +560,7 @@ function prepareCaseDir(root, name, mesh, state) {
 }
 
 function makeRunner(opts, root) {
-  const { caseRun } = out("mcp/tools.js");
+  const { caseRun } = out("mcp/caseTools.js");
   let serial = 0;
   return async (label, mesh, state, problemtype, python, extra = {}) => {
     const meshPath = prepareCaseDir(root, `${String(++serial).padStart(2, "0")}-${label}`, mesh, state);
@@ -855,7 +855,7 @@ async function waitTerminalStatus(caseStatus, meshPath, timeoutMs = 30000) {
 
 async function verify18(run, ctx) {
   const { checks, add } = passChecks();
-  const { caseRun, caseStop, caseStatus, caseOptimization, caseRom } = out("mcp/tools.js");
+  const { caseRun, caseStop, caseStatus, caseOptimization, caseRom } = out("mcp/caseTools.js");
   const { parseOptimizationSummary } = out("problemtype/optimization/summaryLog.js");
   const { readRomResults } = out("problemtype/rom/romResultsFile.js");
   const readJson = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
@@ -1558,7 +1558,7 @@ async function main() {
     mainExtra: { installPath: opts.install, extraEnv: {} },
     romExtra: { installPath: romUsesMainInstall ? opts.install : "", extraEnv: opts.romEnv },
   };
-  const { caseRun } = out("mcp/tools.js");
+  const { caseRun } = out("mcp/caseTools.js");
   const refusalCtx = { ...refusal, caseRun };
   const ctx18 = {
     root,

@@ -1,0 +1,57 @@
+/* The virtual wind tunnel wizard (windTunnelPanel.ts): a determinate build bar and a quiet warning line. */
+.wt-progress {
+  height: 3px;
+  margin: var(--ui-s-2) 0;
+  overflow: hidden;
+  border-radius: var(--ds-radius-sm);
+  background: var(--vscode-input-background, rgba(128, 128, 128, 0.25));
+}
+.wt-progress-bar {
+  height: 100%;
+  background: var(--vscode-progressBar-background, #0e70c0);
+}
+#wind-tunnel-panel .wt-warn {
+  color: var(--vscode-editorWarning-foreground, #cca700);
+}
+#wind-tunnel-panel .meshsize-summary {
+  white-space: normal;
+}
+
+/* Optimization progress (optimizationPanel.ts): two hand-drawn charts, a
+   legend and the newest summary rows. The canvas height is fixed here and
+   echoed by setupChartCanvas (CHART_H = 110). */
+#optimization-panel .opt-chart {
+  display: block;
+  width: 100%;
+  height: 110px;
+}
+#optimization-panel .opt-formulation {
+  font-weight: 600;
+  margin-bottom: var(--ui-s-1);
+}
+#optimization-panel .opt-verdict {
+  margin-bottom: var(--ui-s-1);
+}
+#optimization-panel .opt-warning {
+  color: var(--vscode-editorWarning-foreground, #cca700);
+}
+#optimization-panel .opt-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-s-1) var(--ui-s-3);
+  font-size: var(--ui-fs-label);
+}
+#optimization-panel .opt-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-s-1);
+}
+#optimization-panel .opt-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 3px;
+}
+#optimization-panel .opt-table-wrap {
+  max-height: 220px;
+  overflow: auto;
+}

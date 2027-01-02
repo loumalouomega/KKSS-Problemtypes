@@ -405,7 +405,7 @@ async function waitTerminal(caseStatus, meshPath, timeoutMs) {
 
 function makeRunner(opts, root) {
   const { serializeCase, caseFilePath } = out("problemtype/caseFile.js");
-  const { caseRun, caseStatus } = out("mcp/tools.js");
+  const { caseRun, caseStatus } = out("mcp/caseTools.js");
   const { writeMdpa } = out("parser/writers/mdpaWriter.js");
   const { parseMdpa } = out("parser/mdpaParser.js");
   let serial = 0;
@@ -558,7 +558,7 @@ async function main() {
     return;
   }
 
-  const { caseValidate, caseGenerate, caseStatus, caseRun } = out("mcp/tools.js");
+  const { caseValidate, caseGenerate, caseStatus, caseRun } = out("mcp/caseTools.js");
   const { defaultCaseState } = out("problemtype/api.js");
   const { dem } = out("problemtype/builtins/dem.js");
   const { mpm } = out("problemtype/builtins/mpm.js");

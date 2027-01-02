@@ -7,7 +7,7 @@ import * as fs from "node:fs";
 import * as vscode from "vscode";
 import { caseFilePath } from "./problemtype/caseFile";
 import { parseCaseJson } from "./problemtype/caseFile";
-import { caseExportResults } from "./mcp/tools";
+import { caseExportResults } from "./mcp/caseTools";
 import { describeResultExport, normalizeExportFormats, ResultExportOutcome } from "./problemtype/resultExport";
 import { t } from "./parser/i18n/runtime";
 

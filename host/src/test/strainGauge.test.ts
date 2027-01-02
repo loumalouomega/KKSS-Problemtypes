@@ -166,7 +166,7 @@ test("a gauge evaluates frame by frame with gauge columns, gaps stay gaps", asyn
 });
 
 test("case_monitors accepts, lists and evaluates the new source", async () => {
-  const { caseMonitors } = await import("../mcp/tools");
+  const { caseMonitors } = await import("../mcp/caseTools");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gauge-"));
   const meshPath = path.join(dir, "case.mdpa");
   fs.writeFileSync(meshPath, "Begin Nodes\n1 0 0 0\nEnd Nodes\n");

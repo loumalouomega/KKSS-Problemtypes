@@ -3,7 +3,7 @@ import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { test } from "node:test";
-import { caseGenerate, caseValidate } from "../mcp/tools";
+import { caseGenerate, caseValidate } from "../mcp/caseTools";
 import { parseMeshFile } from "../parser/meshFileParser";
 import { writeMdpa } from "../parser/writers/mdpaWriter";
 import type { MdpaModel } from "../parser/types";

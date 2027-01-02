@@ -199,7 +199,7 @@ async function finalDisplacement(caseDir, nodeId) {
 
 function makeRunner(opts, root) {
   const { serializeCase, caseFilePath } = out("problemtype/caseFile.js");
-  const { caseRun } = out("mcp/tools.js");
+  const { caseRun } = out("mcp/caseTools.js");
   let serial = 0;
   return async (label, mesh, state) => {
     const dir = path.join(root, `${String(++serial).padStart(2, "0")}-${label.replace(/[^A-Za-z0-9._-]+/g, "-")}`);
@@ -688,7 +688,7 @@ async function verify92(run, ctx) {
   const { checks, add } = passChecks();
   const { parseMdpa } = out("parser/mdpaParser.js");
   const { parseMeshFile } = out("parser/meshFileParser.js");
-  const { caseGenerate } = out("mcp/tools.js");
+  const { caseGenerate } = out("mcp/caseTools.js");
   const { serializeCase, caseFilePath } = out("problemtype/caseFile.js");
   const { defaultCaseState } = out("problemtype/api.js");
   const MESH = fs.readFileSync(path.join(ROOT, "example", "MDPA", "cylinder_Fluid.mdpa"), "utf8");

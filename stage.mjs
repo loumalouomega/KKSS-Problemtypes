@@ -33,6 +33,11 @@ try {
   execFileSync('git', ['apply', '--whitespace=nowarn', join(here, 'integration.patch')], {
     cwd: temp, stdio: 'inherit', env: { ...process.env, GIT_CEILING_DIRECTORIES: parent },
   });
+  // Rules keep their place in the cascade, so the patch marks where each file
+  // of styles/ goes instead of linking another stylesheet.
+  const css = join(temp, 'webview/style.css');
+  writeFileSync(css, readFileSync(css, 'utf8').replace(/^\/\* @insert ([\w-]+\.css) \*\/\n/gm,
+    (_, file) => readFileSync(join(here, 'styles', file), 'utf8')));
   // Standalone Mesh may carry an MIT license. Keep its notice alongside
   // the assembled host's AGPL license, without touching the source checkout.
   if (JSON.parse(readFileSync(join(mesh, 'package.json'), 'utf8')).license === 'MIT') {

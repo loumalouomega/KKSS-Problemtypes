@@ -4,7 +4,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 
-import { caseGenerate, caseOptimization, caseOptimizationCad, caseRom, caseStatus, caseValidate, caseWriteState, problemtypeList } from "../mcp/tools";
+import { caseGenerate, caseOptimization, caseOptimizationCad, caseRom, caseStatus, caseValidate, caseWriteState, problemtypeList } from "../mcp/caseTools";
 import { defaultCaseState } from "../problemtype/api";
 import { newEntry } from "../problemtype/collections";
 import { optimization, OPTIMIZATION_COLLECTIONS } from "../problemtype/builtins/optimization";

@@ -18,7 +18,7 @@ import { parseMdpa } from "../parser/mdpaParser";
 import type { MonitorDefinition } from "../problemtype/monitors";
 import { validateMonitor } from "../problemtype/monitors";
 import { readLiveMonitors, writeMonitors } from "../problemtype/monitorsFile";
-import { caseConvergence, caseMonitors } from "../mcp/tools";
+import { caseConvergence, caseMonitors } from "../mcp/caseTools";
 import { convergenceSupportForCase } from "../problemtype/convergenceFile";
 import { snapshotRunInputs } from "../problemtype/runWorkspace";
 

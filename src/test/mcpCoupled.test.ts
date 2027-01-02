@@ -16,7 +16,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import test from "node:test";
 
-import { caseGenerate, caseRun, caseValidate, caseWriteState, problemtypeDescribe } from "../mcp/tools";
+import { caseGenerate, caseRun, caseValidate, caseWriteState, problemtypeDescribe } from "../mcp/caseTools";
 import { defaultCaseState } from "../problemtype/api";
 import { cosim } from "../problemtype/builtins/cosim";
 import { preparedApplications } from "../problemtype/preparation";
