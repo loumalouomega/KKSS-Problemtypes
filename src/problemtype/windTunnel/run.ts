@@ -448,8 +448,7 @@ export async function runWindTunnel(plan: WindTunnelPlan, opts: WindTunnelRunOpt
         : wallFit(model!, "Body", lastDistance, L);
   const achieved = plan.mode === "bodyFitted" ? firstRow(model!, lastDistance, plan.wall.firstHeight) : undefined;
   // The carried distance is a working field, not part of the result.
-  if (plan.mode === "bodyFitted") model = { ...model!, fields: model!.fields.filter((f) => f.variable !== "d") };
-  else model = { ...model!, fields: model!.fields.filter((f) => f.variable !== "d") };
+  model = { ...model!, fields: model!.fields.filter((f) => f.variable !== "d") };
   say("check", "Check the mesh");
   const check = checkFluidMesh(model!);
   if (check.problems.length > 0) warnings.push(`Mesh check: ${check.problems.join("; ")}.`);

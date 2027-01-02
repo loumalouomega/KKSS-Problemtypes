@@ -22,6 +22,20 @@ NAME = "Fluid Dynamics (Python example)"
 # Conditions that are not boundary skin: GiD lists them in no_skin_parts.
 NO_SKIN = ("velocityConstraints", "pressureConstraints")
 # Conditions that name a part without being a boundary condition of the solver.
+# Elements that leave the time integration to the solver; the others have their own, which is BDF2.
+CLASSIC_ELEMENTS = ("qsvms", "dvms", "fic", "vms")
+# Conditions that add up the force of the flow on a wall, from the reactions at its nodes.
+WALL_FORCES = ("flowForces", "aerodynamicCoefficients")
+
+
+def _steps_itself(values):
+    """True when the chosen formulation integrates in time inside its elements."""
+    if values["strategy"] != "monolithic":
+        return values["strategy"] == "stokes"
+    element = values["elementType"]
+    return element not in CLASSIC_ELEMENTS or (element == "qsvms" and values["timeIntegrated"])
+
+
 NOT_BOUNDARY = ("flowForces", "aerodynamicCoefficients", "pressureCoefficient", "yPlus", "periodic", "integrationStats")
 # Output variables a monitor writes as non-historical data.
 #
@@ -232,7 +246,8 @@ def solver_settings(values, ctx):
         # The wall y+ is computed from the wall's REACTION, so a case that
         # asks for it needs the solver to compute the reactions.
         "compute_reactions": values["computeReactions"] or any(
-            a["conditionId"] == "yPlus" for a in ctx["assignments"]),
+            a["conditionId"] == "yPlus" or (fractional and a["conditionId"] in WALL_FORCES)
+            for a in ctx["assignments"]),
         # Derived from the assignments — the reason this is a hook, not a template.
         "volume_model_part_name": (ctx["parts_model_parts"][0]
                                    if ctx["parts_model_parts"] else ctx["model_part_name"]),
@@ -279,7 +294,7 @@ def solver_settings(values, ctx):
         settings["absolute_velocity_tolerance"] = values["absVelTol"]
         settings["relative_pressure_tolerance"] = values["relPresTol"]
         settings["absolute_pressure_tolerance"] = values["absPresTol"]
-        settings["time_scheme"] = values["timeScheme"]
+        settings["time_scheme"] = "bdf2" if _steps_itself(values) else values["timeScheme"]
         # Kratos' own defaults (alpha -0.3, FIC beta 0.8) are not written.
         if settings["time_scheme"] == "bossak" and values["bossakAlpha"] != -0.3:
             settings["alpha"] = values["bossakAlpha"]
@@ -504,8 +519,8 @@ SECTION_0 = section("problem", "Problem data",
     field("timeOrder", "Time order", "int", default=2, visible_when={"field": "strategy", "equals": "fractional_step"}, group="formulation", min=1, max=2),
     field("useSlipConditions", "Slip conditions on the skin", "bool", default=True, visible_when={"field": "strategy", "equals": "fractional_step"}, group="formulation"),
     field("considerPeriodic", "Periodic boundaries", "bool", default=False, visible_when=[{"field": "strategy", "one_of": ["monolithic", "fractional_step", "stokes"]}], help="Turn on when a Periodic boundary condition is assigned.", group="formulation"),
-    field("timeScheme", "Time scheme", "enum", default="bossak", options=[{"value": "bdf2", "label": "BDF2"}, {"value": "bossak", "label": "Bossak"}], visible_when={"field": "strategy", "equals": "monolithic"}, group="formulation"),
-    field("bossakAlpha", "Bossak alpha", "number", default=-0.3, visible_when=[{"field": "strategy", "equals": "monolithic"}, {"field": "timeScheme", "equals": "bossak"}], group="formulation", min=-0.5, max=0),
+    field("timeScheme", "Time scheme", "enum", default="bossak", options=[{"value": "bdf2", "label": "BDF2"}, {"value": "bossak", "label": "Bossak"}], visible_when=[{"field": "strategy", "equals": "monolithic"}, {"field": "elementType", "one_of": ["qsvms", "dvms", "fic", "vms"]}], group="formulation"),
+    field("bossakAlpha", "Bossak alpha", "number", default=-0.3, visible_when=[{"field": "strategy", "equals": "monolithic"}, {"field": "elementType", "one_of": ["qsvms", "dvms", "fic", "vms"]}, {"field": "timeScheme", "equals": "bossak"}], group="formulation", min=-0.5, max=0),
     field("oss", "Orthogonal subscales", "bool", default=False, visible_when=[{"field": "strategy", "equals": "monolithic"}, {"field": "elementType", "one_of": ["qsvms", "dvms"]}], group="formulation"),
     field("dynamicTau", "Dynamic tau", "number", default=1, visible_when=[{"field": "strategy", "one_of": ["monolithic", "fractional_step", "stokes"]}], group="formulation", min=0),
     field("timeStepMode", "Time stepping", "enum", default="fixed", options=[{"value": "fixed", "label": "Fixed step"}, {"value": "adaptive", "label": "Adaptive (CFL)"}], visible_when=[{"field": "strategy", "one_of": ["monolithic", "fractional_step", "stokes"]}], group="time"),
@@ -634,6 +649,7 @@ CONDITIONS = [
                   "process_name": "ApplySlipProcess",
                   "Parameters": {
                       "model_part_name": "$path",
+                      "slip_tangential_correction": False,
                   },
               },
               category="constraints", icon="ptConstraint"),

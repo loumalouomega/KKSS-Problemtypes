@@ -16,6 +16,8 @@ import { turnedBeams, turnedBeamsNote, turnedBeamsPy } from "./beamAxes";
 import { applyLoadSteps, cutsFailedSteps, singleStepForLaminate, wantsStepCuts } from "./loadSteps";
 import { LUMPED_MASS_MODULE, dynamicProblems, lumpRotationalMass, lumpedMassProcessPy } from "./dynamicRotations";
 import { ENERGY_MODULE, energyPy, wantsEnergy } from "./energyBalance";
+import { flowCells, PLAIN_FACES_MODULE, plainFacesPy } from "./flowCells";
+import { wallForceProblems } from "./wallForces";
 import { DESIGN_REGIONS_MODULE, designRegionsPy, planDesignRegions } from "./designRegions";
 import { MEMBER_HINGES_MODULE, memberHingesProcess, memberHingesPy, planMemberHinges } from "./memberHinges";
 import { RESTS_ON_MODULE, heldWithoutFloors, planRestsOn, restsOnPy, restsOnSettings } from "./restsOn";
@@ -696,6 +698,7 @@ export async function generateCase(
     ...periodicPairProblems(model, state.assignments),
     ...collectionIssues,
     ...(collectionIssues.length === 0 ? await runtime.validate(ctx) : []),
+    ...wallForceProblems(decl, values, state.assignments),
     ...(buckling || preload ? stabilityProblems(ctx, state) : []),
     ...(earthquake ? earthquakeProblems(values, ctx.domainSize, state) : []),
     ...(decl.id.replace(/_py$/, "") === "structural" ? tieProblems(ctx.tiedNodes, values, buckling ? "Buckling" : preload ? "Frequencies under load" : earthquake ? "Earthquake" : undefined) : []),
@@ -906,6 +909,10 @@ export async function generateCase(
   if (energies && energiesFit) {
     finalExtraFiles.push({ name: `${ENERGY_MODULE}.py`, content: energyPy() });
     restingDriver = withAnalysis(driverScript, ENERGY_MODULE, "EnergyAnalysis", "The same analysis; it records the energies of every step.");
+  }
+  if (!isMultistage && flowCells(decl, values, state.assignments, model, ctx.domainSize).plainFaces) {
+    finalExtraFiles.push({ name: `${PLAIN_FACES_MODULE}.py`, content: plainFacesPy() });
+    restingDriver = withAnalysis(driverScript, PLAIN_FACES_MODULE, "PlainFacesAnalysis", "The same analysis; the faces of hexahedra keep a plain condition.");
   }
   const mainScript = applicationCheckPy(applications) + mpiPrelude + (turned.length ? turnedBeamsPy(turned) : "") + portalDriver(restingDriver, ctx);
 

@@ -207,6 +207,8 @@ export const embeddedFluid = defineProblemtype(decl, {
         ]
       : [];
     const auxiliar: JsonObject[] = [
+      // The monitors that the conditions ask for.
+      ...((processes.auxiliar_process_list as JsonObject[] | undefined) ?? []),
       {
         python_module: "apply_distance_modification_process",
         kratos_module: "KratosMultiphysics.FluidDynamicsApplication",

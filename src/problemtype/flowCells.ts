@@ -1,0 +1,98 @@
+/**
+ * Hexahedra and quadrilaterals in flow cases.
+ *
+ * Kratos 10.4 has flow elements for hexahedra and quadrilaterals in three
+ * formulations only, and a solver takes one cell shape per case. Its wall
+ * condition in space exists for triangles only. That condition carries the
+ * pressure outside an outlet, the friction of a wall law and the like; where a
+ * boundary only sets values at its nodes, a condition that does nothing serves
+ * as well. So a hexahedral mesh is solved as it is when nothing needs the wall
+ * condition, and cut into tetrahedra otherwise.
+ *
+ * Pure: no vscode / DOM / fs.
+ */
+import type { MdpaModel } from "../parser/types";
+import { VtkCellType as C } from "../parser/geometryMap";
+import type { Assignment, JsonValue, ProblemtypeDeclaration, ResolvedMeshNaming } from "./types";
+
+export const PLAIN_FACES_MODULE = "kkss_plain_faces";
+
+/** A condition of the Kratos core that adds nothing to the system. */
+const PLAIN_FACE = "SurfaceCondition3D4N";
+
+const SHAPES: Partial<Record<number, string>> = {
+  [C.TRIANGLE]: "triangles", [C.QUAD]: "quadrilaterals", [C.TETRA]: "tetrahedra", [C.HEXAHEDRON]: "hexahedra", [C.WEDGE]: "wedges", [C.PYRAMID]: "pyramids",
+};
+
+/** Boundaries that act at their nodes, whatever the condition on their faces. */
+const AT_NODES = new Set(["parts", "initialVelocity", "initialPressure", "initialTemperature", "inlet", "noSlip", "slip", "velocityConstraints", "pressureConstraints", "flowForces", "pressureCoefficient", "integrationStats"]);
+
+export interface FlowCells {
+  /** Why the cells have to be cut into triangles or tetrahedra. */
+  cut?: string;
+  /** True when hexahedra stay, so that their faces need the plain condition and its solver setting. */
+  plainFaces?: boolean;
+}
+
+/** The form's name of the formulation, and whether Kratos has it for hexahedra and quadrilaterals. */
+function formulation(values: Record<string, JsonValue>): { name: string; allShapes: boolean } {
+  if (values.strategy === "stokes") return { name: "Stokes", allShapes: true };
+  if (values.strategy === "fractional_step") return { name: "Fractional step", allShapes: false };
+  if (values.strategy === "vectorized") return { name: "Vectorized", allShapes: false };
+  const names: Record<string, string> = { qsvms: "Quasi-static VMS", dvms: "Dynamic VMS", fic: "FIC", vms: "Classic VMS", weakly_compressible: "Weakly compressible", axisymmetric: "Axisymmetric", p2p1: "P2-P1" };
+  const element = String(values.elementType ?? "qsvms");
+  if (element === "qsvms" && values.timeIntegrated === true) return { name: 'Quasi-static VMS with "Element integrates in time"', allShapes: false };
+  return { name: names[element] ?? element, allShapes: element === "qsvms" || element === "fic" };
+}
+
+/** The first boundary that Kratos can only apply with its own condition on the faces. */
+function needsFaceCondition(decl: ProblemtypeDeclaration, assignments: readonly Assignment[]): string | undefined {
+  for (const a of assignments) {
+    if (AT_NODES.has(a.conditionId)) continue;
+    const quiet = a.conditionId === "outlet" && Number(a.values.value ?? 0) === 0 && a.values.hydrostatic !== true;
+    if (quiet) continue;
+    const label = decl.conditions.find((c) => c.id === a.conditionId)?.label ?? a.conditionId;
+    return a.conditionId === "outlet" ? `the outlet pressure on "${a.smpPath}" is not zero` : `"${label}" is set on "${a.smpPath}"`;
+  }
+  return undefined;
+}
+
+export function flowCells(decl: ProblemtypeDeclaration, values: Record<string, JsonValue>, assignments: readonly Assignment[], model: MdpaModel, domainSize: 2 | 3): FlowCells {
+  if (decl.id.replace(/_py$/, "") !== "fluid") return {};
+  const found = new Set<number>();
+  for (const block of model.blocks) if (block.kind === "Elements" && block.count > 0 && block.vtkCellType !== undefined && SHAPES[block.vtkCellType]) found.add(block.vtkCellType);
+  const wanted = domainSize === 3 ? [C.TETRA, C.HEXAHEDRON, C.WEDGE, C.PYRAMID] : [C.TRIANGLE, C.QUAD];
+  const shapes = wanted.filter((type) => found.has(type));
+  const other = shapes.filter((type) => type !== C.TETRA && type !== C.TRIANGLE);
+  if (other.length === 0) return {};
+  if (shapes.length > 1) return { cut: `a flow case in Kratos takes one cell shape, and this mesh has ${shapes.map((s) => SHAPES[s]).join(" and ")}` };
+  const { name, allShapes } = formulation(values);
+  if (!allShapes || (other[0] !== C.HEXAHEDRON && other[0] !== C.QUAD)) return { cut: `Kratos has no ${SHAPES[other[0]]} for the formulation "${name}"` };
+  if (domainSize === 2) return {};
+  const needs = needsFaceCondition(decl, assignments);
+  return needs ? { cut: `${needs}, and Kratos' wall condition has no faces with four nodes` } : { plainFaces: true };
+}
+
+/** The naming of a case mesh of hexahedra: Kratos reads no wall condition with four nodes. */
+export function withPlainFaces(naming: ResolvedMeshNaming): ResolvedMeshNaming {
+  return { ...naming, conditions: { shapes: { "3D4N": PLAIN_FACE } } };
+}
+
+/** The analysis that stops the solver from looking for its wall condition on four-node faces. */
+export function plainFacesPy(): string {
+  return `"""Flow through hexahedra.
+
+Kratos' wall condition exists for triangles only. Every boundary of this case sets
+values at its nodes, so its faces keep a condition that adds nothing to the system.
+"""
+from KratosMultiphysics.FluidDynamicsApplication.fluid_dynamics_analysis import FluidDynamicsAnalysis
+
+
+class PlainFacesAnalysis(FluidDynamicsAnalysis):
+
+    def _CreateSolver(self):
+        solver = super()._CreateSolver()
+        solver.condition_name = "SurfaceCondition"
+        return solver
+`;
+}

@@ -9,7 +9,20 @@
  *    prepend it to PYTHONPATH and its libs/ dir to the platform's shared-library
  *    path (LD_LIBRARY_PATH on linux, DYLD_LIBRARY_PATH on macOS — note SIP strips
  *    DYLD_* for protected binaries — and PATH on Windows).
+ *
+ * On Linux both modes also make idle threads sleep, see SPIN_COUNT.
  */
+
+/**
+ * How often an idle thread looks for work before it sleeps. GNU OpenMP, which
+ * Kratos uses on Linux, lets it look for so long by default that two runs at
+ * once take the processor from each other. Measured with Kratos 10.4.3 on four
+ * cores: 23 s instead of 2.9 s for each of two small cases, and 3.2 s with this
+ * value. A run on its own keeps its speed.
+ */
+const SPIN_COUNT = "1000";
+/** The user's own word on waiting threads. libgomp reads either. */
+const WAIT_SETTINGS = ["GOMP_SPINCOUNT", "OMP_WAIT_POLICY"];
 
 export interface KratosEnvOptions {
   /** process.platform value: "linux" | "darwin" | "win32" | … */
@@ -24,7 +37,8 @@ export interface KratosEnvOptions {
 
 /**
  * Returns **only the variables that need to change** — a DELTA, not a complete
- * environment. With no `installPath` and no `extraEnv` it returns `{}`.
+ * environment. With no `installPath` and no `extraEnv` that is how threads wait
+ * on Linux, and nothing elsewhere.
  *
  * That is correct for `vscode.window.createTerminal({ env })`, which MERGES the
  * given values into the parent environment. It is wrong for
@@ -52,6 +66,8 @@ export function computeKratosEnv(opts: KratosEnvOptions): Record<string, string>
     else if (platform === "darwin") prepend("DYLD_LIBRARY_PATH", libs);
     else prepend("LD_LIBRARY_PATH", libs);
   }
+
+  if (platform === "linux" && !WAIT_SETTINGS.some((name) => base?.[name] !== undefined || extraEnv?.[name] !== undefined)) env.GOMP_SPINCOUNT = SPIN_COUNT;
 
   for (const [k, v] of Object.entries(extraEnv ?? {})) env[k] = v;
   return env;
