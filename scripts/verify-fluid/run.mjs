@@ -707,7 +707,7 @@ async function checkPlate(python, root) {
     ];
     s.materials = [
       { smpPath: "Parts", lawId: "newtonian_3d", values: { DENSITY: 1, DYNAMIC_VISCOSITY: CHANNEL.viscosity } },
-      { smpPath: "Plate", lawId: "linear_elastic_3d", values: { DENSITY: 1, YOUNG_MODULUS: 1e9, POISSON_RATIO: 0.3 } },
+      { smpPath: "Plate", lawId: "linear_elastic_3d", values: { DENSITY: 1, YOUNG_MODULUS: 1e4, POISSON_RATIO: 0.3 } },
     ];
     s.output = { ...s.output, controlType: "step", interval: 1 };
     fs.writeFileSync(meshPath.replace(/\.mdpa$/, ".kratoscase.json"), serializeCase(s));
@@ -722,6 +722,20 @@ async function checkPlate(python, root) {
     const reaction = valuesById(nodalField(model, "REACTION"));
     const load = Array.from(model.nodeIds).reduce((sum, n, i) => (model.coords[3 * i + 1] < -0.199 ? sum + reaction.get(n)[1] : sum), 0);
     loads.push([name, load]);
+    if (!moves) continue;
+    // The plate moves by half a millimetre, and the fluid has to end every step where the plate is.
+    for (const file of results) {
+      const plate = await parseMeshFile(path.join(dir, "vtk_output", file)), step = /(\d+)\.vtk$/.exec(file)[1];
+      const fluid = await parseMeshFile(path.join(dir, "vtk_output", fs.readdirSync(path.join(dir, "vtk_output")).find((f) => f.startsWith("Fluid") && f.endsWith(`_${step}.vtk`))));
+      const motion = (model, field) => {
+        const of = valuesById(nodalField(model, field));
+        return new Map(Array.from(model.nodeIds, (n, i) => [[0, 1, 2].map((a) => model.coords[3 * i + a].toFixed(5)).join(), of.get(n)[1]]));
+      };
+      const solid = motion(plate, "DISPLACEMENT"), mesh = motion(fluid, "MESH_DISPLACEMENT");
+      const shared = [...solid.keys()].filter((at) => mesh.has(at));
+      const gap = Math.max(...shared.map((at) => Math.abs(solid.get(at) - mesh.get(at)))), moved = Math.max(...shared.map((at) => Math.abs(solid.get(at))));
+      if (!(shared.length > 0 && moved > 0 && gap <= 0.01 * moved)) throw new Error(`${name}: in step ${step} the fluid ends ${((100 * gap) / moved).toFixed(1)} % away from the motion of the plate (${shared.length} shared nodes)`);
+    }
   }
   const found = `${loads.map(([name, load]) => `${name} ${load.toFixed(3)}`).join(", ")} of ${exact} N`;
   if (!loads.every(([, load]) => Math.abs(load / exact - 1) <= 0.02)) throw new Error(found);
@@ -1145,7 +1159,7 @@ const FAMILIES = [
     id: "edges-plate",
     apps: ["FluidDynamicsApplication", "FSIApplication", "CoSimulationApplication", "StructuralMechanicsApplication", "MeshMovingApplication", "ConstitutiveLawsApplication"],
     problemtype: "fsi",
-    describe: "a stiff plate under the channel with an outlet at 20 Pa: fluid-structure interaction and both couplings of CoSimulation load it with the same force",
+    describe: "a stiff plate under the channel with an outlet at 20 Pa: fluid-structure interaction and both couplings of CoSimulation load it with the same force, and where the mesh moves it ends every step on the plate",
     direct: checkPlate,
   },
   // A wall without friction: Kratos' own default puts the shear of the flow back on it, and is 35 % off here.

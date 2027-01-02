@@ -875,6 +875,9 @@ def _predictor(values, suffix):
     kind = _str(values.get("predictor"), "average_value_based")
     base = {"type": kind, "solver": "fluid", "data_name": f"fluid_interface_displacement{suffix}"}
     if kind == "average_value_based":
+        # A strongly coupled step has matched the two sides; averaging afterwards would part them.
+        if _str(values.get("couplingType"), "weak") == "strong":
+            return None
         return dict(base, beta=_num(values.get("predictorBeta"), 0.5))
     if kind == "linear_derivative_based":
         return dict(base, derivative_data_name=f"fluid_interface_velocity{suffix}")
@@ -1175,8 +1178,8 @@ COSIM_COUPLING_SECTION = section("coupling", "Coupling",
     field("aitkenAlphaMax", "Largest relaxation", "number", default=2, visible_when=[{"field": "couplingType", "equals": "strong"}, {"field": "accelerator", "equals": "aitken"}], group="acceleration", advanced=True),
     field("aitkenAlphaMin", "Smallest relaxation", "number", default=-2, visible_when=[{"field": "couplingType", "equals": "strong"}, {"field": "accelerator", "equals": "aitken"}], group="acceleration", advanced=True),
     field("acceleratorAlpha", "Quasi-Newton relaxation α", "number", default=0.125, visible_when=[{"field": "couplingType", "equals": "strong"}, {"field": "accelerator", "one_of": ["mvqn", "iqnils"]}], help="The relaxation of the first iteration, before the quasi-Newton update has data.", group="acceleration", advanced=True),
-    field("predictor", "Predictor", "enum", default="average_value_based", options=[{"value": "average_value_based", "label": "Average value"}, {"value": "linear_derivative_based", "label": "Linear (from the interface velocity)"}, {"value": "none", "label": "None"}], help="How the interface displacement of a new step is predicted before the fluid solves.", group="acceleration"),
-    field("predictorBeta", "Predictor weight β", "number", default=0.5, visible_when={"field": "predictor", "equals": "average_value_based"}, help="Weight of the predicted interface value when a step ends (the average-value predictor).", group="acceleration", min=0, max=1),
+    field("predictor", "Predictor", "enum", default="average_value_based", options=[{"value": "average_value_based", "label": "Average value"}, {"value": "linear_derivative_based", "label": "Linear (from the interface velocity)"}, {"value": "none", "label": "None"}], help="How the interface displacement of a new step is predicted before the fluid solves. Average value is a smoothing for weak coupling: a strongly coupled step keeps the displacement that it converged to.", group="acceleration"),
+    field("predictorBeta", "Predictor weight β", "number", default=0.5, visible_when=[{"field": "couplingType", "equals": "weak"}, {"field": "predictor", "equals": "average_value_based"}], help="Weight of the displacement that the structure found in a weakly coupled step. The rest goes to the displacement at the start of the step, which smooths the motion of the fluid.", group="acceleration", min=0, max=1),
     field("mapperType", "Mapper", "enum", default="nearest_element", options=[{"value": "nearest_element", "label": "Nearest element"}, {"value": "nearest_neighbor", "label": "Nearest neighbor"}, {"value": "barycentric", "label": "Barycentric"}], help="The MappingApplication mapper between the two sides of every interface pair.", group="mapping"),
     field("aleMesh", "Move the fluid mesh (ALE)", "bool", default=False, help="The fluid becomes an ale_fluid solver whose interface follows the structure; other fluid boundaries hold their mesh with \"ALE mesh displacement\".", group="ale"),
     field("meshSolver", "Mesh motion solver", "enum", default="structural_similarity", options=[{"value": "structural_similarity", "label": "Structural similarity"}, {"value": "laplacian", "label": "Laplacian"}], visible_when={"field": "aleMesh", "equals": True}, group="ale"),
