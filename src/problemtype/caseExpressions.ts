@@ -162,8 +162,8 @@ function written(node: ExprNode): string {
       const args = node.args.map(written);
       if (node.name === "log") return `ln(${args[0]})`;
       if (node.name === "round") return `floor(${args[0]}+0.5)`;
-      if (node.name === "min") return args.reduce(least);
-      if (node.name === "max") return args.reduce(most);
+      if (node.name === "min") return args.slice(1).reduce(least, args[0]);
+      if (node.name === "max") return args.slice(1).reduce(most, args[0]);
       if (node.name === "clamp") return least(most(args[0], args[1]), args[2]);
       return `${node.name}(${args.join(",")})`;
     }
