@@ -64,6 +64,7 @@ Generado desde la `ProblemtypeDeclaration` incorporada; ejecute `npm run docs:re
 | --- | --- | --- | --- | --- | --- |
 | `t_solverType` | Análisis | enum | `"stationary"` |  | transient, stationary |
 | `t_analysisType` | Linealidad | enum | `"non_linear"` |  | linear, non_linear |
+| `t_timeScheme` | Esquema temporal | enum | `"crank_nicolson"` |  | crank_nicolson, backward_euler |
 | `t_convergenceCriterion` | Criterio de convergencia | enum | `"residual_criterion"` |  | residual_criterion, displacement_criterion, and_criterion, or_criterion |
 | `t_residualRelTol` | Tol. rel. residual | number | `0.00001` |  |  |
 | `t_residualAbsTol` | Tol. abs. residual | number | `1e-7` |  |  |

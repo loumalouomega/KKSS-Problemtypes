@@ -560,6 +560,17 @@ const CASES: ExampleCase[] = [
     materials: [{ smpPath: "Parts/Solid", lawId: "thermal", values: {} }],
   },
   {
+    label: "backward Euler steps",
+    file: "convection_diffusion.py",
+    builtinId: "convectionDiffusion",
+    assignments: [
+      { conditionId: "parts", smpPath: "Parts/Solid", values: {} },
+      { conditionId: "temperature", smpPath: "Support", values: { value: 350 } },
+    ],
+    materials: [{ smpPath: "Parts/Solid", lawId: "thermal", values: {} }],
+    values: { problem: { timeScheme: "backward_euler" } },
+  },
+  {
     label: "non-linear stationary with thermal face and initial temperature",
     file: "convection_diffusion.py",
     builtinId: "convectionDiffusion",

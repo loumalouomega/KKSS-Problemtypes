@@ -64,6 +64,7 @@ import { STRUCTURAL_SHELL_FORMULATIONS, STRUCTURAL_SOLID_FORMULATIONS } from "./
 import { stepTableProblems } from "./stepTable";
 import { addTiedReactions, TIED_REACTIONS_MODULE, tiedReactionsPy, tieProblems } from "./tiedNodes";
 import { EIGENSYSTEM, eigenSolverNotes, eigenSolverProblems } from "./eigenSolver";
+import { heatStepNotes } from "./heatSteps";
 import { PEAK_RESPONSE, applyEarthquake, asModalCase, earthquakeFiles, earthquakeProblems, isEarthquake } from "./earthquake";
 import { collectionProblems, resolveCollections } from "./collections";
 import { applicationCheckPy, declaredPythonModules, requiredApplications } from "./applications";
@@ -719,6 +720,7 @@ export async function generateCase(
   // ride the warnings, so the sidebar and case_validate report them either way.
   warnings.push(...contactPairs.filter((p) => p.severity !== "error").map((p) => p.message));
   if (vibration) warnings.push(...eigenSolverNotes(values, state.assignments));
+  warnings.push(...heatStepNotes(model, values, state.materials));
   if (!decl.domains && decl.partsCondition !== undefined && ctx.partsModelParts.length === 0) {
     warnings.push("No SubModelPart assigned as Parts/body — solver settings may be incomplete.");
   }

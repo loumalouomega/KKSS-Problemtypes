@@ -493,6 +493,19 @@ The run writes the potential in V, the current density in A/m² and the heat in 
 
 Two materials that touch are in perfect electrical contact. Alternating and induced currents, contact resistance and MPI are not covered.
 
+## Time steps in transient heat cases
+
+**Time scheme** decides how a transient heat case steps through time. It is a setting of heat transfer, resistive heating and thermo-mechanical cases.
+
+| Time scheme | Strength | When to use it |
+|---|---|---|
+| **Crank-Nicolson (θ = 0.5)** | The more accurate of the two with short steps | When the history matters. This is the default, and what Kratos does on its own. |
+| **Backward Euler (θ = 1)** | Damps swings at any step length | Long steps, sudden changes, and runs towards a steady state |
+
+With Crank-Nicolson and steps that are long for the smallest cell, temperatures after a sudden change swing around the right value instead of settling. A block of 16 × 16 × 16 cells whose faces were heated at once by 100 K was still up to 0.12 K off after 100 such steps. With Backward Euler it had reached its final temperature exactly.
+
+Generate reads the cell sizes and the materials, and warns when such swings can last until the end of the run. The warning names a step length that is short enough. Materials with a conductivity, density or specific heat from a table are left out of that check.
+
 ## Still-air convection (thermal face)
 
 The thermal face condition's **Still air** mode (with Add ambient convection on) replaces the guessed constant coefficient with natural-convection correlations (former roadmap item 108): Churchill–Chu on vertical faces (Ra scaled by cos tilt), plate correlations (0.54/0.15 hot-up, 0.52 hot-down) on horizontal ones, air properties at the film temperature. A generated `kkss_still_air.py` process beside the case classifies the part's faces and joins neighbours into surfaces. The characteristic length is that of the whole surface (A/P horizontal, height along gravity vertical), so the result does not depend on the mesh size. It then blends the classes by area — one coefficient per property set, stated — and updates `CONVECTION_COEFFICIENT` from the part's mean temperature each step. The coefficient field is the initial value. A stationary solve (`scripts/verify-thermal/run.mjs`) of the 100 × 100 × 2 mm vertical plate at 5 W reads 342.41 K without radiation and 322.02 K with emissivity 0.9, within 0.003 K of a hand calculation of the same correlations; laid flat (tilted 90°) it reads the horizontal-correlation values 330.97 K and 318.60 K. A mesh of 8 × 8 cells gives the same temperatures within 0.002 K. **Thermal contact resistance** (former roadmap item 109, thin-layer route — the pinned application has no contact/mortar condition): assign **Contact resistance** to one part with the touching partner part, a layer thickness and the resistance in K·m²/W. Generation duplicates the interface into the partner's moved interface copies, the layer's bottom nodes (coincident with the assigned part's interface) and the layer's top nodes (coincident with the partner's copies); the layer elements use their own nodes and a material row with conductivity k = thickness / resistance, and TEMPERATURE equality constraints tie each layer node to the adjacent body's node so the blocks keep their own nodal conductivity (Kratos' Convection-Diffusion elements read CONDUCTIVITY from nodes, so sharing interface nodes would smear the layer conductivity into both blocks). Parts that share no coincident faces are refused by name; a real stationary solve of two blocks in series carries 2000.800 W/m² against ΔT/(L₁/k₁A + R/A + L₂/k₂A) = 2000.800 W/m² (`1.3e-6` relative, analytic node temperatures to `2e-5 K`), and the R = 0 conforming case reproduces linear perfect-contact conduction exactly at VTK output precision (a zero-resistance layer is refused by name).
@@ -647,6 +660,8 @@ Former roadmap item 135 checks **Resistive (Joule) heating** on Kratos 10.4.3. T
 Former roadmap item 160 checks conduction in the coupled cases against the exact profile. Thermo-mechanical cases on hexahedra and with two layers of 50 : 1 agree within 0.0001 K, where they were 1.4 K and 2.0 K off before. Still fluid in a buoyancy case agrees within 0.04 K, and a two-material wall beside still fluid in a conjugate case within 0.02 K. The conjugate check needs `FSIApplication` and `MappingApplication`.
 
 Item `hanging` heats partly refined blocks. A linear temperature is exact in the steady case, two layers of 50 : 1 refined on either side follow the exact profile, and the heat through a wall is right on a face with hanging nodes too.
+
+Item `steps` heats a block of 4,096 hexahedra in steps of 1 s. Crank-Nicolson leaves swings and the case warns of them, Backward Euler reaches the exact linear temperature, and so does Crank-Nicolson, within 0.001 K, with the step that the warning names. A thermo-mechanical case takes the same setting.
 
 ## Verifying symmetry, ALE, contact and adaptive remeshing cases against a solver
 

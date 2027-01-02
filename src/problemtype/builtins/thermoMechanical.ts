@@ -39,6 +39,7 @@ import type {
 } from "../types";
 import { STRUCTURAL_PROBLEM_SECTION, structural, STRUCTURAL_ELEMENT_NAMES } from "./structural";
 import { monitoredMainScript, withAnalysis } from "../mainKratosTemplate";
+import { TIME_SCHEME_FIELD } from "../heatSteps";
 import { THERMAL_COPY_MODULE, thermalCopyPy } from "../thermalCopyDriver";
 import { convectionDiffusion } from "./convectionDiffusion";
 import { prefixFields, prefixLawRules, unprefixValues } from "./common";
@@ -62,7 +63,9 @@ const structFields: FieldSpec[] = prefixFields(
 );
 /** Upstream test shape: stationary, non-linear thermal (the CD defaults are transient/linear). */
 const thermalFields: FieldSpec[] = prefixFields(
-  THERMAL_SECTION.fields.filter((f) => !SHARED_TIME.includes(f.id) && !f.id.startsWith("loadStep") && f.group !== "time"),
+  THERMAL_SECTION.fields
+    .map((f) => (f.id === TIME_SCHEME_FIELD.id ? { ...f, group: "analysis" } : f))
+    .filter((f) => !SHARED_TIME.includes(f.id) && !f.id.startsWith("loadStep") && f.group !== "time"),
   T
 ).map((f) =>
   f.id === `${T}solverType`

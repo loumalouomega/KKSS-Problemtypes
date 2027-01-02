@@ -80,6 +80,8 @@ def solver_settings(values, ctx):
         "processes_sub_model_part_list": ctx["skin_model_parts"],
         "time_stepping": {"time_step": values["timeStep"]},
     }
+    if values["solverType"] == "transient" and values["timeScheme"] == "backward_euler":
+        settings["transient_parameters"] = {"dynamic_tau": 1, "theta": 1, "cross_wind_stabilization_factor": 0}
     if values["computeReactions"]:
         settings["compute_reactions"] = True
     if non_linear:
@@ -108,6 +110,7 @@ SECTION_0 = section("problem", "Problem data",
     field("startTime", "Start time", "number", default=0, unit="s", group="time"),
     field("timeStep", "Time step", "number", default=0.1, unit="s", group="time", min=0),
     field("endTime", "End time", "number", default=1, unit="s", group="time"),
+    field("timeScheme", "Time scheme", "enum", default="crank_nicolson", options=[{"value": "crank_nicolson", "label": "Crank-Nicolson (θ = 0.5)"}, {"value": "backward_euler", "label": "Backward Euler (θ = 1)"}], visible_when={"field": "solverType", "equals": "transient"}, help="Crank-Nicolson is the more accurate of the two with short steps. With long steps its temperatures can swing around the right value; Backward Euler damps that, and suits runs towards a steady state.", group="time"),
     field("convergenceCriterion", "Convergence criterion", "enum", default="residual_criterion", options=[{"value": "residual_criterion", "label": "Residual"}, {"value": "displacement_criterion", "label": "Temperature"}, {"value": "and_criterion", "label": "Residual and temperature"}, {"value": "or_criterion", "label": "Residual or temperature"}], visible_when={"field": "analysisType", "equals": "non_linear"}, group="nonlinear"),
     field("residualRelTol", "Residual rel. tol.", "number", default=0.00001, visible_when=[{"field": "analysisType", "equals": "non_linear"}, {"field": "convergenceCriterion", "one_of": ["residual_criterion", "and_criterion", "or_criterion"]}], group="nonlinear", min=0),
     field("residualAbsTol", "Residual abs. tol.", "number", default=1e-7, visible_when=[{"field": "analysisType", "equals": "non_linear"}, {"field": "convergenceCriterion", "one_of": ["residual_criterion", "and_criterion", "or_criterion"]}], group="nonlinear", min=0),

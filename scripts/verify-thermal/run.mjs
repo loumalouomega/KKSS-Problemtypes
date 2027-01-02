@@ -42,7 +42,7 @@
 // Usage:
 //   node scripts/verify-thermal/run.mjs [--python /usr/bin/python3]
 //       [--install ~/src/Kratos/bin/Release] [--timeout 180]
-//       [--out /tmp/verify-thermal] [--item 57,58,68,108,109,128,135,160,hanging] [--list]
+//       [--out /tmp/verify-thermal] [--item 57,58,68,108,109,128,135,160,hanging,steps] [--list]
 //
 // Environment: KRATOS_PYTHON and KRATOS_INSTALL override the flags.
 // Requires KratosMultiphysics with StructuralMechanicsApplication,
@@ -69,6 +69,7 @@ const ITEMS = [
   { id: "128", describe: "electrostatics: concentric spheres, layered capacitor, body and face charges, refusals and names" },
   { id: "135", describe: "resistive heating: insulated, end-cooled and side-cooled wires, temperature-dependent resistance, refusals" },
   { id: "hanging", describe: "hexahedra and quadrilaterals refined in one place: linear temperatures, layers of two materials and the heat through a wall" },
+  { id: "steps", describe: "long time steps: swings that Crank-Nicolson leaves are named, gone with backward Euler, and gone with the step the case proposes" },
   { id: "160", describe: "coupled thermal cases: layers of different conductivity and hexahedral meshes conduct correctly" },
 ];
 
@@ -1520,6 +1521,52 @@ async function verify160(run) {
  * Hexahedra and quadrilaterals refined in one place. Thermal runs cut them into
  * simplices, so the ties must follow the cut (simplexCaseMesh.ts).
  */
+async function verifySteps(run) {
+  const { checks, add } = passChecks();
+  const { convectionDiffusion } = out("problemtype/builtins/convectionDiffusion.js"), { thermoMechanical } = out("problemtype/builtins/thermoMechanical.js");
+  const { defaultCaseState } = out("problemtype/api.js"), { heatStepNotes } = out("problemtype/heatSteps.js"), { parseMdpa } = out("parser/mdpaParser.js");
+  // A block of 16 x 16 x 16 hexahedra, 4 m wide, whose boundary is set to a linear temperature.
+  const n = 16, size = 4, id = (i, j, k) => 1 + i + (n + 1) * (j + (n + 1) * k), nodes = [], cells = [];
+  for (let k = 0; k <= n; k++) for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) nodes.push([i, j, k].map((v) => (v * size) / n));
+  for (let k = 0; k < n; k++) for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const low = [id(i, j, k), id(i + 1, j, k), id(i + 1, j + 1, k), id(i, j + 1, k)];
+    cells.push([...low, ...low.map((v) => v + (n + 1) ** 2)]);
+  }
+  const smp = (name, nodeIds, elementIds = []) => `Begin SubModelPart ${name}\nBegin SubModelPartNodes\n${nodeIds.join("\n")}\nEnd SubModelPartNodes\nBegin SubModelPartElements\n${elementIds.join("\n")}\nEnd SubModelPartElements\nEnd SubModelPart`;
+  const mesh = ["Begin Properties 0", "End Properties", "Begin Nodes", ...nodes.map((x, i) => `${i + 1} ${x.join(" ")}`), "End Nodes", "Begin Elements Element3D8N", ...cells.map((c, i) => `${i + 1} 0 ${c.join(" ")}`), "End Elements",
+    smp("Body", nodes.map((_, i) => i + 1), cells.map((_, i) => i + 1)), smp("Skin", nodes.flatMap((x, i) => (x.some((v) => v === 0 || v === size) ? [i + 1] : []))), ""].join("\n");
+  const exact = (x) => 300 + 10 * x[0] - 4 * x[1] + 7 * x[2];
+  const error = async (name, problem, decl = convectionDiffusion.decl, p = "") => {
+    const s = defaultCaseState(decl);
+    const { timeStep, endTime, ...scheme } = problem;
+    Object.assign(s.values.problem, { timeStep, endTime });
+    Object.assign(s.values[p ? "thermal" : "problem"], { [`${p}solverType`]: "transient", ...scheme });
+    s.assignments = [[`${p}parts`, "Body", {}], [`${p}initialTemperature`, "Body", { value: 300 }], [`${p}temperature`, "Skin", { value: "300+10*x-4*y+7*z" }]].map(([conditionId, smpPath, values]) => ({ conditionId, smpPath, values }));
+    s.materials = [{ smpPath: "Body", lawId: `${p}thermal`, values: { DENSITY: 1, CONDUCTIVITY: 1, SPECIFIC_HEAT: 1 } }];
+    if (p) {
+      s.assignments.push({ conditionId: "s_parts", smpPath: "Body", values: {} }, { conditionId: "s_displacement", smpPath: "Skin", values: { value: [0, 0, 0], constrained: true } });
+      s.materials.push({ smpPath: "Body", lawId: "s_thermal_elastic_3d", values: { DENSITY: 1, YOUNG_MODULUS: 1e6, POISSON_RATIO: 0.3, THERMAL_EXPANSION_COEFFICIENT: 0 } });
+    }
+    s.output = { ...s.output, controlType: "step", interval: Math.round(problem.endTime / problem.timeStep), nodalVariables: ["TEMPERATURE"] };
+    const { dir } = await run(`steps-${name}`, mesh, s);
+    const folder = ["vtk_output", "vtk_output/thermal"].find((f) => vtkSteps(dir, f).length > 0) ?? fs.readdirSync(dir).find((f) => vtkSteps(dir, f).length > 0);
+    const T = nodalField((await readVtkFrames(dir, folder)).at(-1).model, "TEMPERATURE");
+    // By node, because the output of a coupled case holds the deformed positions.
+    return { error: Math.max(...Array.from(T.ids, (v, i) => Math.abs(T.values[i] - exact(nodes[v - 1])))), notes: heatStepNotes(parseMdpa(mesh), { ...s.values.problem, ...s.values.thermal }, s.materials), solved: parseProject(dir).solver_settings.thermal_solver_settings?.solver_type };
+  };
+  const long = { timeStep: 1, endTime: 100 }, damped = { timeScheme: "backward_euler" };
+  const swinging = await error("crank-nicolson", long);
+  const proposed = Number(/at most ([\d.e+-]+) s/.exec(swinging.notes[0] ?? "")?.[1]);
+  add("100 steps of 1 s with Crank-Nicolson still swing, and the case says so", swinging.error > 0.01 && proposed > 0, swinging);
+  const still = await error("backward-euler", { ...long, ...damped });
+  add("with backward Euler the linear temperature is exact", still.error < 1e-6 && still.notes.length === 0, still);
+  const shorter = await error("proposed-step", { timeStep: 100 / Math.ceil(100 / proposed), endTime: 100 });
+  add("with the step the case proposes Crank-Nicolson ends there too", shorter.error < 1e-3 && shorter.notes.length === 0, { proposed, ...shorter });
+  const coupled = await error("thermo-mechanical", { timeStep: 1, endTime: 20, t_timeScheme: "backward_euler" }, thermoMechanical.decl, "t_");
+  add("a thermo-mechanical case takes the same setting", coupled.solved === "transient" && coupled.error < 1e-6 && coupled.notes.length === 0, coupled);
+  return checks;
+}
+
 async function verifyHanging(run) {
   const { checks, add } = passChecks();
   const { refineModel } = out("parser/refineMesh.js"), { parseMdpa } = out("parser/mdpaParser.js"), { writeMdpa } = out("parser/writers/mdpaWriter.js");
@@ -1644,7 +1691,7 @@ async function main() {
     process.exitCode = 2;
     return;
   }
-  const runners = { "57": verify57, "58": verify58, "68": verify68, "108": verify108, "109": verify109, "128": verify128, "135": verify135, "160": verify160, hanging: verifyHanging };
+  const runners = { "57": verify57, "58": verify58, "68": verify68, "108": verify108, "109": verify109, "128": verify128, "135": verify135, "160": verify160, hanging: verifyHanging, steps: verifySteps };
   const run = makeRunner({ ...opts, python }, root);
   const results = [];
   for (const id of wanted) {
