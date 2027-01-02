@@ -35,7 +35,7 @@ const FACES: Partial<Record<number, number[][]>> = {
 const SIDES = (type: number | undefined): number[][] => (type === C.QUAD ? [[0, 1, 2, 3]] : (type !== undefined && FACES[type]) || []);
 
 type Rank = (id: number) => number;
-const lowest = (ids: number[], rank: Rank): number => ids.reduce((a, b) => (rank(b) < rank(a) ? b : a));
+const lowest = (ids: number[], rank: Rank): number => ids.reduce((a, b) => (rank(b) < rank(a) ? b : a), ids[0]);
 
 /** A polygon turned so that it starts at its lowest-ranked node. */
 function turn(face: number[], rank: Rank): number[] {

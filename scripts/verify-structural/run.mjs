@@ -2772,7 +2772,7 @@ async function verifyHanging(run) {
     const { model } = await lastVtkModel(r.dir), field = nodalField(model, variable), at = new Map(Array.from(field.ids, (id, i) => [id, i]));
     return Array.from(model.nodeIds, (id, i) => ({ x: Array.from(model.coords.slice(3 * i, 3 * i + 3)), v: Array.from(field.values.slice(3 * at.get(id), 3 * at.get(id) + 3)) }));
   };
-  const far = (list) => list.reduce((a, b) => (b.x[0] + b.x[1] + b.x[2] > a.x[0] + a.x[1] + a.x[2] ? b : a)).v;
+  const far = (list) => list.reduce((a, b) => (b.x[0] + b.x[1] + b.x[2] > a.x[0] + a.x[1] + a.x[2] ? b : a), list[0]).v;
   /** Largest distance from the linear field through the far corner, per unit of pull. */
   const bent = (list, pull) => { const u = far(list); return Math.max(...list.flatMap(({ x, v }) => v.map((w, k) => Math.abs(w - (u[k] * x[k]) / 4)))) / pull; };
   const meshes = {};
@@ -2785,10 +2785,10 @@ async function verifyHanging(run) {
     ["TotalLagrangianElement", 2, "linear_elastic_plane_strain"], ["AxisymSmallDisplacementElement", 2, "linear_elastic_axisym"],
   ];
   for (const [elementBase, dim, law] of solids) {
-    const pull = /Lagr/.test(elementBase) ? 0.4 : 0.004, got = {};
+    const large = /Lagr/.test(elementBase), pull = large ? 0.4 : 0.004, got = {};
     // The line on the axis of an axisymmetric body cannot be held by Y0 alone, so pull along the axis for it.
     for (const kind of ["whole", "part"]) {
-      const r = await solve(`${elementBase}-${law}-${kind}`, meshes[dim][kind], law, { elementBase, analysisType: pull === 0.4 ? "non_linear" : "linear", maxIteration: 30 }, [hold("X0", X), hold("Y0", Y), ...(dim === 3 ? [hold("Z0", Z)] : []), ...(/Axisym/.test(elementBase) ? [hold("Y1", Y, [0, pull, 0])] : [hold("X1", X, [pull, 0, 0])])]);
+      const r = await solve(`${elementBase}-${law}-${kind}`, meshes[dim][kind], law, { elementBase, analysisType: large ? "non_linear" : "linear", maxIteration: 30 }, [hold("X0", X), hold("Y0", Y), ...(dim === 3 ? [hold("Z0", Z)] : []), ...(/Axisym/.test(elementBase) ? [hold("Y1", Y, [0, pull, 0])] : [hold("X1", X, [pull, 0, 0])])]);
       const list = await rows(r);
       got[kind] = { far: far(list), bent: bent(list, pull) };
     }
