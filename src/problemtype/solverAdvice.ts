@@ -97,7 +97,7 @@ export function solverFindings(advice: SolverAdvice | undefined, is3D: boolean):
     out.push({
       severity: "warning",
       code: "solver-direct-large",
-      message: `A direct solver (${advice.name ?? "the automatic choice"}) on about ${advice.dofs.toLocaleString("en-US")} unknowns in 3D can need a lot of memory and time; choose AMGCL, or cg or bicgstab.`,
+      message: `A direct solver (${advice.name ?? "the automatic choice"}) on about ${advice.dofs.toLocaleString("en-US")} unknowns in 3D can need a lot of memory and time; choose Multigrid (AMGCL), or Automatic where it is not offered.`,
     });
   }
   return out;

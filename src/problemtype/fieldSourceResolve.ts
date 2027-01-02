@@ -15,7 +15,7 @@ import { createHash } from "node:crypto";
 import type { FieldData, MdpaModel } from "../parser/types";
 import { parseMdpa } from "../parser/mdpaParser";
 import { parseMeshFile } from "../parser/meshFileParser";
-import { sampleNodalFieldAt } from "../parser/meshCompareHost";
+import { sampleAsSolved } from "../parser/shapeSampleHost";
 import { subModelPartNodeIds } from "../parser/subModelPartExtract";
 import type { CaseState, ProblemtypeDeclaration } from "./types";
 import { resolveStateExpressions } from "./caseExpressions";
@@ -185,10 +185,11 @@ export async function resolveFieldSources(
         for (let k = 0; k < c; k++) flat.push(view.values[r * c + k]);
       }
     } else {
-      // Spatial: pointwise barycentric sampling, exact on linear fields. The
-      // conservative remap (transferField.ts) is deliberately not used here:
-      // its nodal path smooths across incident cells, so a half-resolution
-      // linear field would come back blurred, failing this item's acceptance.
+      // Spatial: the value the source's own shape functions give at each node,
+      // the nearest element's for a node just outside, as on a round face that
+      // a coarser mesh cuts off. The conservative remap (transferField.ts) is
+      // deliberately not used here: its nodal path smooths across incident
+      // cells, so a half-resolution linear field would come back blurred.
       if (use.targetComponents !== 1 && found.components !== use.targetComponents) {
         throw new Error(
           `${use.where}: source field "${found.variable}" has ${found.components} components but the target needs ${use.targetComponents}.`
@@ -198,7 +199,10 @@ export async function resolveFieldSources(
       if (use.targetComponents === 1 && view.components !== 1) {
         throw new Error(`${use.where}: source field "${found.variable}" is a ${found.components}-component vector but the target is scalar — name a component.`);
       }
-      const { values, covered } = await sampleNodalFieldAt(src.model, view, part.coords);
+      const { values, covered, beside, furthest } = await sampleAsSolved(src.model, view, part.coords);
+      if (beside > 0) {
+        warnings.push(`${use.where}: ${beside} of ${total} nodes lie just outside "${use.spec.file}", at most ${Number(furthest.toPrecision(2))} away, and take the value the nearest element gives there.`);
+      }
       const c = view.components;
       for (let i = 0; i < part.ids.length; i++) {
         if (!covered[i]) {

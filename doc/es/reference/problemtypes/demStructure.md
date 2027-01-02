@@ -99,7 +99,7 @@ Generado desde la `ProblemtypeDeclaration` incorporada; ejecute `npm run docs:re
 | `s_eigenShift` | Shift σ (ω² units) | number | `1000000` |  |  |
 | `s_eigenModalDecomposition` | Calcular descomposición modal | bool | `false` |  |  |
 | `s_eigenNormalizeEigenvectors` | Normalizar autovectores con la matriz de masa | bool | `false` |  |  |
-| `s_linearSolver` | Solver | enum | `"automatic"` |  | automatic, LinearSolversApplication.sparse_lu, cg, bicgstab |
+| `s_linearSolver` | Solver | enum | `"automatic"` |  | automatic, LinearSolversApplication.sparse_lu, cg, bicgstab, amgcl |
 | `s_linearMaxIteration` | Iter. máx. | int | `200` |  |  |
 | `s_linearTolerance` | Tolerancia | number | `1e-7` |  |  |
 | `s_preconditioner` | Precondicionador | enum | `"none"` |  | none, diagonal, ilu, ilu0 |

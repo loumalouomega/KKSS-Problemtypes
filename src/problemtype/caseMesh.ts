@@ -18,6 +18,7 @@ import { enabledState } from "./enabled";
 import { orientBoundaryConditions } from "../parser/orientBoundary";
 import { orientPressureEdges, pressureParts } from "./edgePressure";
 import { MdpaModel, SubModelPart, SubModelPartDataEntry } from "../parser/types";
+import { REFINE_GREEN_VARIABLE, REFINE_LEVEL_VARIABLE } from "../parser/refineMesh";
 import { extractSubModelParts, findSubModelPart } from "../parser/subModelPartExtract";
 import { Assignment, CaseState, ConditionEmitSpec, ConditionSpec, FieldSpec, JsonValue, ProblemtypeDeclaration, ProblemtypeRuntime, SplitMeshFileSpec, SplitMeshSmpDataLine } from "./types";
 import { prepareImportedMesh } from "./importedMesh";
@@ -566,6 +567,12 @@ function pressEdges(model: MdpaModel, decl: ProblemtypeDeclaration, assignments:
   return pressed;
 }
 
+/** Leaves out what refining a mesh notes on its cells: Kratos stops at a variable it does not know. */
+function withoutRefineRecords(model: MdpaModel): MdpaModel {
+  const fields = model.fields.filter((f) => f.variable !== REFINE_LEVEL_VARIABLE && f.variable !== REFINE_GREEN_VARIABLE);
+  return fields.length < model.fields.length ? { ...model, fields } : model;
+}
+
 /**
  * Plans the case mesh for a source mesh of stem `stem`.
  *
@@ -586,7 +593,8 @@ export function planCaseMesh(
   const decl = runtime.decl;
   state = enabledState(state);
   const imported = isMdpaSource ? { model, warnings: [] as string[] } : prepareImportedMesh(model, decl, state);
-  model = imported.model;
+  model = withoutRefineRecords(imported.model);
+  const trimmed = model !== imported.model;
   const values = flattenValues(decl, state);
   const domainSize = resolveDomainSize(runtime, model, scratch, values.elementBase);
   const naming = resolveMeshNaming(decl, values, domainSize);
@@ -774,7 +782,7 @@ export function planCaseMesh(
   }
   const pressed = pressEdges(oriented.model, decl, state.assignments, state.contact, domainSize, warnings);
   const shouldWriteMesh =
-    !isMdpaSource || caseModel !== model || needsFieldCopy || pressed !== caseModel;
+    !isMdpaSource || trimmed || caseModel !== model || needsFieldCopy || pressed !== caseModel;
   return {
     caseModel: pressed,
     caseStem: shouldWriteMesh ? `${stem}_case` : stem,

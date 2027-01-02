@@ -29,6 +29,7 @@ import {
   broadcastConstrained,
   linearSolverFields,
   linearSolverSettings,
+  MULTIGRID_OPTION,
   scalarConstraint,
   scalarOnConditions,
   vectorByDirection,
@@ -109,6 +110,9 @@ export const STRUCTURAL_ROTATION_FORMULATIONS: ReadonlySet<string> = new Set(
 export const STRUCTURAL_SHELL_FORMULATIONS: ReadonlySet<string> = new Set(
   FORMULATIONS.filter((f) => f.kind === "shell").map((f) => f.value)
 );
+
+/** Formulations of a solid, whose elements carry a stress at their integration points. */
+export const STRUCTURAL_SOLID_FORMULATIONS: ReadonlySet<string> = new Set(ofKind("solid", "axisym"));
 
 /** A `when` rule offering a law only while the chosen formulation is one of `values`. */
 const forFormulations = (...values: string[]): VisibleRule => ({ field: "elementBase", oneOf: values });
@@ -535,7 +539,7 @@ export const STRUCTURAL_PROBLEM_SECTION: SectionSpec = {
     { id: "eigenShift", label: "Shift σ (ω² units)", type: "number", default: 1000000, min: 0, group: "eigen", visibleWhen: { field: "eigenSolver", equals: "spectra_sym_g_eigs_shift" }, help: "Shift-invert shift for the Spectra shift solver, in eigenvalue (ω²) units. Keep it well below the first elastic eigenvalue; a free-free body needs σ > 0 because its stiffness is singular at σ = 0." },
     { id: "eigenModalDecomposition", label: "Compute modal decomposition", type: "bool", default: false, group: "eigen", visibleWhen: EIGEN },
     { id: "eigenNormalizeEigenvectors", label: "Normalize eigenvectors with mass matrix", type: "bool", default: false, group: "eigen", visibleWhen: EIGEN },
-    ...linearSolverFields("linear").map((f) => ({ ...f, visibleWhen: f.visibleWhen ? [NOT_EIGEN, f.visibleWhen as never] : NOT_EIGEN })),
+    ...linearSolverFields("linear", [MULTIGRID_OPTION]).map((f) => ({ ...f, visibleWhen: f.visibleWhen ? [NOT_EIGEN, f.visibleWhen as never] : NOT_EIGEN })),
     { id: "echoLevel", label: "Echo level", type: "int", default: 1, min: 0, max: 3, advanced: true },
   ],
 };
