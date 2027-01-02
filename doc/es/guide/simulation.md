@@ -36,6 +36,12 @@ Dos preparaciones comunes:
 - **Kratos instalado con pip** (recomendado): `pip install KratosMultiphysics-all` en cualquier Python, apunte `kratos.pythonPath` a ese intérprete, deje `kratos.installPath` vacío.
 - **Kratos compilado a medida**: ejecute **Kratos Case: Select Kratos Installation Folder…** desde la Paleta de comandos y elija o bien la raíz de instalación (el directorio que retiene `KratosMultiphysics/` y `libs/`) o su **checkout fuente** de Kratos —una build en árbol bajo `bin/Release` (o `RelWithDebInfo`/`Debug`/`FullDebug`) se detecta automáticamente—. El comando valida la disposición y escribe `kratos.installPath` (ajustes del espacio de trabajo cuando un espacio está abierto). El terminal de ejecución recibe entonces `PYTHONPATH` más la ruta de bibliotecas compartidas de la plataforma (`LD_LIBRARY_PATH` en Linux, `DYLD_LIBRARY_PATH` en macOS, `PATH` en Windows). Note que la System Integrity Protection de macOS despoja las variables `DYLD_*` para binarios protegidos —una instalación pip evita el problema por completo—.
 
+### Varios cálculos a la vez
+
+En Linux, cada cálculo fija `GOMP_SPINCOUNT` en `1000`. Los hilos sin trabajo se duermen entonces pronto, en vez de mantener ocupado el procesador. Sin este valor, dos cálculos a la vez se frenan entre sí: dos casos pequeños en cuatro núcleos tardaban 23 s cada uno, y con él tardan 3,2 s. Un cálculo solo mantiene su velocidad.
+
+Para decidirlo usted, ponga `GOMP_SPINCOUNT` u `OMP_WAIT_POLICY` en `kratos.extraEnv` o en el entorno desde el que arranca VS Code o KKSS. En ese caso no se fija nada.
+
 ## Comprobar la configuración del solver instalado
 
 Usa `case_validate` con `checkInstall: true` y el ejecutable de Python de la instalación de destino. La comprobación lee el documento principal y los archivos de solver complementarios declarados, incluidos los ajustes adicionales, sin iniciar el cálculo. Por ejemplo, para `solver_settings.max_iteraton` sugiere `max_iteration` si el solver publica esa clave.

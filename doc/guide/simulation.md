@@ -34,6 +34,12 @@ Two common setups:
 - **pip-installed Kratos** (recommended): `pip install KratosMultiphysics-all` into any Python, point `kratos.pythonPath` at that interpreter, leave `kratos.installPath` empty.
 - **Custom-compiled Kratos**: run **Kratos Case: Select Kratos Installation Folder…** from the Command Palette and pick either the install root (the directory holding `KratosMultiphysics/` and `libs/`) or your Kratos **source checkout** — an in-tree build under `bin/Release` (or `RelWithDebInfo`/`Debug`/`FullDebug`) is detected automatically. The command validates the layout and writes `kratos.installPath` (workspace settings when a workspace is open). The run terminal then gets `PYTHONPATH` plus the platform's shared-library path (`LD_LIBRARY_PATH` on Linux, `DYLD_LIBRARY_PATH` on macOS, `PATH` on Windows). Note macOS System Integrity Protection strips `DYLD_*` variables for protected binaries — a pip install avoids the issue entirely.
 
+### Several runs at once
+
+On Linux, a run sets `GOMP_SPINCOUNT` to `1000`. Threads without work then go to sleep soon, instead of keeping the processor busy. Without it, two runs at once slow each other down: two small cases on four cores took 23 s each, and take 3.2 s with it. A single run keeps its speed.
+
+To choose for yourself, set `GOMP_SPINCOUNT` or `OMP_WAIT_POLICY` in `kratos.extraEnv` or in the environment that VS Code or KKSS starts from. Nothing is set for you then.
+
 ## Check installed solver settings
 
 Use `case_validate` with `checkInstall: true` and the Python executable for the target installation. The probe checks the primary document and declared solver companions, including **Additional solver settings**, without starting a solve or importing modules named by the case. For example, `solver_settings.max_iteraton` suggests `max_iteration` when the installed solver publishes that key.

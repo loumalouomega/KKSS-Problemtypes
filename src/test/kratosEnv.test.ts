@@ -3,9 +3,23 @@ import assert from "node:assert/strict";
 
 import { computeKratosEnv, defaultPythonPath, resolveKratosInstall } from "../problemtype/kratosEnv";
 
-test("pip-installed Kratos (no installPath) needs no env", () => {
-  assert.deepEqual(computeKratosEnv({ platform: "linux" }), {});
-  assert.deepEqual(computeKratosEnv({ platform: "linux", installPath: "" }), {});
+/** What every run on Linux gets, so that idle threads sleep. */
+const WAIT = { GOMP_SPINCOUNT: "1000" };
+
+test("pip-installed Kratos (no installPath) needs no paths", () => {
+  assert.deepEqual(computeKratosEnv({ platform: "linux" }), WAIT);
+  assert.deepEqual(computeKratosEnv({ platform: "linux", installPath: "" }), WAIT);
+  assert.deepEqual(computeKratosEnv({ platform: "darwin" }), {});
+  assert.deepEqual(computeKratosEnv({ platform: "win32" }), {});
+});
+
+test("how threads wait is left alone once the user has set it", () => {
+  for (const own of [{ GOMP_SPINCOUNT: "INFINITY" }, { OMP_WAIT_POLICY: "ACTIVE" }] as Record<string, string>[]) {
+    assert.deepEqual(computeKratosEnv({ platform: "linux", base: own }), {}, "in the shell");
+    assert.deepEqual(computeKratosEnv({ platform: "linux", base: {}, extraEnv: own }), own, "in kratos.extraEnv");
+  }
+  // Other OpenMP settings say nothing about waiting.
+  assert.deepEqual(computeKratosEnv({ platform: "linux", base: { OMP_NUM_THREADS: "2" } }), WAIT);
 });
 
 test("linux: PYTHONPATH + LD_LIBRARY_PATH prepend onto the base env", () => {
@@ -15,6 +29,7 @@ test("linux: PYTHONPATH + LD_LIBRARY_PATH prepend onto the base env", () => {
     base: { PYTHONPATH: "/existing", LD_LIBRARY_PATH: undefined },
   });
   assert.deepEqual(env, {
+    ...WAIT,
     PYTHONPATH: "/opt/kratos/bin/Release:/existing",
     LD_LIBRARY_PATH: "/opt/kratos/bin/Release/libs",
   });
@@ -96,12 +111,12 @@ test("resolveKratosInstall uses backslashes on windows", () => {
 });
 
 test("computeKratosEnv returns a DELTA, not a whole environment", () => {
-  // The empty result is the contract, not an accident: a spawn caller that
+  // The missing PATH is the contract, not an accident: a spawn caller that
   // passes this straight to child_process would hand the child an environment
   // with no PATH at all. It must spread process.env first.
-  assert.deepEqual(computeKratosEnv({ platform: "linux" }), {});
+  assert.deepEqual(computeKratosEnv({ platform: "linux" }), WAIT);
   assert.deepEqual(computeKratosEnv({ platform: "win32", base: process.env }), {});
   // With something to say, it says only that — never the inherited variables.
   const withInstall = computeKratosEnv({ platform: "linux", installPath: "/opt/kratos" });
-  assert.deepEqual(Object.keys(withInstall).sort(), ["LD_LIBRARY_PATH", "PYTHONPATH"]);
+  assert.deepEqual(Object.keys(withInstall).sort(), ["GOMP_SPINCOUNT", "LD_LIBRARY_PATH", "PYTHONPATH"]);
 });
