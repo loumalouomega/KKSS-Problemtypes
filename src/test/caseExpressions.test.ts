@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { evaluateParameters, parseNumericText, previewParameters, resolveFieldExpression } from "../problemtype/caseExpressions";
+import { evaluateParameters, kratosFunctionPlan, parseNumericText, previewParameters, resolveFieldExpression, sampleKratosFunction } from "../problemtype/caseExpressions";
 import { parseCaseJson, serializeCase } from "../problemtype/caseFile";
 import { generateCase } from "../problemtype/generate";
 import { defaultCaseState } from "../problemtype/api";
@@ -145,4 +145,25 @@ test("problemtype_describe reports the unit each numeric field takes", async () 
   const youngUnits = Object.values(d.fieldUnits.materialLaws).flatMap((v) => Object.entries(v)).find(([k]) => k === "YOUNG_MODULUS");
   assert.ok(youngUnits, "YOUNG_MODULUS has a known unit");
   assert.match(d.expressions, /10\[mm\]/);
+});
+
+test("a formula is written the way Kratos reads it, and keeps its wording where both agree", () => {
+  const plan = (text: string) => kratosFunctionPlan(text, undefined, new Map(), [0]);
+  // Values from Kratos' GenericFunctionUtility at x = 2.5: log(x) is 0.398, -x^2 is +6.25 and 2^3^2 is 64.
+  for (const [typed, sent] of [
+    ["-x^2", "(-(x^2))"],
+    ["3-2*-x^2", "(3-(2*(-(x^2))))"],
+    ["log(x)", "ln(x)"],
+    ["ln(x)", "ln(x)"],
+    ["2^3^x", "(2^(3^x))"],
+    ["min(x,1)", "((x+1-abs(x-1))/2)"],
+    ["max(x, y)", "((x+y+abs(x-y))/2)"],
+    ["round(x)", "floor(x+0.5)"],
+    ["SIN(t)", "sin(t)"],
+    ["log(X)", "ln(X)"],
+  ]) assert.equal(plan(typed).text, sent, typed);
+  for (const same of ["4*0.3*y*(0.41-y)/0.41^2", "sin(2*pi*t)", "1e-3*exp(-t)", "1E-3*x", "0.5*t^2", "X + t", "(x-1)^2 - y^2"]) assert.equal(plan(same).text, same, same);
+  // The plot draws what was typed, not the text for Kratos.
+  const curve = sampleKratosFunction("-t^2", undefined, new Map(), 0, 2, 3)!;
+  assert.deepEqual(curve.map((p) => p.v + 0), [0, -1, -4]);
 });

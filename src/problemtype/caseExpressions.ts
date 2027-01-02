@@ -21,7 +21,7 @@
  *
  * The grammar is `sizeExpr.ts`'s own parser (never `eval`). Pure module.
  */
-import { parseSizeExpr } from "kkss-common/sizeExpr";
+import { parseSizeExpr, type ExprNode } from "kkss-common/sizeExpr";
 import { unitFactor, unitOfField } from "./materialCatalog";
 import { caseEndTime } from "./caseTables";
 import type { CaseState, FieldSpec, JsonValue, ProblemtypeDeclaration } from "./types";
@@ -130,11 +130,65 @@ export function resolveFieldExpression(text: string, targetUnit: string | undefi
 /** The variables a Kratos function may use. */
 export const KRATOS_FUNCTION_VARS: readonly string[] = ["x", "y", "z", "t"];
 
+/** Kratos keeps X, Y and Z for the coordinates before the mesh moves. */
+const INITIAL = /\b[XYZ]\b/g;
+const initialName = (axis: string): string => `${axis.toLowerCase()}_initial`;
+
+/** True when Kratos would read a part of this formula differently, or not at all. */
+function readsDifferently(node: ExprNode): boolean {
+  if (node.t === "unary") return (node.e.t === "binary" && node.e.op === "^") || readsDifferently(node.e);
+  if (node.t === "binary") return (node.op === "^" && node.r.t === "binary" && node.r.op === "^") || readsDifferently(node.l) || readsDifferently(node.r);
+  if (node.t === "call") return ["log", "min", "max", "clamp", "round"].includes(node.name) || node.args.some(readsDifferently);
+  return false;
+}
+
+/** A formula with every order written out, in the functions Kratos knows. */
+function written(node: ExprNode): string {
+  const least = (a: string, b: string): string => `((${a}+${b}-abs(${a}-${b}))/2)`;
+  const most = (a: string, b: string): string => `((${a}+${b}+abs(${a}-${b}))/2)`;
+  switch (node.t) {
+    case "num":
+    case "const":
+      return String(node.v);
+    case "var": {
+      const initial = /^([xyz])_initial$/.exec(node.name);
+      return initial ? initial[1].toUpperCase() : node.name;
+    }
+    case "unary":
+      return `(-${written(node.e)})`;
+    case "binary":
+      return `(${written(node.l)}${node.op}${written(node.r)})`;
+    case "call": {
+      const args = node.args.map(written);
+      if (node.name === "log") return `ln(${args[0]})`;
+      if (node.name === "round") return `floor(${args[0]}+0.5)`;
+      if (node.name === "min") return args.reduce(least);
+      if (node.name === "max") return args.reduce(most);
+      if (node.name === "clamp") return least(most(args[0], args[1]), args[2]);
+      return `${node.name}(${args.join(",")})`;
+    }
+  }
+}
+
+/**
+ * The text that means the same in Kratos as in this file's own parser, which checks
+ * the formula and draws its plot. Kratos takes log for the base-10 logarithm, -x^2
+ * for (-x)^2 and a^b^c for (a^b)^c, and it has no min, max or round. A formula it
+ * reads the same way keeps its wording.
+ */
+export function kratosText(text: string): string {
+  const { program } = parseSizeExpr(text.replace(INITIAL, initialName), [...KRATOS_FUNCTION_VARS, "x_initial", "y_initial", "z_initial"]);
+  const capitals = /[A-Z]/.test(text.replace(INITIAL, "").replace(/(\d|\.)E/g, "$1"));
+  return capitals || readsDifferently(program) ? written(program) : text;
+}
+
 export interface FunctionPlan {
   /** True when the free symbols are x/y/z/t (a function, whatever the wording). */
   free: boolean;
-  /** The text to keep — literals rewritten into the field's unit. */
+  /** The text for Kratos — literals in the field's unit, and written the way Kratos reads it. */
   text?: string;
+  /** The same formula for `parseSizeExpr`, which draws it. */
+  formula?: string;
   /** Non-finite at a sampled instant; the value is still written. */
   warnings?: string[];
   /** A refusal specific to the function form (mixing, temperature, quantities). */
@@ -154,7 +208,8 @@ export function kratosFunctionPlan(
   params: Map<string, Evaluated>,
   instants: readonly number[] = [0]
 ): FunctionPlan {
-  const trimmed = raw.trim();
+  // Kratos' own name of the natural logarithm is as good as this parser's.
+  const trimmed = raw.trim().replace(/\bln\s*\(/g, "log(");
   // Literals become numbers in the field's unit: Kratos cannot parse `2[kN]`.
   let rewritten: string;
   try {
@@ -216,7 +271,7 @@ export function kratosFunctionPlan(
     const value = fn.evaluate({ x: 0, y: 0, z: 0, t });
     if (!Number.isFinite(value)) warnings.push(`the function is not finite at t = ${t}`);
   }
-  return { free: true, text: rewritten, warnings };
+  return { free: true, text: kratosText(rewritten), formula: rewritten, warnings };
 }
 
 /**
@@ -233,10 +288,10 @@ export function sampleKratosFunction(
   samples: number
 ): { t: number; v: number }[] | undefined {
   const plan = kratosFunctionPlan(raw, fieldUnit, params, [0]);
-  if (!plan.free || plan.problem || plan.text === undefined) return undefined;
+  if (!plan.free || plan.problem || plan.formula === undefined) return undefined;
   let fn;
   try {
-    fn = parseSizeExpr(plan.text, KRATOS_FUNCTION_VARS);
+    fn = parseSizeExpr(plan.formula, KRATOS_FUNCTION_VARS);
   } catch {
     return undefined;
   }

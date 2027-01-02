@@ -33,6 +33,7 @@ import { emitLoadConditions, LoadEmitRequest } from "./emitLoadConditions";
 import { discreteEmitRequests, emitDiscreteConditions, emitKinematicConstraints } from "./emitDiscreteConditions";
 import { CONTACT_LAYER_CONDITION, emitContactLayers, type ContactLayerRequest } from "./emitContactLayer";
 import { splitToSimplices } from "./simplexCaseMesh";
+import { flowCells, withPlainFaces } from "./flowCells";
 import { tieHangingNodes } from "./hangingTies";
 import { splitMaterialInterfaces, type MaterialInterfaceRequest } from "./emitMaterialInterfaces";
 import { STRUCTURAL_ROTATION_FORMULATIONS } from "./builtins/structural";
@@ -598,8 +599,9 @@ export function planCaseMesh(
   model = tieHangingNodes(withoutRefineRecords(imported.model), { id: decl.id, name: decl.name, values, state });
   const trimmed = model !== imported.model;
   const domainSize = resolveDomainSize(runtime, model, scratch, values.elementBase);
+  const flow = flowCells(decl, values, state.assignments, model, domainSize);
   const naming = resolveMeshNaming(decl, values, domainSize);
-  const adapted = adaptMeshNames(model, naming, domainSize);
+  const adapted = adaptMeshNames(model, flow.plainFaces ? withPlainFaces(naming) : naming, domainSize);
   // Generic line adaptation selects the primary beam for every two-node block.
   // Axial braces must keep their truss DOFs in a mixed portal model.
   if (decl.id === "structural" && state.values.problem?.portal) {
@@ -611,11 +613,10 @@ export function planCaseMesh(
   const warnings = [...imported.warnings, ...adapted.warnings];
   // Point, moment and moving loads synthesize their Kratos conditions from
   // the assigned parts into sibling parts (the mesh rarely carries them).
-  const simplices = decl.caseMeshSimplices ? splitToSimplices(adapted.model) : { model: adapted.model, cells: 0 };
+  const simplices = decl.caseMeshSimplices || flow.cut ? splitToSimplices(adapted.model) : { model: adapted.model, cells: 0 };
   if (simplices.cells > 0) {
-    warnings.push(
-      `The case mesh cuts ${simplices.cells} elements into triangles or tetrahedra, because Kratos integrates its other diffusion elements at one point and can then return wrong values. The source mesh is unchanged.`
-    );
+    const why = flow.cut ?? "Kratos integrates its other diffusion elements at one point and can then return wrong values";
+    warnings.push(`The case mesh cuts ${simplices.cells} elements into triangles or tetrahedra, because ${why}. The source mesh is unchanged.`);
   }
   const emitted = emitLoads(simplices.model, decl, values, state.assignments, domainSize);
   warnings.push(...emitted.warnings);
