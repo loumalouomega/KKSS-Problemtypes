@@ -54,6 +54,7 @@
   "src/test/fieldSource.test.ts",
   "src/test/flowgraph.test.ts",
   "src/test/fluidDynamics.test.ts",
+  "src/test/forceBalance.test.ts",
   "src/test/freecadCard.test.ts",
   "src/test/geomechanics.test.ts",
   "src/test/gidFlowsCases.test.ts",
