@@ -67,7 +67,8 @@ export function splitMaterialInterfaces(model: MdpaModel, request: MaterialInter
       }
     }
   }
-  // Kratos does not chain constraints, so a node that already follows another stays whole.
+  // Kratos does not chain constraints, so the copies of a node that already
+  // follows others (a hanging node) follow the same ones.
   const following = new Set<number>();
   for (const block of model.constraints ?? []) for (const row of block.rows) if (row.kind === "linear") row.slaveIds.forEach((id) => following.add(id));
 
@@ -77,7 +78,7 @@ export function splitMaterialInterfaces(model: MdpaModel, request: MaterialInter
   const originalOf: number[] = [];
   const newIds: number[] = [];
   for (const [node, keys] of around) {
-    if (keys.size < 2 || following.has(node)) continue;
+    if (keys.size < 2) continue;
     // Code-unit order, not the locale's: it decides which material keeps the node.
     const order = [...keys].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
     const master = order.find((key) => held.get(node)?.has(key)) ?? order[0];
@@ -137,6 +138,7 @@ export function splitMaterialInterfaces(model: MdpaModel, request: MaterialInter
     if (block.kind !== "Elements") continue;
     for (let c = 0; c < block.count; c++) usedBy.set(block.entityIds[c], rowNodes(block, c));
   }
+  const materialParts = new Set(request.materials.map((m) => m.smpPath));
   const splitPart = (part: SubModelPart): SubModelPart => {
     const children = part.children.map(splitPart);
     const elements = idsOf(part).elements;
@@ -146,7 +148,9 @@ export function splitMaterialInterfaces(model: MdpaModel, request: MaterialInter
     for (const id of part.nodeIds) {
       const own = copies.get(id);
       if (!own) {
-        nodes.add(id);
+        // Kratos writes a material onto every node its part lists. A node that only
+        // another material uses, such as one hanging on this one's face, must not get it.
+        if (elements.size === 0 || used.has(id) || !materialParts.has(part.path) || !around.has(id)) nodes.add(id);
         continue;
       }
       const all = [...own.values()];
@@ -184,11 +188,22 @@ export function splitMaterialInterfaces(model: MdpaModel, request: MaterialInter
 
   let nextConstraint = 0;
   for (const block of model.constraints ?? []) for (const row of block.rows) if (row.kind === "linear") nextConstraint = Math.max(nextConstraint, row.id);
-  const ties: ConstraintRow[] = newIds.map((id, i) => ({ kind: "linear", id: ++nextConstraint, constant: 0, weights: [1], slaveIds: [id], masterIds: [originalOf[i]] }));
-  const constraints: ConstraintBlock[] = [...(model.constraints ?? [])];
-  const at = constraints.findIndex((b) => b.name === "LinearMasterSlaveConstraint" && b.variables.length === 2 && b.variables.every((v) => v === "TEMPERATURE"));
-  if (at >= 0) constraints[at] = { ...constraints[at], rows: [...constraints[at].rows, ...ties] };
-  else constraints.push({ name: "LinearMasterSlaveConstraint", variables: ["TEMPERATURE", "TEMPERATURE"], rows: ties });
+  const copiesOf = new Map<number, number[]>();
+  newIds.forEach((id, i) => copiesOf.set(originalOf[i], [...(copiesOf.get(originalOf[i]) ?? []), id]));
+  const constraints: ConstraintBlock[] = (model.constraints ?? []).map((block) => {
+    const rows = block.rows.flatMap((row) =>
+      row.kind === "linear" && row.slaveIds.length === 1
+        ? (copiesOf.get(row.slaveIds[0]) ?? []).map((copy): ConstraintRow => ({ ...row, id: ++nextConstraint, slaveIds: [copy] }))
+        : []
+    );
+    return rows.length > 0 ? { ...block, rows: [...block.rows, ...rows] } : block;
+  });
+  const ties: ConstraintRow[] = newIds.flatMap((id, i) => (following.has(originalOf[i]) ? [] : [{ kind: "linear" as const, id: ++nextConstraint, constant: 0, weights: [1], slaveIds: [id], masterIds: [originalOf[i]] }]));
+  if (ties.length > 0) {
+    const at = constraints.findIndex((b) => b.name === "LinearMasterSlaveConstraint" && b.variables.length === 2 && b.variables.every((v) => v === "TEMPERATURE"));
+    if (at >= 0) constraints[at] = { ...constraints[at], rows: [...constraints[at].rows, ...ties] };
+    else constraints.push({ name: "LinearMasterSlaveConstraint", variables: ["TEMPERATURE", "TEMPERATURE"], rows: ties });
+  }
 
   return {
     model: {

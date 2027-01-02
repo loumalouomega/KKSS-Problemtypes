@@ -36,6 +36,7 @@ import { checkAdditionalSettings, previewValue, withoutInvalidAdditionalSettings
 import { adviseLinearSolver, solverFindings } from "./solverAdvice";
 import { isFieldVisible } from "./layout";
 import { planCaseMesh } from "./caseMesh";
+import { hangingNodes } from "./hangingTies";
 import { sharedNodeConflicts } from "./nodeConflicts";
 import { ransPeriodicIdProblems } from "./periodicCheck";
 import { contactPairProblems, type ContactPairProblem } from "./interfaceCheck";
@@ -283,6 +284,7 @@ function constraintFindings(model: MdpaModel, state: CaseState, conditions: { id
   for (const b of model.blocks) for (const n of b.connectivity) if (n > 0) used.add(n);
   const unused = new Set<number>();
   const slaves = new Set<number>();
+  const mastersOf = new Map(hangingNodes(model).map((h) => [h.node, h.masters]));
   for (const block of model.constraints) {
     for (const row of block.rows) {
       if (row.kind !== "linear") continue;
@@ -304,7 +306,8 @@ function constraintFindings(model: MdpaModel, state: CaseState, conditions: { id
     if (!cond || cond.list !== "constraints_process_list") continue;
     const nodes = subModelPartNodeIds(model, a.smpPath);
     if (!nodes) continue;
-    const both = [...slaves].filter((n) => nodes.has(n));
+    // A hanging node between held corners is held the same way by both.
+    const both = [...slaves].filter((n) => nodes.has(n) && !mastersOf.get(n)?.every((m) => nodes.has(m)));
     if (both.length > 0) {
       out.push({
         severity: "warning",
