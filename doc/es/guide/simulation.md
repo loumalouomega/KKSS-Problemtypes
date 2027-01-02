@@ -725,12 +725,12 @@ Desde el host Mesh compilado, ejecuta `node scripts/verify-fluid/run.mjs --famil
 
 El tipo de problema **Fluid Dynamics** expone cada formulación que construyen los solvers de `FluidDynamicsApplication`, cada una escribiendo solo las claves que esa formulación valida:
 
-- Elementos **monolíticos**: VMS cuasiestático (opcionalmente integrando en el tiempo dentro del elemento), VMS dinámico, FIC (con su beta), el VMS heredado (con parámetros de ley de potencia Herschel-Bulkley para fluidos no newtonianos), débilmente compresible (con la velocidad del sonido), axisimétrico (solo 2D) y P2-P1 continuo (mallas cuadráticas). Los tres últimos, y el VMS cuasiestático cuando integra en el tiempo dentro del elemento, corren siempre con BDF2, el esquema que Kratos tiene para ellos. Bossak toma su alpha; los predeterminados de Kratos (alpha −0,3, FIC beta 0,8) no se escriben.
+- Elementos **monolíticos**: VMS cuasiestático (opcionalmente integrando en el tiempo dentro del elemento), VMS dinámico, FIC (con su beta), el VMS heredado (con parámetros de ley de potencia Herschel-Bulkley para fluidos no newtonianos), débilmente compresible (con la velocidad del sonido), axisimétrico (solo 2D) y P2-P1 continuo. P2-P1 necesita triángulos o tetraedros de segundo orden, y ninguna pared deslizante ni ley de pared. Sin un solver lineal propio recibe uno directo, porque el predeterminado de Kratos se detiene antes de tiempo con él en 3D. Los tres últimos, y el VMS cuasiestático cuando integra en el tiempo dentro del elemento, corren siempre con BDF2, el esquema que Kratos tiene para ellos. Bossak toma su alpha; los predeterminados de Kratos (alpha −0,3, FIC beta 0,8) no se escriben.
 - **Stokes** (monolítico, lineal, opcionalmente forzado estacionario) y **paso fraccionario** (orden temporal, condiciones de deslizamiento en la piel).
 - **Leyes no newtonianas** en el formulario de material — `Bingham3DLaw`/`Bingham2DLaw` y `HerschelBulkley3DLaw` — ofrecidas a la estrategia monolítica.
 - **Frontera periódica**: asígnela a la frontera slave, nombre el master y la traslación, y active *Periodic boundaries*; Generate rechaza un par dejado a medias. **La traslación corre desde el master al slave** (master + traslación = slave), para el proceso Fluid y el de RANS por igual. Generate lo comprueba en la malla: cada nodo slave debe tener un nodo master a esa distancia, y un par que no coincide se rechaza nombrando la parte, con una nota cuando invertir la dirección coincidiría. Esto importa porque Kratos no se queja: un par discrepante crea cero restricciones y la corrida termina como una solución ordinaria, no periódica.
 - **Pared de deslizamiento**: no tiene fricción, el flujo pasa junto a ella con cortante cero. Generate desactiva la *slip tangential correction* de Kratos, que viene activada y devuelve a la pared el cortante del flujo. Con ella, un flujo lento junto a un plano de simetría tenía un gradiente de presión un 30 % demasiado bajo, y refinar la malla no ayudaba. El flujo rápido no cambia.
-- **Monitores** (categoría *Other*): *Forces and moments on a body*, *Aerodynamic coefficients* (área de referencia, cuerda y presión dinámica), *Pressure coefficient* y *Wall y+*. Son procesos sobre la parte de pared y permanecen fuera de `skin_parts`; el coeficiente de presión (una variable nodal) se agrega automáticamente a la salida volumétrica, mientras el y+ de pared (una variable de condición, calculada por cara de pared) recibe su propia salida tipada por condición sobre la parte de la pared —un archivo junto a la salida volumétrica— y activa `compute_reactions`. Las fuerzas y los coeficientes también salen de las reacciones en la pared, así que lo activan en el paso fraccionario. Vea en [Fuerzas sobre una pared](#fuerzas-sobre-una-pared) dónde son correctas.
+- **Monitores** (categoría *Other*): *Forces and moments on a body*, *Aerodynamic coefficients* (área de referencia, cuerda y presión dinámica), *Pressure coefficient* y *Wall y+*. Son procesos sobre la parte de pared y permanecen fuera de `skin_parts`; el coeficiente de presión (una variable nodal) se agrega automáticamente a la salida volumétrica, mientras el y+ de pared (una variable de condición, calculada por cara de pared) recibe su propia salida tipada por condición sobre la parte de la pared —un archivo junto a la salida volumétrica— y activa `compute_reactions`. Las fuerzas y los coeficientes también salen de las reacciones en la pared, así que lo activan donde el solver solo las escribe a petición. Vea en [Fuerzas sobre una pared](#fuerzas-sobre-una-pared) dónde son correctas.
 - **Estadísticas en puntos de integración** (categoría *Other*, sobre el volumen fluido): muestrea una *Average*, *Variance* o *Third-order moment* de una variable en los puntos de integración a lo largo del tiempo y lo escribe a un archivo, con las claves exactas que valida `IntegrationPointStatisticsProcess` (`model_part_name`, `output_file_name`, `dimension`, `start_time`, `statistics`). Las entradas en una parte se fusionan en un único proceso; una varianza o momento de tercer orden necesita su media en la misma parte (un componente necesita la media del vector), una media vectorial necesita una etiqueta por componente (`VELOCITY` se etiqueta a sí misma), y un archivo y una hora de inicio se retienen por parte —cualquier otra cosa se rechaza en Generate con el motivo—. Deliberadamente no hay un monitor CFL: `ComputeCFLProcess` de Kratos solo implementa `Execute()`, que la etapa de análisis nunca llama, así que tal entrada no haría silenciosamente nada; el controlador adaptativo y la estimación de paso temporal de arriba cubren el número de Courant.
 - **Viscosidad dependiente de la temperatura** (solo monolítico): las leyes *Temperature dependent* 2D/3D leen la viscosidad desde una tabla `TEMPERATURE`–`DYNAMIC_VISCOSITY` en el archivo de materiales (un par `T,mu` por `;`, al menos dos; el texto de la tabla no se escribe como variable). El formulario Materials edita la tabla como una retícula —una fila por par, filas mal formadas marcadas en el lugar— y una tabla mala se rechaza en Generate con el motivo. Fije la `TEMPERATURE` nodal con una *Initial temperature* (la ley lee el campo congelado —no se resuelve ninguna ecuación de energía, así que la temperatura no advecta—).
 
@@ -738,15 +738,35 @@ El tipo de problema **Fluid Dynamics** expone cada formulación que construyen l
 
 ### Fuerzas sobre una pared
 
-Las fuerzas, los momentos, los coeficientes aerodinámicos, el y+ de pared y la carga que un flujo pone sobre una estructura salen de las reacciones que Kratos escribe en los nodos de la pared. En un canal de fuerza conocida solo son correctas con algunas formulaciones:
+Las fuerzas, los momentos, los coeficientes aerodinámicos, el y+ de pared y la carga que un flujo pone sobre una estructura salen de las reacciones que Kratos escribe en los nodos de la pared. En un canal de fuerza conocida son correctas dentro del 3 % (`verify-fluid`, familias `hexahedra-*` y `edges-*`), con estas excepciones:
 
-| Correctas | Incorrectas, Generate las rechaza |
+| Formulación | Fuerza sobre una pared |
 |---|---|
-| VMS cuasiestático, VMS dinámico, FIC, VMS clásico, paso fraccionario | Stokes, débilmente compresible, axisimétrico, P2-P1, VMS cuasiestático con **Element integrates in time**: la mitad de la fuerza |
-| Flujo turbulento con el solver monolítico | Flujo turbulento con el paso fraccionario: siempre cero |
-| | **Embedded Fluid** y **Two Fluids**: la mitad de la fuerza. Para un cuerpo embebido, use **Compute embedded drag** |
+| VMS cuasiestático, VMS dinámico, FIC, VMS clásico, paso fraccionario | Correcta |
+| Stokes, débilmente compresible, axisimétrico, **Embedded Fluid** | Correcta donde la pared es **No-slip wall**. Generate la rechaza en otras paredes, porque la fuerza normal a ellas se pierde. Para un cuerpo embebido, use **Compute embedded drag** |
+| VMS cuasiestático con **Element integrates in time**, P2-P1 | Ninguna, Generate la rechaza |
+| Flujo turbulento | Correcta con el solver monolítico. Siempre cero con el paso fraccionario, que Generate rechaza |
 
-**Fluid-Structure Interaction** y **CoSimulation** rechazan las mismas formulaciones del fluido, porque la estructura recibiría una carga incorrecta. **Conjugate Heat Transfer**, **Buoyancy** y **ROM · Fluid Dynamics** siguen las reglas de **Fluid**. Los casos que corrieron antes con una de ellas dieron una fuerza o una carga equivocada; vuelva a correrlos.
+El elemento **axisimétrico** da la fuerza sobre toda la circunferencia. **Two Fluids** sigue la regla de **Embedded Fluid**, pero Kratos 10.4.3 no puede iniciar ese solver, así que no está comprobado.
+
+Cada nodo de la pared cuenta con toda su parte, así que la fuerza sobre un trozo de pared incluye media celda más allá de su borde. A lo largo de un borde con una pared deslizante, el y+ recoge también la presión de ese lado y sale demasiado alto; mire las caras alejadas de él.
+
+**Fluid-Structure Interaction** y **CoSimulation** rechazan las formulaciones sin fuerza y el elemento axisimétrico. Una placa bajo un canal recibe su carga conocida dentro del 1 % con los dos.
+
+### Donde se encuentran las fronteras
+
+Kratos resuelve mal algunos flujos donde se encuentran dos fronteras. Generate agrega el proceso `kkss_flow_boundaries.py` a los casos que lo necesitan:
+
+- **Paredes deslizantes en varias partes.** Cada parte escribía su propia dirección en los nodos que comparte con otra, y la última ganaba, así que el flujo se escapaba por el borde común. En un canal pequeño iba un 11 % más lento, y se daba la vuelta con 20 Pa en la salida. Los nodos compartidos reciben ahora la dirección que daría una sola parte.
+- **Una pared sin deslizamiento junto a una pared deslizante o una salida.** La pared perdía la parte de la fuerza que actúa en los nodos comunes: hasta la mitad en una pared estrecha.
+
+**Vuelva a correr estos casos si los resolvió antes:** flujo con dos o más partes deslizantes o con ley de pared que se tocan, como un túnel de viento; **CoSimulation** con acoplamiento débil, donde la estructura recibía la carga del paso anterior; y **Fluid-Structure Interaction** en 3D, donde la estructura cargaba dos veces con la fuerza del fluido.
+
+### Presión en una salida
+
+Una salida con una presión distinta de cero funciona con los elementos monolíticos y con Stokes. Generate la rechaza en lo demás: el elemento axisimétrico la ignora, el paso fraccionario da varias veces esa presión en el interior, y el flujo turbulento llega a velocidades absurdas. A un flujo incompresible solo lo mueven las diferencias de presión, así que ponga la salida a 0 y sume la presión a los resultados.
+
+**Agregar contribución hidrostática** suma el peso del fluido que hay sobre cada punto: la densidad y la gravedad del caso por la profundidad, contada desde la *altura superior* sobre el nodo más alto de la salida. Generate la escribe como una fórmula, porque el proceso de Kratos busca una densidad en los nodos, que la mayoría de los elementos no guarda, y el cálculo se detenía ahí. Necesita un solo material fluido y una presión dada como número o fórmula.
 
 ## Flujo turbulento (RANS)
 

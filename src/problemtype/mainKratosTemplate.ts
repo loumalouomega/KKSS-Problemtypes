@@ -679,6 +679,26 @@ export function demMainKratosPy(primaryDocumentName: string): string {
 }
 
 /**
+ * Kratos writes the load of the fluid as SURFACE_LOAD at the nodes of the structure and turns it
+ * into point loads. In 3D the surface load conditions on the same faces, and on the ones beside
+ * them, read SURFACE_LOAD too, so the structure would carry the load twice.
+ */
+const LOAD_ONCE_PY = `
+
+def KkssLoadOnce(solver):
+    """The fluid loads the structure through point loads only."""
+    structure = solver.structure_solver
+    solve = structure.SolveSolutionStep
+
+    def solve_with_point_loads():
+        KratosMultiphysics.VariableUtils().SetHistoricalVariableToZero(
+            solver._GetTractionVariable(), structure.main_model_part.Nodes)
+        return solve()
+
+    structure.SolveSolutionStep = solve_with_point_loads
+`;
+
+/**
  * The driver for an FSI case (roadmap item 16): MAIN_KRATOS_PY over FsiAnalysis,
  * plus one kkss-convergence-v2.jsonl record per coupled step (adapter
  * `kkss.fsi-convergence`) carrying the coupling iterations and the interface
@@ -686,13 +706,14 @@ export function demMainKratosPy(primaryDocumentName: string): string {
  */
 export function fsiMainKratosPy(): string {
   return MAIN_KRATOS_PY.replace("import importlib", "import importlib\nimport json\nimport math")
-    .replace(`${STOP_REQUESTED_PY}`, `${STOP_REQUESTED_PY}${COUPLING_MONITOR_PY}${FSI_OBSERVER_PY}`)
+    .replace(`${STOP_REQUESTED_PY}`, `${STOP_REQUESTED_PY}${COUPLING_MONITOR_PY}${FSI_OBSERVER_PY}${LOAD_ONCE_PY}`)
     .replace(
       `        def Initialize(self):
             super().Initialize()
             sys.stdout.flush()`,
       `        def Initialize(self):
             super().Initialize()
+            KkssLoadOnce(self._GetSolver())
             self._kkss_observer = KkssFsiObserver(self._GetSolver())
             self._kkss_steps = 0
             sys.stdout.flush()

@@ -246,7 +246,7 @@ def solver_settings(values, ctx):
         # The wall y+ is computed from the wall's REACTION, so a case that
         # asks for it needs the solver to compute the reactions.
         "compute_reactions": values["computeReactions"] or any(
-            a["conditionId"] == "yPlus" or (fractional and a["conditionId"] in WALL_FORCES)
+            a["conditionId"] == "yPlus" or ((fractional or _steps_itself(values)) and a["conditionId"] in WALL_FORCES)
             for a in ctx["assignments"]),
         # Derived from the assignments — the reason this is a hook, not a template.
         "volume_model_part_name": (ctx["parts_model_parts"][0]
@@ -317,8 +317,9 @@ def solver_settings(values, ctx):
             }
         formulation["dynamic_tau"] = values["dynamicTau"]
         settings["formulation"] = formulation
-        if linear:
-            settings["linear_solver_settings"] = linear
+        # Kratos' own default stops early on P2-P1 in space and says nothing about it.
+        if linear or element_type == "p2p1":
+            settings["linear_solver_settings"] = linear or {"solver_type": "LinearSolversApplication.sparse_lu"}
     settings["reform_dofs_at_each_step"] = False
     return settings
 

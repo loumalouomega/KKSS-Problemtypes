@@ -124,6 +124,8 @@ test("a flow run checks its forces inside the fluid, as far as its solver allows
   // These leave forces over in solved steps, so only a flow that overflowed stops them.
   assert.deepEqual(await check({ timeScheme: "steady" }), [0, 0, false]);
   assert.deepEqual(await check({ strategy: "fractional_step" }), [0, 0, false]);
+  // Kratos stops when this one has to write its forces.
+  assert.deepEqual(await check({ timeIntegrated: true }), [0, 0, false]);
 });
 
 test("a flow without the check of its forces keeps its settings", () => {

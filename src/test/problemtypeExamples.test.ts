@@ -447,7 +447,7 @@ const CASES: ExampleCase[] = [
       { conditionId: "parts", smpPath: "Parts/Solid", values: {} },
       { conditionId: "initialVelocity", smpPath: "Parts/Solid", values: { value: [1, 0, 0] } },
       { conditionId: "inlet", smpPath: "Loaded", values: { modulus: 2.5, direction: "y" } },
-      { conditionId: "outlet", smpPath: "Support", values: { hydrostatic: true, hTop: 1.5 } },
+      { conditionId: "outlet", smpPath: "Support", values: { value: 0 } },
       { conditionId: "wallLaw", smpPath: "Support", values: { wallModel: "linear_log" } },
       { conditionId: "velocityConstraints", smpPath: "Loaded", values: { value: [0, 1, 0], constrained: true } },
     ],
@@ -457,12 +457,15 @@ const CASES: ExampleCase[] = [
     },
   },
   {
-    label: "monolithic FIC with adaptive time step",
+    label: "monolithic FIC with adaptive time step and a hydrostatic outlet",
     file: "fluid.py",
     builtinId: "fluid",
-    assignments: [{ conditionId: "parts", smpPath: "Parts/Solid", values: {} }],
+    assignments: [
+      { conditionId: "parts", smpPath: "Parts/Solid", values: {} },
+      { conditionId: "outlet", smpPath: "Support", values: { value: 3, hydrostatic: true, hTop: 1.5 } },
+    ],
     materials: [{ smpPath: "Parts/Solid", lawId: "newtonian_3d", values: {} }],
-    values: { problem: { elementType: "fic", timeScheme: "bossak", timeStepMode: "adaptive", oss: true } },
+    values: { problem: { elementType: "fic", timeScheme: "bossak", timeStepMode: "adaptive", oss: true, gravityValue: 9.81 } },
   },
   {
     label: "integration-point statistics and temperature-dependent viscosity",

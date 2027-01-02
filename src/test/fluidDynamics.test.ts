@@ -86,6 +86,10 @@ Begin SubModelPart Parts
 End SubModelPart
 `;
 
+/** The same tetrahedron with a node in the middle of every edge, which P2-P1 needs. */
+const MDPA_QUADRATIC = MDPA.replace(/\nEnd Nodes/, `${["0.5 0 0", "0.5 0.5 0", "0 0.5 0", "0 0 0.5", "0.5 0 0.5", "0 0.5 0.5"].map((at, i) => `\n${5 + i} ${at}`).join("")}\nEnd Nodes`)
+  .replace("Element3D4N\n1 0 1 2 3 4", "Element3D10N\n1 0 1 2 3 4 5 6 7 8 9 10");
+
 /** The keys Kratos' own default parameters define, read from the solver sources (FluidDynamicsApplication). */
 const MONOLITHIC_KEYS = new Set([
   "solver_type", "model_part_name", "domain_size", "model_import_settings", "enforce_element_and_conditions_replacement", "material_import_settings",
@@ -146,7 +150,7 @@ test("every monolithic element writes exactly the formulation keys Kratos valida
   ];
   for (const [name, values, type] of cases) {
     const flat = type === "axisymmetric_navier_stokes";
-    const { pp } = await generate({ ...values, timeScheme: "bossak" }, [], flat ? [{ smpPath: "Parts/Fluid", lawId: "newtonian_2d", values: {} }] : undefined, flat ? MDPA_2D : MDPA);
+    const { pp } = await generate({ ...values, timeScheme: "bossak" }, [], flat ? [{ smpPath: "Parts/Fluid", lawId: "newtonian_2d", values: {} }] : undefined, flat ? MDPA_2D : type === "p2p1" ? MDPA_QUADRATIC : MDPA);
     const s = pp.solver_settings;
     assert.deepEqual(subset(s, MONOLITHIC_KEYS), [], `${name}: unknown top-level key`);
     const f = s.formulation as JsonObject;

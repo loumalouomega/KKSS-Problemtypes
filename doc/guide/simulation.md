@@ -759,12 +759,12 @@ To compare devices, generate separate case folders with the same precision and n
 
 The **Fluid Dynamics** problemtype exposes every formulation `FluidDynamicsApplication`'s solvers build, each writing only the keys that formulation validates:
 
-- **Monolithic** elements: Quasi-static VMS (optionally integrating in time inside the element), Dynamic VMS, FIC (with its beta), the legacy VMS (with Herschel-Bulkley power-law parameters for non-Newtonian fluids), weakly compressible (with the speed of sound), axisymmetric (2D only) and P2-P1 continuous (quadratic meshes). The last three, and Quasi-static VMS when it integrates in time inside the element, always run with BDF2, the scheme Kratos has for them. Bossak takes its alpha; Kratos' defaults (alpha −0.3, FIC beta 0.8) are not written.
+- **Monolithic** elements: Quasi-static VMS (optionally integrating in time inside the element), Dynamic VMS, FIC (with its beta), the legacy VMS (with Herschel-Bulkley power-law parameters for non-Newtonian fluids), weakly compressible (with the speed of sound), axisymmetric (2D only) and P2-P1 continuous. P2-P1 needs second-order triangles or tetrahedra, and no slip wall or wall law. Without a linear solver of your own it gets a direct one, because Kratos' default stops early on it in 3D. The last three, and Quasi-static VMS when it integrates in time inside the element, always run with BDF2, the scheme Kratos has for them. Bossak takes its alpha; Kratos' defaults (alpha −0.3, FIC beta 0.8) are not written.
 - **Stokes** (monolithic, linear, optionally forced steady) and **Fractional step** (time order, slip conditions on the skin).
 - **Non-Newtonian laws** in the material form — `Bingham3DLaw`/`Bingham2DLaw` and `HerschelBulkley3DLaw` — offered to the monolithic strategy.
 - **Slip wall** has no friction: the flow passes along it with zero shear. Generate switches off Kratos' *slip tangential correction*, which is on by default and puts the shear of the flow back on the wall. With it, slow flow along a plane of symmetry had a pressure gradient 30 % too low, and refining the mesh did not help. Fast flow is the same either way.
 - **Periodic boundary**: assign it to the slave boundary, name the master and the translation, and turn on *Periodic boundaries*; Generate refuses a pair left half set up. **The translation runs from the master to the slave** (master + translation = slave), for the Fluid and the RANS process alike. Generate checks it on the mesh: every slave node must have a master node at that distance, and a pair that does not match is refused naming the part, with a note when reversing the direction would match. This matters because Kratos does not complain: a mismatched pair creates zero constraints and the run finishes as an ordinary, unperiodic solve.
-- **Monitors** (category *Other*): *Forces and moments on a body*, *Aerodynamic coefficients* (reference area, chord and dynamic pressure), *Pressure coefficient* and *Wall y+*. They are processes on the wall part and stay out of `skin_parts`; the pressure coefficient (a nodal variable) is added to the volume output automatically, while the wall y+ (a condition variable, computed per wall face) gets its own condition-typed output on the wall's part — a file beside the volume output — and turns `compute_reactions` on. Forces and coefficients come from the reactions at the wall too, so they turn it on for the fractional step. See [Forces on a wall](#forces-on-a-wall) for where they are right.
+- **Monitors** (category *Other*): *Forces and moments on a body*, *Aerodynamic coefficients* (reference area, chord and dynamic pressure), *Pressure coefficient* and *Wall y+*. They are processes on the wall part and stay out of `skin_parts`; the pressure coefficient (a nodal variable) is added to the volume output automatically, while the wall y+ (a condition variable, computed per wall face) gets its own condition-typed output on the wall's part — a file beside the volume output — and turns `compute_reactions` on. Forces and coefficients come from the reactions at the wall too, so they turn it on where the solver writes them only on request. See [Forces on a wall](#forces-on-a-wall) for where they are right.
 - **Integration-point statistics** (category *Other*, on the fluid volume): samples an *Average*, *Variance* or *Third-order moment* of a variable at the integration points over time and writes it to a file, with the exact keys `IntegrationPointStatisticsProcess` validates (`model_part_name`, `output_file_name`, `dimension`, `start_time`, `statistics`). Entries on one part merge into a single process; a variance or third-order moment needs its average on the same part (a component needs the vector's average), a vector average needs one tag per component (`VELOCITY` tags itself), and one file and start time hold per part — anything else is refused at Generate with the reason. There is deliberately no CFL monitor: Kratos' `ComputeCFLProcess` only implements `Execute()`, which the analysis stage never calls, so such an entry would silently do nothing; the adaptive controller and the time-step estimate above cover the Courant number.
 - **Temperature-dependent viscosity** (monolithic only): the *Temperature dependent* 2D/3D laws read the viscosity from a `TEMPERATURE`–`DYNAMIC_VISCOSITY` table in the materials file (one `T,mu` pair per `;`, at least two; the table text is not written as a variable). The Materials form edits the table as a grid — one row per pair, malformed rows flagged in place — and a bad table is refused at Generate with the reason. Set the nodal `TEMPERATURE` with an *Initial temperature* (the law reads the frozen field — no energy equation is solved, so the temperature does not advect).
 
@@ -772,15 +772,35 @@ The **Fluid Dynamics** problemtype exposes every formulation `FluidDynamicsAppli
 
 ### Forces on a wall
 
-Forces, moments, aerodynamic coefficients, the wall y+ and the load that a flow puts on a structure all come from the reactions that Kratos writes at the nodes of the wall. In a channel where the force is known, they are right for some formulations only:
+Forces, moments, aerodynamic coefficients, the wall y+ and the load that a flow puts on a structure all come from the reactions that Kratos writes at the nodes of the wall. In a channel where the force is known they are right within 3 % (`verify-fluid`, families `hexahedra-*` and `edges-*`), with these exceptions:
 
-| Right | Wrong, refused by Generate |
+| Formulation | Force on a wall |
 |---|---|
-| Quasi-static VMS, Dynamic VMS, FIC, classic VMS, fractional step | Stokes, weakly compressible, axisymmetric, P2-P1, Quasi-static VMS with **Element integrates in time**: half of the force |
-| Turbulent flow with the monolithic solver | Turbulent flow with the fractional step: always zero |
-| | **Embedded Fluid** and **Two Fluids**: half of the force. For an embedded body, use **Compute embedded drag** |
+| Quasi-static VMS, Dynamic VMS, FIC, classic VMS, fractional step | Right |
+| Stokes, weakly compressible, axisymmetric, **Embedded Fluid** | Right where the wall is a **No-slip wall**. Generate refuses it on other walls, because the force across them is lost. For an embedded body, use **Compute embedded drag** |
+| Quasi-static VMS with **Element integrates in time**, P2-P1 | None, refused by Generate |
+| Turbulent flow | Right with the monolithic solver. Always zero with the fractional step, which Generate refuses |
 
-**Fluid-Structure Interaction** and **CoSimulation** refuse the same fluid formulations, because the structure would be loaded with the wrong force. **Conjugate Heat Transfer**, **Buoyancy** and **ROM · Fluid Dynamics** follow the rules of **Fluid**. Cases that ran with one of these before gave a wrong force or load; run them again.
+The **axisymmetric** element gives the force on the whole circumference. **Two Fluids** follows the rule of **Embedded Fluid**, but Kratos 10.4.3 cannot start that solver, so it is not checked.
+
+Every node of the wall counts with its whole share, so the force on a part of a wall includes half a cell past its edge. Along an edge with a slip wall, the y+ also picks up the pressure on that side and reads too high; look at the faces away from it.
+
+**Fluid-Structure Interaction** and **CoSimulation** refuse the formulations without a force, and the axisymmetric element. A plate under a channel carries its known load within 1 % with both.
+
+### Where boundaries meet
+
+Kratos gets some flows wrong where two boundaries meet. Generate adds the process `kkss_flow_boundaries.py` to the cases that need it:
+
+- **Slip walls in several parts.** Each part wrote its own direction at the nodes it shares with another, and the last one won, so the flow leaked out along the common edge. In a small channel it was 11 % too slow, and turned around with 20 Pa at the outlet. The shared nodes now get the direction that one single part would give.
+- **A no-slip wall beside a slip wall or an outlet.** The wall lost the part of the force that acts at their common nodes: up to half of it on a narrow wall.
+
+**Run these cases again if you solved them before:** flow with two or more slip or wall-law parts that touch, such as a wind tunnel; **CoSimulation** with weak coupling, where the structure got the load of the step before; and **Fluid-Structure Interaction** in 3D, where the structure carried the load of the fluid twice.
+
+### Pressure at an outlet
+
+An outlet with a pressure other than zero works with the monolithic elements and Stokes. Generate refuses it elsewhere: the axisymmetric element ignores it, the fractional step gives several times that pressure inside, and turbulent flow runs to wild speeds. Only differences of pressure drive an incompressible flow, so set the outlet to 0 and add the pressure to the results.
+
+**Add hydrostatic contribution** adds the weight of the fluid above each point: the density and gravity of the case times the depth, counted from *Top height* above the highest node of the outlet. Generate writes it as a formula, because the process of Kratos looks for a density at the nodes, which most elements do not keep, and the run stopped there. It needs one fluid material, and a pressure given as a number or a formula.
 
 ## Turbulent flow (RANS)
 

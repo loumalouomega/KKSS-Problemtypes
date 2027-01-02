@@ -337,7 +337,7 @@ def fluid_solver_settings(values, ctx):
         "echo_level": values["echoLevel"],
         # The wall y+ is computed from the wall's REACTION (see fluid.py).
         "compute_reactions": values["computeReactions"] or any(
-            a["conditionId"] == "yPlus" or (fractional and a["conditionId"] in WALL_FORCES)
+            a["conditionId"] == "yPlus" or ((fractional or _steps_itself(values)) and a["conditionId"] in WALL_FORCES)
             for a in ctx["assignments"]),
         "volume_model_part_name": (ctx["parts_model_parts"][0]
                                    if ctx["parts_model_parts"] else ctx["model_part_name"]),
@@ -405,8 +405,9 @@ def fluid_solver_settings(values, ctx):
             }
         formulation["dynamic_tau"] = values["dynamicTau"]
         settings["formulation"] = formulation
-        if linear:
-            settings["linear_solver_settings"] = linear
+        # Kratos' own default stops early on P2-P1 in space and says nothing about it.
+        if linear or element_type == "p2p1":
+            settings["linear_solver_settings"] = linear or {"solver_type": "LinearSolversApplication.sparse_lu"}
     settings["reform_dofs_at_each_step"] = False
     return settings
 
@@ -1020,9 +1021,9 @@ def cosim_extra_files(ctx, materials):
         nodal.append("MESH_DISPLACEMENT")
     fluid_document = _participant_document(FLUID_PHYSICS, F, FLUID_CONDITIONS, ctx, domains["fluid"], time, nodal)
     fluid_settings = fluid_document["solver_settings"]
-    # The structure is loaded with the fluid's REACTION, which the fractional step writes only when asked.
-    if fluid_settings["solver_type"] == "FractionalStep":
-        fluid_settings["compute_reactions"] = True
+    # The structure is loaded with the fluid's REACTION. Without this the fractional step writes none, and the
+    # Bossak scheme writes it after a weak coupling has read it, so that the load comes one step late.
+    fluid_settings["compute_reactions"] = True
     # The interfaces are skins of the fluid solver, although they are not its processes.
     fluid_settings["skin_parts"] = list(fluid_settings.get("skin_parts") or []) + [
         domains["fluid"]["model_part_name"] + "." + _dotted(smp) for smp in fl]

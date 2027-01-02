@@ -11,8 +11,9 @@
  * changes, and a solver that stands still changes it little: every step counts as
  * converged. Steps that used up their iterations may leave more over, since Kratos says
  * so itself, but not more than the largest reaction. The fractional step leaves forces
- * over in solved steps too, and the steady scheme judges the forces itself, so there only
- * a flow that is no longer a number stops the run.
+ * over in solved steps too, the steady scheme judges the forces itself, and P2-P1 and
+ * Quasi-static VMS that integrates in time itself have no reactions, so there only a flow
+ * that is no longer a number stops the run.
  *
  * Any other nonlinear solve is left alone, because its own criterion judges the forces. So
  * is a linear one with radiation or with properties that follow the temperature,
@@ -49,7 +50,9 @@ export function balanced(id: string, state: Pick<CaseState, "assignments" | "mat
 function flowCheck(solver: JsonObject): JsonObject | undefined {
   const type = solver.solver_type, stokes = type === "monolithic_stokes";
   if (!stokes && type !== "Monolithic") return type === "FractionalStep" ? { share: 0, maximum_iterations: 0 } : undefined;
-  if (!stokes && solver.time_scheme === "steady") return { share: 0, maximum_iterations: 0 };
+  // P2-P1 writes zeros, and Kratos stops when Quasi-static VMS has to compute them while it integrates in time itself.
+  const noReactions = isObject(solver.formulation) && (solver.formulation.element_type === "p2p1" || solver.formulation.element_manages_time_integration === true);
+  if (!stokes && (solver.time_scheme === "steady" || noReactions)) return { share: 0, maximum_iterations: 0 };
   // The Bossak scheme writes the reactions anyway, and the setting would change the force on slip walls.
   if (stokes || solver.time_scheme !== "bossak") solver.compute_reactions = true;
   const linear = isObject(solver.linear_solver_settings) ? asNum(solver.linear_solver_settings.tolerance, 0) : 0;

@@ -16,8 +16,9 @@ import { turnedBeams, turnedBeamsNote, turnedBeamsPy } from "./beamAxes";
 import { applyLoadSteps, cutsFailedSteps, singleStepForLaminate, wantsStepCuts } from "./loadSteps";
 import { LUMPED_MASS_MODULE, dynamicProblems, lumpRotationalMass, lumpedMassProcessPy } from "./dynamicRotations";
 import { ENERGY_MODULE, energyPy, wantsEnergy } from "./energyBalance";
-import { flowCells, PLAIN_FACES_MODULE, plainFacesPy } from "./flowCells";
-import { wallForceProblems } from "./wallForces";
+import { flowCells, flowElementProblems, PLAIN_FACES_MODULE, plainFacesPy } from "./flowCells";
+import { readsWallsEarly, wallForceProblems, weakCouplingNotes } from "./wallForces";
+import { FLOW_BOUNDARIES_MODULE, flowBoundariesPy, joinFlowBoundaries } from "./flowBoundaries";
 import { DESIGN_REGIONS_MODULE, designRegionsPy, planDesignRegions } from "./designRegions";
 import { MEMBER_HINGES_MODULE, memberHingesProcess, memberHingesPy, planMemberHinges } from "./memberHinges";
 import { RESTS_ON_MODULE, heldWithoutFloors, planRestsOn, restsOnPy, restsOnSettings } from "./restsOn";
@@ -65,6 +66,7 @@ import { stepTableProblems } from "./stepTable";
 import { addTiedReactions, TIED_REACTIONS_MODULE, tiedReactionsPy, tieProblems } from "./tiedNodes";
 import { EIGENSYSTEM, eigenSolverNotes, eigenSolverProblems } from "./eigenSolver";
 import { heatStepNotes } from "./heatSteps";
+import { writeHydrostaticOutlets } from "./hydrostaticOutlet";
 import { PEAK_RESPONSE, applyEarthquake, asModalCase, earthquakeFiles, earthquakeProblems, isEarthquake } from "./earthquake";
 import { collectionProblems, resolveCollections } from "./collections";
 import { applicationCheckPy, declaredPythonModules, requiredApplications } from "./applications";
@@ -624,6 +626,8 @@ export async function generateCase(
     state = modal.state;
     warnings.push(...modal.notes);
   }
+  const outlets = writeHydrostaticOutlets(decl, state, flattenValues(decl, state), model);
+  state = outlets.state;
   // Field-source markers are validated here (a marker on a value that is not
   // read at the nodes, or a malformed spec, refuses); the per-node sampling itself
   // runs in the caller, which owns fs and the case mesh file (fieldSourceResolve).
@@ -703,6 +707,8 @@ export async function generateCase(
     ...collectionIssues,
     ...(collectionIssues.length === 0 ? await runtime.validate(ctx) : []),
     ...wallForceProblems(decl, values, state.assignments),
+    ...flowElementProblems(decl, values, state.assignments, model),
+    ...outlets.problems,
     ...(buckling || preload ? stabilityProblems(ctx, state) : []),
     ...(earthquake ? earthquakeProblems(values, ctx.domainSize, state) : []),
     ...(vibration ? eigenSolverProblems(values) : []),
@@ -720,7 +726,7 @@ export async function generateCase(
   // ride the warnings, so the sidebar and case_validate report them either way.
   warnings.push(...contactPairs.filter((p) => p.severity !== "error").map((p) => p.message));
   if (vibration) warnings.push(...eigenSolverNotes(values, state.assignments));
-  warnings.push(...heatStepNotes(model, values, state.materials));
+  warnings.push(...heatStepNotes(model, values, state.materials), ...weakCouplingNotes(decl, values, state));
   if (!decl.domains && decl.partsCondition !== undefined && ctx.partsModelParts.length === 0) {
     warnings.push("No SubModelPart assigned as Parts/body — solver settings may be incomplete.");
   }
@@ -866,15 +872,19 @@ export async function generateCase(
   const finalParameters = withAdditional.primary as JsonObject;
   if (ctx.values.portal) (finalParameters.solver_settings as JsonObject).move_mesh_flag = false;
   let summed = addLoadSums(finalParameters, model);
+  const walls = readsWallsEarly(decl.id.replace(/_py$/, ""), values);
+  let joined = joinFlowBoundaries(finalParameters, walls);
   const finalExtraFiles = withAdditional.extraFiles.map((f) => {
     const document = f.name.startsWith("ProjectParameters") ? parseJsonOrNull(f.content) : null;
-    const masses = lumpRotationalMass(document), sums = document !== null && addLoadSums(document, model);
-    if (!masses && !sums) return f;
+    const masses = lumpRotationalMass(document), sums = document !== null && addLoadSums(document, model), joins = document !== null && joinFlowBoundaries(document, walls);
+    if (!masses && !sums && !joins) return f;
     lumped ||= masses;
     summed ||= sums;
+    joined ||= joins;
     return { ...f, content: JSON.stringify(document, null, 4) + "\n" };
   });
   if (summed) finalExtraFiles.push({ name: `${LOAD_SUMS_MODULE}.py`, content: loadSumsPy() });
+  if (joined) finalExtraFiles.push({ name: `${FLOW_BOUNDARIES_MODULE}.py`, content: flowBoundariesPy() });
   if (lumped) finalExtraFiles.push({ name: `${LUMPED_MASS_MODULE}.py`, content: lumpedMassProcessPy() });
   const collectionValues = Object.values(state.collections ?? {}).flatMap((entries) => entries.map((e) => e.values));
   const applications = requiredApplications(

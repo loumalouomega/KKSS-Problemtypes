@@ -8,7 +8,9 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 |---|---|---|---|---|
 | 122 | 2 | Supports in rotated or cylindrical axes | M | Delivered for Z axes and slopes, more cases open |
 
-**Delivered.** [Hexahedra in flow cases](./guide/simulation.md#hexahedra-in-flow-cases) run where Kratos has the element, and are cut into tetrahedra with the reason where it has not; before, every such case stopped when Kratos read it. Other faults in earlier cases came up with it. Slip walls carried the shear of the flow, which spoiled slow flow. Formulas with `log`, `-x^2` or `a^b^c` meant something else in Kratos than in the form's plot. The force on a wall read zero with the fractional step, and half with the elements that integrate in time themselves, also as the load on a structure; those are [refused](./guide/simulation.md#forces-on-a-wall) now. The weakly compressible, axisymmetric and P2-P1 elements stopped with the default time scheme, and **Embedded Fluid** dropped its monitors without saying so.
+**Delivered.** [Hexahedra in flow cases](./guide/simulation.md#hexahedra-in-flow-cases) run where Kratos has the element, and are cut into tetrahedra with the reason where it has not; before, every such case stopped when Kratos read it. Other faults in earlier cases came up with it. Slip walls carried the shear of the flow, which spoiled slow flow. Formulas with `log`, `-x^2` or `a^b^c` meant something else in Kratos than in the form's plot. The force on a wall read zero with the fractional step, and half with the elements that integrate in time themselves, also as the load on a structure. The weakly compressible, axisymmetric and P2-P1 elements stopped with the default time scheme, and **Embedded Fluid** dropped its monitors without saying so.
+
+**Delivered.** [The force on a wall](./guide/simulation.md#forces-on-a-wall) in the remaining flow cases: Stokes, weakly compressible, axisymmetric and embedded flow give 1.25 N within 3 % in the channel of `verify-fluid`, also in a channel turned by 30 degrees. The half that was missing went to the slip sides beside the wall. The checks found more faults [where boundaries meet](./guide/simulation.md#where-boundaries-meet). Flow leaked out between slip walls in several parts, which is how every wind tunnel is set up. A structure carried the load of the fluid twice in 3D fluid-structure interaction, and the load of the step before with weak coupling. P2-P1 never started. A [pressure at an outlet](./guide/simulation.md#pressure-at-an-outlet) came out wrong with the fractional step, the axisymmetric element and turbulent flow, which Generate refuses now, and a hydrostatic outlet stopped most elements. **Open:** the force in the turbulent fractional step, which Kratos does not compute, and two fluids, whose solver Kratos 10.4.3 cannot start.
 
 **Delivered.** [Partly refined meshes](./guide/simulation.md#partly-refined-meshes) of hexahedra and quadrilaterals solve in structural cases of solids and in heat conduction, with the hanging nodes tied in what the case solves for. Every other case type refuses them. A cantilever of 472 cells gives the deflection of one of 640 within 0.1 %, and 248 cells give its stress near the clamp. The checks found faults in cases with rigid links and cyclic symmetry: wrong vibration frequencies or a crash, wrong movement in explicit runs, wrong forces at single supports, and rigid links that let beams and shells swing freely. **Open:** flow, shells and buckling, which Mesh lists as item 169.
 
@@ -76,13 +78,13 @@ The fractional step cannot be checked in this way. In seven channel and obstacle
 
 **Plan.** Coupled: run the check of each solver on its own model part, starting with Buoyancy and Conjugate Heat Transfer, which use the solvers of Fluid. The check has to know whether the flow used up its iterations, and there the heat solver may overwrite that number. MPI: sum the leftover forces over the ranks, and check the AMGCL settings that Trilinos uses on a quadratic mesh.
 
-### The force on a wall in the remaining flow cases — S/M
+### Outlets under pressure in turbulent flow and with the fractional step — S/M
 
-**Now.** In a channel with a known force, the elements that integrate in time themselves (Stokes, weakly compressible, axisymmetric, P2-P1, embedded, two fluids) give half of it through their reactions, and the turbulent fractional step gives zero. Generate [refuses](./guide/simulation.md#forces-on-a-wall) these outputs.
+**Now.** Kratos holds the pressure at the nodes of the outlet, but leaves it out of the forces on its faces. The fractional step then gives several times the pressure inside, and turbulent flow runs to speeds of hundreds of metres per second. Generate [refuses](./guide/simulation.md#pressure-at-an-outlet) both. One outlet can be set to 0 instead, but two outlets with different pressures cannot be solved this way.
 
-**Plan.** Find where the half goes. If the reactions cannot be trusted, integrate the pressure and the shear on the faces of the wall from the result instead, as the embedded drag process does on its cut faces.
+**Plan.** Add the missing force on the faces of the outlet in a generated process or condition, or solve with pressures relative to the outlet where there is only one and add the difference to the results.
 
-**Done when:** the channel of `verify-fluid` gives 1.25 N within 3 % with each of them, and an inclined flow gives the same force along and across.
+**Done when:** the channel of `verify-fluid` with an outlet at 20 Pa passes with the fractional step, and a turbulent channel gives the same speeds with its outlet at 20 Pa as at 0 Pa.
 
 ### More flow cases on hexahedra — M
 

@@ -49,8 +49,7 @@ function formulation(values: Record<string, JsonValue>): { name: string; allShap
 function needsFaceCondition(decl: ProblemtypeDeclaration, assignments: readonly Assignment[]): string | undefined {
   for (const a of assignments) {
     if (AT_NODES.has(a.conditionId)) continue;
-    const quiet = a.conditionId === "outlet" && Number(a.values.value ?? 0) === 0 && a.values.hydrostatic !== true;
-    if (quiet) continue;
+    if (a.conditionId === "outlet" && atZero(a)) continue;
     const label = decl.conditions.find((c) => c.id === a.conditionId)?.label ?? a.conditionId;
     return a.conditionId === "outlet" ? `the outlet pressure on "${a.smpPath}" is not zero` : `"${label}" is set on "${a.smpPath}"`;
   }
@@ -73,9 +72,63 @@ export function flowCells(decl: ProblemtypeDeclaration, values: Record<string, J
   return needs ? { cut: `${needs}, and Kratos' wall condition has no faces with four nodes` } : { plainFaces: true };
 }
 
-/** The naming of a case mesh of hexahedra: Kratos reads no wall condition with four nodes. */
-export function withPlainFaces(naming: ResolvedMeshNaming): ResolvedMeshNaming {
-  return { ...naming, conditions: { shapes: { "3D4N": PLAIN_FACE } } };
+/**
+ * The names of the faces in a flow case, where Kratos reads no wall condition: on
+ * hexahedra, and on the quadratic cells of P2-P1, whose solver puts its own there.
+ */
+export function flowNaming(decl: ProblemtypeDeclaration, values: Record<string, JsonValue>, flow: FlowCells, naming: ResolvedMeshNaming): ResolvedMeshNaming {
+  if (flow.plainFaces) return { ...naming, conditions: { shapes: { "3D4N": PLAIN_FACE } } };
+  const p2p1 = ONE_FLOW.has(decl.id.replace(/_py$/, "")) && (values.strategy ?? "monolithic") === "monolithic" && values.elementType === "p2p1";
+  return p2p1 ? { ...naming, conditions: { shapes: { ...LINEAR_WALLS, "2D3N": "LineCondition2D3N", "3D6N": "SurfaceCondition3D6N" } } } : naming;
+}
+
+/** Named as before, so that a mesh with linear cells reaches the check that says what is wrong with it. */
+const LINEAR_WALLS = { "2D2N": "WallCondition2D2N", "3D3N": "WallCondition3D3N" };
+
+/** Problemtypes that solve the whole mesh with the element of the Fluid form. */
+const ONE_FLOW = new Set(["fluid", "buoyancy", "romFluid"]);
+
+const P2P1 = "P2-P1 continuous (quadratic)";
+
+/** An outlet without a pressure outside. */
+const atZero = (a: Assignment): boolean => Number(a.values.value ?? 0) === 0 && a.values.hydrostatic !== true;
+
+/** Coupled problemtypes hold the fields and the boundaries of the Fluid form with a prefix. */
+const PREFIXED = new Set(["fsi", "cosim"]);
+
+/** What the chosen formulation cannot solve: cells of the wrong order, and boundaries that Kratos leaves out or gets wrong. */
+export function flowElementProblems(decl: ProblemtypeDeclaration, values: Record<string, JsonValue>, assignments: readonly Assignment[], model: MdpaModel): string[] {
+  const id = decl.id.replace(/_py$/, ""), at = PREFIXED.has(id) ? "f_" : "";
+  if (!ONE_FLOW.has(id) && !at && id !== "conjugateHeatTransfer" && id !== "rans") return [];
+  const strategy = values[`${at}strategy`] ?? "monolithic", element = strategy === "monolithic" ? values[`${at}elementType`] ?? "qsvms" : undefined;
+  const named = (a: Assignment): string => `"${decl.conditions.find((c) => c.id === a.conditionId)?.label ?? a.conditionId}" on "${a.smpPath}"`;
+  const on = (...ids: string[]): Assignment[] => assignments.filter((a) => ids.some((c) => a.conditionId === at + c));
+  const problems: string[] = [];
+  if (ONE_FLOW.has(id)) {
+    const volume = model.blocks.filter((b) => b.kind === "Elements" && b.count > 0 && b.vtkCellType !== undefined);
+    const quadratic = volume.some((b) => b.vtkCellType === C.QUADRATIC_TRIANGLE || b.vtkCellType === C.QUADRATIC_TETRA);
+    if (element === "p2p1" && (!quadratic || volume.some((b) => SHAPES[b.vtkCellType as number] !== undefined))) {
+      problems.push(`"${P2P1}" needs triangles or tetrahedra with a node in the middle of every edge, and this mesh has linear cells. Mesh the part with second-order cells, or choose another element.`);
+    } else if (quadratic && element !== "p2p1") {
+      problems.push(`This mesh has cells with a node in the middle of every edge, and Kratos solves a flow on them with the element "${P2P1}" only. Choose it, or mesh the part with linear cells.`);
+    }
+  }
+  if (element === "p2p1") {
+    for (const a of on("slip", "wallLaw")) problems.push(`${named(a)} cannot be used with "${P2P1}": Kratos crashes on it, because the nodes in the middle of the edges have no pressure. Choose another element, or remove it.`);
+  }
+  if (element === "qsvms" && values[`${at}timeIntegrated`] === true && values[`${at}computeReactions`] === true) {
+    problems.push('Kratos stops in the first step when Quasi-static VMS has to compute reactions while the element integrates in time. Turn off "Compute reactions" or "Element integrates in time".');
+  }
+  if (element === "axisymmetric") {
+    for (const a of on("wallLaw")) problems.push(`${named(a)} loses its friction with the axisymmetric element, because Kratos has no wall condition for it. Use a no-slip wall, or remove it.`);
+  }
+  const wrong = id === "rans"
+    ? "Kratos leaves it out of a turbulent flow, which then runs to wild speeds. Set"
+    : element === "axisymmetric"
+      ? "Kratos leaves it out of the flow with the axisymmetric element. Set"
+      : strategy === "fractional_step" ? "with the fractional step Kratos gives several times that pressure inside. Choose the monolithic strategy, or set" : undefined;
+  for (const a of wrong ? on("outlet").filter((a) => !atZero(a)) : []) problems.push(`${named(a)} asks for a pressure other than zero, and ${wrong} it to 0 and add the pressure to the results.`);
+  return problems;
 }
 
 /** The analysis that stops the solver from looking for its wall condition on four-node faces. */

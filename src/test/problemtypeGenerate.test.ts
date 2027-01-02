@@ -743,8 +743,9 @@ test("fluid conditions: wall law nests its model settings, custom constraints ar
   const velocity = constraints.find((p) => p.Parameters.variable_name === "VELOCITY" && Array.isArray(p.Parameters.constrained))!;
   assert.deepEqual(velocity.Parameters.constrained, [true, true, true]);
   const outlet = constraints.find((p) => p.Parameters.hydrostatic_outlet !== undefined)!;
-  assert.equal(outlet.Parameters.hydrostatic_outlet, true);
-  assert.equal(outlet.Parameters.h_top, 2);
+  // 5 Pa and the weight of the fluid below a surface 2 m above the highest node of the outlet.
+  assert.equal(outlet.Parameters.hydrostatic_outlet, false);
+  assert.equal(outlet.Parameters.value, "(5) + (19620) + (-9810)*y");
   assert.deepEqual(pp.solver_settings.no_skin_parts, ["FluidModelPart.Loaded"]);
   assert.ok(pp.solver_settings.skin_parts.includes("FluidModelPart.Support"));
   assert.equal(pp.processes.gravity[0].Parameters.variable_name, "BODY_FORCE");

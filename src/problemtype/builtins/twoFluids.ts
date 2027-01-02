@@ -208,7 +208,7 @@ export const twoFluids = defineProblemtype(decl, {
     return fluid.buildProcess(cond, a, ctx);
   },
   solverSettings: async (v, ctx) => {
-    const base = (await fluid.solverSettings({ ...v, strategy: "monolithic", elementType: "qsvms", timeScheme: "bdf2", oss: false, gravityValue: 0 }, ctx)) as JsonObject;
+    const base = (await fluid.solverSettings({ ...v, strategy: "monolithic", elementType: "qsvms", timeIntegrated: true, oss: false, gravityValue: 0 }, ctx)) as JsonObject;
     const mode = asStr(v.distanceMode, "from_mdpa");
     const reading: JsonObject = { import_mode: mode };
     if (mode !== "from_mdpa") reading.distance_file_name = asStr(v.distanceFile, "");

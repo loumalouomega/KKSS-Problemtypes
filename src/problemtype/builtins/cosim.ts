@@ -559,8 +559,9 @@ export const cosim = defineProblemtype(decl, {
       withMeshDisplacement(ctx.output?.nodalVariables ?? fluid.decl.output.nodalDefaults, ctx.values.aleMesh === true)
     );
     const fluidSettings = fluidDocument.solver_settings as JsonObject;
-    // The structure is loaded with the fluid's REACTION, which the fractional step writes only when asked.
-    if (fluidSettings.solver_type === "FractionalStep") fluidSettings.compute_reactions = true;
+    // The structure is loaded with the fluid's REACTION. Without this the fractional step writes none, and the
+    // Bossak scheme writes it after a weak coupling has read it, so that the load comes one step late.
+    fluidSettings.compute_reactions = true;
     // The interfaces are skins of the fluid solver, although they are not its processes.
     fluidSettings.skin_parts = [
       ...((fluidSettings.skin_parts as JsonValue[] | undefined) ?? []),

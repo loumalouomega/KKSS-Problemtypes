@@ -33,7 +33,7 @@ import { emitLoadConditions, LoadEmitRequest } from "./emitLoadConditions";
 import { discreteEmitRequests, emitDiscreteConditions, emitKinematicConstraints } from "./emitDiscreteConditions";
 import { CONTACT_LAYER_CONDITION, emitContactLayers, type ContactLayerRequest } from "./emitContactLayer";
 import { splitToSimplices } from "./simplexCaseMesh";
-import { flowCells, withPlainFaces } from "./flowCells";
+import { flowCells, flowNaming } from "./flowCells";
 import { tieHangingNodes } from "./hangingTies";
 import { splitMaterialInterfaces, type MaterialInterfaceRequest } from "./emitMaterialInterfaces";
 import { STRUCTURAL_ROTATION_FORMULATIONS } from "./builtins/structural";
@@ -601,7 +601,7 @@ export function planCaseMesh(
   const domainSize = resolveDomainSize(runtime, model, scratch, values.elementBase);
   const flow = flowCells(decl, values, state.assignments, model, domainSize);
   const naming = resolveMeshNaming(decl, values, domainSize);
-  const adapted = adaptMeshNames(model, flow.plainFaces ? withPlainFaces(naming) : naming, domainSize);
+  const adapted = adaptMeshNames(model, flowNaming(decl, values, flow, naming), domainSize);
   // Generic line adaptation selects the primary beam for every two-node block.
   // Axial braces must keep their truss DOFs in a mixed portal model.
   if (decl.id === "structural" && state.values.problem?.portal) {
