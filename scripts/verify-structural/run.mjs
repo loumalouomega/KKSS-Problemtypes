@@ -52,7 +52,7 @@
 // Usage:
 //   node scripts/verify-structural/run.mjs [--python /usr/bin/python3]
 //       [--install ~/src/Kratos/bin/Release] [--timeout 180]
-//       [--out /tmp/verify-structural] [--item 56,89,92,95,96,98,99,103,107,110,120,131,steel,quake,154,155,158,159,axisymmetric,pressure,sums,surface,shells,laws]
+//       [--out /tmp/verify-structural] [--item 56,89,92,95,96,98,99,103,107,110,120,131,steel,quake,154,155,158,159,axisymmetric,pressure,sums,hanging,surface,shells,laws]
 //       [--list]
 //
 // Environment: KRATOS_PYTHON and KRATOS_INSTALL override the flags.
@@ -92,6 +92,7 @@ const ITEMS = [
   { id: "pressure", describe: "a pressure keeps its direction in a linear analysis and pushes with its force per area, on a plane and a solid bar" },
   { id: "quake", describe: "earthquake response: one mass on a column, a uniform cantilever, a three-storey frame by hand, directions and spectra" },
   { id: "sums", describe: "loads of one kind on the same faces, points and bodies add up" },
+  { id: "hanging", describe: "hexahedra and quadrilaterals refined in one place: linear fields, free fall, vibration modes and bending against whole meshes" },
   { id: "surface", describe: "the stress written at the nodes: bent strips, two materials side by side, and NAFEMS LE1" },
   { id: "solver", describe: "iterative linear solvers: multigrid against a direct solver, and a run stopped when the equations are not solved" },
   { id: "zoom", describe: "a closer look at the edge of a hole: a region cut out, refined and driven by the displacements of the whole plate" },
@@ -528,6 +529,25 @@ async function verify95(run) {
     Number.isFinite(linkSlave[2]) && linkErr < 1e-4 && masterErr < 1e-4,
     { masterDisplacement: linkMaster, slaveDisplacement: linkSlave, referenceMaster: refMaster, relativeError: linkErr }
   );
+  // Two cantilevers end to end, the second one offset, joined by a rigid link: u = u_m + θ_m × d.
+  const E = 2e11, I = 1e-7, area = 1e-3, J = 2e-7, G = E / 2.6, offset = [0, 0.3, 0.3], n = 4;
+  const beamNodes = [0, 1].flatMap((b) => Array.from({ length: n + 1 }, (_, i) => [1 + i + b * (n + 1), b + i / n, b * offset[1], b * offset[2]]));
+  const beams = blockMesh(beamNodes, [0, 1].flatMap((b) => Array.from({ length: n }, (_, i) => [1 + i + b * (n + 1), 2 + i + b * (n + 1)])), "Element3D2N", { Base: ([id]) => id === 1, End: ([id]) => id === n + 1, Start: ([id]) => id === n + 2, Tip: ([id]) => id === 2 * n + 2 });
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], plus = (...v) => [0, 1, 2].map((k) => v.reduce((sum, w) => sum + w[k], 0));
+  const cantilever = (F, M) => ({
+    move: [F[0] / (E * area), F[1] / (3 * E * I) + M[2] / (2 * E * I), F[2] / (3 * E * I) - M[1] / (2 * E * I)],
+    turn: [M[0] / (G * J), M[1] / (E * I) - F[2] / (2 * E * I), M[2] / (E * I) + F[1] / (2 * E * I)],
+  });
+  for (const F of [[0, 0, -100], [0, 100, 0], [100, 0, 0]]) {
+    const s = baseStructuralState(), size = Math.hypot(...F);
+    Object.assign(s.values.problem, { solverType: "static", analysisType: "linear", elementBase: "CrLinearBeamElement", timeStep: 1, endTime: 1 });
+    s.assignments = [["parts", "Parts", {}], ["displacement", "Base", { value: [0, 0, 0], constrained: true }], ["rotation", "Base", { value: [0, 0, 0], constrained: true }], ["rigidLink", "Start", { masterPart: "End" }], ["pointLoad", "Tip", { modulus: size, direction: F.map((v) => v / size) }]].map(([conditionId, smpPath, values]) => ({ conditionId, smpPath, values }));
+    s.materials = [{ smpPath: "Parts", lawId: "beam_3d", values: { YOUNG_MODULUS: E, POISSON_RATIO: 0.3, DENSITY: 7850, CROSS_AREA: area, I22: I, I33: I, TORSIONAL_INERTIA: J } }];
+    const { model } = await lastVtkModel((await run(`95-beams-${F.join("-")}`, beams, s)).dir);
+    const first = cantilever(F, cross(plus([1, 0, 0], offset), F)), want = plus(first.move, cross(first.turn, plus(offset, [1, 0, 0])), cantilever(F, [0, 0, 0]).move);
+    const got = [0, 1, 2].map((k) => nodalValue(model, "DISPLACEMENT", 2 * n + 2, k));
+    add(`two beams joined by a rigid link move as by hand under ${F.join(", ")} N`, got.every((v, k) => Math.abs(v - want[k]) < 1e-5 * Math.hypot(...want)), { got, want });
+  }
   return checks;
 }
 
@@ -1187,6 +1207,13 @@ async function verify98(run) {
   return checks;
 }
 
+/** The frequencies of an eigenvalue run in Hz. */
+async function modeFrequencies({ dir }) {
+  const folder = path.join(dir, "EigenResults"), file = fs.readdirSync(folder).filter((f) => f.endsWith(".post.bin")).sort()[0];
+  const model = await out("parser/meshFileParser.js").parseMeshFile(path.join(folder, file));
+  return model.fields.map((f) => out("parser/modalMass.js").modeFrequencyHz(f.variable)).filter((f) => f !== undefined);
+}
+
 async function verify99(run) {
   const { checks, add } = passChecks();
   function ringMesh({ a = 1, b = 2, angleDeg = 360, nTheta = 8, nR = 4, withCuts = false }) {
@@ -1312,6 +1339,17 @@ async function verify99(run) {
       layers,
     }
   );
+  // Modes with the same shape in every sector are modes of the full ring too.
+  const modal = (isSector) => {
+    const st = stateFor(isSector);
+    Object.assign(st.values.problem, { solverType: "eigen_value", eigenCount: isSector ? 4 : 120, eigenMaxIteration: 2000 });
+    st.assignments = [...st.assignments.filter((q) => ["parts", "cyclicLink"].includes(q.conditionId)), { conditionId: "displacement", smpPath: "Inner", values: { value: [0, 0, 0], constrained: [true, true, false] } }];
+    return st;
+  };
+  const sector = await modeFrequencies(await run("99-modes-sector", ringMesh({ a, b, angleDeg: 45, nTheta: nThetaSector, nR, withCuts: true }).mesh, modal(true)));
+  const ring = await modeFrequencies(await run("99-modes-full", ringMesh({ a, b, angleDeg: 360, nTheta: 8 * nThetaSector, nR }).mesh, modal(false)));
+  const nearest = sector.map((f) => Math.min(...ring.map((g) => Math.abs(g / f - 1))));
+  add("the vibration modes of the sector are modes of the full ring", sector.length === 4 && nearest.every((e) => e < 1e-4), { sector, nearest, ringRange: [ring[0], ring.at(-1)] });
   return checks;
 }
 
@@ -2686,6 +2724,114 @@ async function verifySums(run) {
   return checks;
 }
 
+/**
+ * Hexahedra and quadrilaterals refined in one place, with the hanging nodes tied
+ * (parser/refineTied.ts). Each analysis the case offers for them is compared with
+ * a whole mesh, or with the exact answer.
+ */
+async function verifyHanging(run) {
+  const { checks, add } = passChecks();
+  const { refineModel } = out("parser/refineMesh.js");
+  const { parseMdpa } = out("parser/mdpaParser.js");
+  const { writeMdpa } = out("parser/writers/mdpaWriter.js");
+  const near = (value, expected, tolerance = 1e-3) => Math.abs(value / expected - 1) < tolerance;
+  const block = (n, size) => {
+    const flat = n.length === 2, [nx, ny, nz] = [...n, 0], at = (i, j, k) => 1 + i + (nx + 1) * (j + (ny + 1) * k), nodes = [], cells = [];
+    for (let k = 0; k <= nz; k++) for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) nodes.push([at(i, j, k), (size[0] * i) / nx, (size[1] * j) / ny, flat ? 0 : (size[2] * k) / nz]);
+    for (let k = 0; k < Math.max(1, nz); k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const low = [at(i, j, k), at(i + 1, j, k), at(i + 1, j + 1, k), at(i, j + 1, k)];
+      cells.push(flat ? low : [...low, ...low.map((id) => id + (nx + 1) * (ny + 1))]);
+    }
+    const planes = Object.fromEntries(["X", "Y", "Z"].slice(0, n.length).flatMap((a, k) => [[`${a}0`, (x) => x[k + 1] === 0], [`${a}1`, (x) => x[k + 1] === size[k]]]));
+    return parseMdpa(blockMesh(nodes, cells, flat ? "Element2D4N" : "Element3D8N", planes));
+  };
+  /** Splits the cells in each box in turn; `border` says whether that must leave hanging nodes. */
+  const refine = async (model, boxes, border = boxes.length > 0) => {
+    let hanging = 0;
+    for (const [lo, hi] of boxes) {
+      const at = new Map(Array.from(model.nodeIds, (id, i) => [id, 3 * i])), cells = model.blocks.find((b) => b.kind === "Elements"), ids = [];
+      for (let c = 0; c < cells.count; c++) {
+        const corners = Array.from(cells.connectivity.subarray(c * cells.stride, (c + 1) * cells.stride), (id) => at.get(id));
+        if (corners.every((o) => [0, 1, 2].every((k) => model.coords[o + k] > lo[k] - 1e-9 && model.coords[o + k] < hi[k] + 1e-9))) ids.push(cells.entityIds[c]);
+      }
+      ({ model, hangingNodes: hanging = 0 } = await refineModel(model, { select: { by: "ids", kind: "Elements", ids } }));
+    }
+    if (hanging > 0 !== border) throw new Error(`the mesh has ${hanging} hanging nodes`);
+    return { mesh: writeMdpa(model), hanging, cells: model.blocks.find((b) => b.kind === "Elements").count };
+  };
+  const hold = (part, constrained, value = [0, 0, 0]) => ({ conditionId: "displacement", smpPath: part, values: { value, constrained } });
+  const X = [true, false, false], Y = [false, true, false], Z = [false, false, true];
+  const solve = async (name, { mesh }, lawId, problem, assignments, material = {}) => {
+    const s = baseStructuralState();
+    Object.assign(s.values.problem, { solverType: "static", analysisType: "linear", elementBase: "SmallDisplacementElement", timeStep: 1, endTime: 1, ...problem });
+    s.assignments = [{ conditionId: "parts", smpPath: "Parts", values: {} }, ...assignments];
+    s.materials = [{ smpPath: "Parts", lawId, values: { YOUNG_MODULUS: 2e9, POISSON_RATIO: 0.3, DENSITY: 7850, ...material } }];
+    return run(`hanging-${name}`, mesh, s);
+  };
+  const rows = async (r, variable = "DISPLACEMENT") => {
+    const { model } = await lastVtkModel(r.dir), field = nodalField(model, variable), at = new Map(Array.from(field.ids, (id, i) => [id, i]));
+    return Array.from(model.nodeIds, (id, i) => ({ x: Array.from(model.coords.slice(3 * i, 3 * i + 3)), v: Array.from(field.values.slice(3 * at.get(id), 3 * at.get(id) + 3)) }));
+  };
+  const far = (list) => list.reduce((a, b) => (b.x[0] + b.x[1] + b.x[2] > a.x[0] + a.x[1] + a.x[2] ? b : a), list[0]).v;
+  /** Largest distance from the linear field through the far corner, per unit of pull. */
+  const bent = (list, pull) => { const u = far(list); return Math.max(...list.flatMap(({ x, v }) => v.map((w, k) => Math.abs(w - (u[k] * x[k]) / 4)))) / pull; };
+  const meshes = {};
+  for (const [dim, one] of [[3, [[[0, 0, 0], [1, 1, 1]], [[1, 1, 1], [3, 2, 2]], [[1, 1, 1], [2, 2, 2]]]], [2, [[[0, 0, 0], [1, 1, 0]], [[1, 1, 0], [3, 2, 0]], [[1, 1, 0], [2, 2, 0]]]]]) {
+    meshes[dim] = { whole: await refine(block(Array(dim).fill(4), Array(dim).fill(4)), []), part: await refine(block(Array(dim).fill(4), Array(dim).fill(4)), one) };
+  }
+  const solids = [
+    ...["SmallDisplacementElement", "SmallDisplacementBbarElement", "SmallDisplacementMixedVolumetricStrainElement", "SmallDisplacementMixedStrainElement", "TotalLagrangianElement"].map((e) => [e, 3, "linear_elastic_3d"]),
+    ...["linear_elastic_plane_strain", "linear_elastic_plane_stress"].map((law) => ["SmallDisplacementElement", 2, law]),
+    ["TotalLagrangianElement", 2, "linear_elastic_plane_strain"], ["AxisymSmallDisplacementElement", 2, "linear_elastic_axisym"],
+  ];
+  for (const [elementBase, dim, law] of solids) {
+    const large = /Lagr/.test(elementBase), pull = large ? 0.4 : 0.004, got = {};
+    // The line on the axis of an axisymmetric body cannot be held by Y0 alone, so pull along the axis for it.
+    for (const kind of ["whole", "part"]) {
+      const r = await solve(`${elementBase}-${law}-${kind}`, meshes[dim][kind], law, { elementBase, analysisType: large ? "non_linear" : "linear", maxIteration: 30 }, [hold("X0", X), hold("Y0", Y), ...(dim === 3 ? [hold("Z0", Z)] : []), ...(/Axisym/.test(elementBase) ? [hold("Y1", Y, [0, pull, 0])] : [hold("X1", X, [pull, 0, 0])])]);
+      const list = await rows(r);
+      got[kind] = { far: far(list), bent: bent(list, pull) };
+    }
+    const apart = Math.max(...got.part.far.map((v, k) => Math.abs(v - got.whole.far[k]))) / pull;
+    add(`${elementBase}, ${law}: a linear displacement is exact with ${meshes[dim].part.hanging} hanging nodes`, got.part.bent < Math.max(1e-6, 1.01 * got.whole.bent) && apart < 2e-6, { ...got, apart });
+  }
+
+  // A free block falls g t² / 2, whatever its mesh.
+  const t = 0.1, fall = async (kind, more = {}) => far(await rows(await solve(`fall-${kind}`, meshes[3][kind], "linear_elastic_3d", { solverType: "dynamic", timeStep: 0.01, endTime: t, ...more }, [{ conditionId: "selfWeight", smpPath: "Parts", values: {} }])));
+  const [whole, part] = [await fall("whole"), await fall("part")];
+  add("a free block falls the same way in implicit time integration", Math.max(...part.map((v, k) => Math.abs(v - whole[k]))) < 1e-5 * Math.hypot(...whole) && true, { whole, part, closedForm: (9.81 * t * t) / 2 });
+
+  const length = 10, clamp = [true, true, true], bar = () => block([20, 2, 2], [length, 1, 1]), upTo = (x) => [[0, 0, 0], [x, 1, 1]];
+  const bars = { coarse: await refine(bar(), []), third: await refine(bar(), [upTo(3)]), most: await refine(bar(), [upTo(7)]), fine: await refine(bar(), [upTo(length)], false), corner: await refine(bar(), [[[0, 0, 0], [1, 0.5, 0.5]]]) };
+  const modes = {};
+  for (const name of ["coarse", "third", "fine"]) modes[name] = await modeFrequencies(await solve(`modes-${name}`, bars[name], "linear_elastic_3d", { solverType: "eigen_value", eigenCount: 4 }, [hold("X0", clamp)]));
+  add("a cantilever refined at its clamp vibrates between the coarse and the fine mesh", modes.third.length === 4 && modes.third.every((f, i) => f < modes.coarse[i] * (1 + 1e-9) && f > modes.fine[i] * (1 - 1e-9)), modes);
+  const shifted = await modeFrequencies(await solve("modes-shift", bars.third, "linear_elastic_3d", { solverType: "eigen_value", eigenCount: 4, eigenSolver: "spectra_sym_g_eigs_shift", eigenShift: 1 }, [hold("X0", clamp)]));
+  add("the shifted eigenvalue solver finds the same frequencies", modes.third.every((f, i) => near(shifted[i], f, 1e-5)), { got: shifted, want: modes.third });
+
+  // Bending of a cantilever under its weight: refined where it matters, as good as refined everywhere.
+  const bend = {}, g = 9.81, weight = 7850 * g * length, at = (list, x) => list.find((q) => q.x.every((v, k) => Math.abs(v - x[k]) < 1e-9)).v;
+  for (const name of ["coarse", "third", "most", "fine", "corner"]) {
+    const r = await solve(`bend-${name}`, bars[name], "linear_elastic_3d", {}, [hold("X0", clamp), { conditionId: "selfWeight", smpPath: "Parts", values: { modulus: g, direction: [0, 0, -1] } }]);
+    const { model } = await lastVtkModel(r.dir), stress = nodalField(model, "RECOVERED_STRESS"), node = Array.from(model.nodeIds).find((_, i) => Math.hypot(model.coords[3 * i] - 1, model.coords[3 * i + 1] - 0.5, model.coords[3 * i + 2] - 1) < 1e-9);
+    const row = Array.from(stress.ids).indexOf(node), reactions = (await rows(r, "REACTION")).filter((q) => Math.abs(q.x[0]) < 1e-9);
+    bend[name] = { cells: bars[name].cells, tip: -at(await rows(r), [length, 0.5, 0.5])[2], stress: stress.values[row * stress.components], support: reactions.reduce((sum, q) => sum + q.v[2], 0) };
+  }
+  const bernoulli = { tip: (7850 * g * length ** 4) / (8 * 2e9 / 12), stress: (((7850 * g * 9 ** 2) / 2) * 0.5) / (1 / 12) };
+  const left = (name) => bend.fine.tip - bend[name].tip, whole3 = bend.fine.tip - bend.coarse.tip;
+  add("refining 7 of 10 m gives the deflection of the fine mesh with fewer cells", left("most") < 0.02 * whole3 && bend.most.cells < 0.8 * bend.fine.cells, { bend, bernoulli, left: left("most") / whole3 });
+  add("refining 3 of 10 m gives the stress near the clamp of the fine mesh with half the cells", near(bend.third.stress, bend.fine.stress, 5e-3) && bend.third.cells < 0.5 * bend.fine.cells, { third: bend.third, fine: bend.fine, coarse: bend.coarse, closedForm: bernoulli.stress });
+  add("the supports carry the weight, also with hanging nodes among them", ["third", "corner"].every((name) => near(bend[name].support, weight, 1e-6)), { third: bend.third.support, corner: bend.corner.support, weight });
+
+  // Left out on purpose: these give wrong results or were never compared.
+  for (const [what, problem, want] of [["explicit", { solverType: "dynamic", timeIntegration: "explicit" }, /explicit run/], ["buckling", { solverType: "buckling" }, /hanging node/], ["shells", { elementBase: "ShellThinElementCorotational" }, /hanging node/], ["updated Lagrangian", { elementBase: "UpdatedLagrangianElement" }, /hanging node/]]) {
+    let message = "";
+    try { await solve(`refused-${what}`, meshes[3].part, "linear_elastic_3d", problem, [hold("X0", clamp)]); } catch (e) { message = e.message; }
+    add(`${what} is refused with hanging nodes`, want.test(message) && /no case files were written/.test(message), { message: message.slice(0, 300) });
+  }
+  return checks;
+}
+
 /** A closer look at the edge of a hole: the region is cut out of the solved plate, refined and driven by its displacements. */
 async function verifyZoom(run) {
   const { checks, add } = passChecks();
@@ -2912,7 +3058,7 @@ async function main() {
     process.exitCode = 2;
     return;
   }
-  const runners = { "56": verify56, "89": verify89, "92": verify92, "95": verify95, "96": verify96, "98": verify98, "99": verify99, "103": verify103, "107": verify107, "110": verify110, "120": verify120, "131": verify131, steel: verifySteel, quake: verifyQuake, "154": verify154, "155": verify155, "158": verify158, "159": verify159, axisymmetric: verifyAxisymmetric, pressure: verifyPressure, sums: verifySums, surface: verifySurface, zoom: verifyZoom, solver: verifySolver, shells: verifyShells, laws: verifyLaws };
+  const runners = { "56": verify56, "89": verify89, "92": verify92, "95": verify95, "96": verify96, "98": verify98, "99": verify99, "103": verify103, "107": verify107, "110": verify110, "120": verify120, "131": verify131, steel: verifySteel, quake: verifyQuake, "154": verify154, "155": verify155, "158": verify158, "159": verify159, axisymmetric: verifyAxisymmetric, pressure: verifyPressure, sums: verifySums, surface: verifySurface, hanging: verifyHanging, zoom: verifyZoom, solver: verifySolver, shells: verifyShells, laws: verifyLaws };
   const run = makeRunner({ ...opts, python }, root);
   const ctx = {
     root,

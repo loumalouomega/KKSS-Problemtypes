@@ -1572,7 +1572,7 @@ STRUCTURE_CONDITIONS = [
               process_template={
 
               },
-              help="Each node of this part follows the master part's node (same order) through LinearMasterSlaveConstraint rows — displacement, plus rotation when the formulation carries ROTATION dofs (roadmap item 95). The master part must differ from this part.", category="constraints", icon="ptConstraint", no_process=True),
+              help="Each node of this part follows the master part's node (same order) as if both were joined by a stiff bar, for small rotations. Beams and shells turn with it too; solids have no rotation, so the nodes keep the same displacement (roadmap item 95). The master part must differ from this part.", category="constraints", icon="ptConstraint", no_process=True),
     condition("s_cyclicLink", "Cyclic symmetry", list="structure_constraints_process_list", target="nodes",
               fields=[field("masterPart", "Master part", "smp"),
                       field("axis", "Rotation axis", "enum", default="z", options=[{"value": "x", "label": "X"}, {"value": "y", "label": "Y"}, {"value": "z", "label": "Z"}]),

@@ -772,7 +772,7 @@ export const structural = defineProblemtype(
         noProcess: true,
         fields: [{ id: "masterPart", label: "Master part", type: "smp" }],
         processTemplate: {},
-        help: "Each node of this part follows the master part's node (same order) through LinearMasterSlaveConstraint rows — displacement, plus rotation when the formulation carries ROTATION dofs (roadmap item 95). The master part must differ from this part.",
+        help: "Each node of this part follows the master part's node (same order) as if both were joined by a stiff bar, for small rotations. Beams and shells turn with it too; solids have no rotation, so the nodes keep the same displacement (roadmap item 95). The master part must differ from this part.",
       },
       {
         id: "cyclicLink",
@@ -1220,7 +1220,10 @@ export const structural = defineProblemtype(
                 };
         settings.compute_modal_decomposition = asBool(v.eigenModalDecomposition, false);
         settings.normalize_eigenvectors_with_mass_matrix = asBool(v.eigenNormalizeEigenvectors, false);
-        settings.builder_and_solver_settings = { use_block_builder: false };
+        // The elimination builder takes tied nodes out of the system, but the
+        // strategy still copies modes of the full size: the frequencies are wrong
+        // and Kratos 10.4.3 often crashes afterwards. The block builder keeps them.
+        settings.builder_and_solver_settings = ctx.tiedNodes ? { type: "block" } : { use_block_builder: false };
         return settings;
       }
       if (harmonic) {

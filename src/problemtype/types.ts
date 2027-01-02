@@ -915,6 +915,8 @@ export interface GenContext {
   problemtypeId?: string;
   /** Ids of the conditions the problemtype lists as loads. */
   loadConditionIds?: string[];
+  /** Nodes of the mesh that follow others through linear constraints: rigid links, cyclic symmetry, hanging nodes. */
+  tiedNodes?: number;
   /** Mixed-variable LinearMasterSlaveConstraint rows to recreate at runtime (Kratos MDPA reader quirk). */
   constraintRepair?: import("./constraintsDriver").ConstraintRepairBlock[];
 }

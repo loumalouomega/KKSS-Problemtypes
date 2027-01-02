@@ -164,4 +164,5 @@ Todos los argumentos y valores de retorno de los hooks son datos JSON simples (d
 | `parts_model_parts` | nombres punteados de las asignaciones Parts |
 | `skin_model_parts` | nombres punteados de cada asignación no-Parts |
 | `sub_model_parts` | todas las rutas de SubModelPart en la malla |
+| `tied_nodes` | cuántos nodos de la malla siguen a otros por restricciones (ausente si ninguno) |
 | `collections` | id de colección → entradas `{name, type, parts, values, modelParts}` (solo cuando el tipo de problema declara colecciones) |

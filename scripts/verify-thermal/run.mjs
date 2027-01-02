@@ -42,7 +42,7 @@
 // Usage:
 //   node scripts/verify-thermal/run.mjs [--python /usr/bin/python3]
 //       [--install ~/src/Kratos/bin/Release] [--timeout 180]
-//       [--out /tmp/verify-thermal] [--item 57,58,68,108,109,128,135,160] [--list]
+//       [--out /tmp/verify-thermal] [--item 57,58,68,108,109,128,135,160,hanging] [--list]
 //
 // Environment: KRATOS_PYTHON and KRATOS_INSTALL override the flags.
 // Requires KratosMultiphysics with StructuralMechanicsApplication,
@@ -68,6 +68,7 @@ const ITEMS = [
   { id: "109", describe: "thermal contact layer carries series conduction and R=0 is the perfect-contact limit" },
   { id: "128", describe: "electrostatics: concentric spheres, layered capacitor, body and face charges, refusals and names" },
   { id: "135", describe: "resistive heating: insulated, end-cooled and side-cooled wires, temperature-dependent resistance, refusals" },
+  { id: "hanging", describe: "hexahedra and quadrilaterals refined in one place: linear temperatures, layers of two materials and the heat through a wall" },
   { id: "160", describe: "coupled thermal cases: layers of different conductivity and hexahedral meshes conduct correctly" },
 ];
 
@@ -1515,6 +1516,85 @@ async function verify160(run) {
   return checks;
 }
 
+/**
+ * Hexahedra and quadrilaterals refined in one place. Thermal runs cut them into
+ * simplices, so the ties must follow the cut (simplexCaseMesh.ts).
+ */
+async function verifyHanging(run) {
+  const { checks, add } = passChecks();
+  const { refineModel } = out("parser/refineMesh.js"), { parseMdpa } = out("parser/mdpaParser.js"), { writeMdpa } = out("parser/writers/mdpaWriter.js");
+  const { convectionDiffusion } = out("problemtype/builtins/convectionDiffusion.js"), { thermoMechanical } = out("problemtype/builtins/thermoMechanical.js");
+  const { defaultCaseState } = out("problemtype/api.js");
+  /** Splits the cells inside each box in turn. */
+  const refine = async (text, boxes) => {
+    let model = parseMdpa(text), hanging = 0;
+    for (const [lo, hi] of boxes) {
+      const at = new Map(Array.from(model.nodeIds, (id, i) => [id, 3 * i])), cells = model.blocks.find((b) => b.kind === "Elements"), ids = [];
+      for (let c = 0; c < cells.count; c++) {
+        const corners = Array.from(cells.connectivity.subarray(c * cells.stride, (c + 1) * cells.stride), (id) => at.get(id));
+        if (corners.every((o) => [0, 1, 2].every((k) => model.coords[o + k] > lo[k] - 1e-9 && model.coords[o + k] < hi[k] + 1e-9))) ids.push(cells.entityIds[c]);
+      }
+      ({ model, hangingNodes: hanging = 0 } = await refineModel(model, { select: { by: "ids", kind: "Elements", ids } }));
+    }
+    if (boxes.length > 0 && hanging === 0) throw new Error("the mesh has no hanging nodes");
+    return { text: writeMdpa(model), hanging };
+  };
+  /** A 4 x 4 (x 4) block with its whole boundary as one part. */
+  const block = (dim) => {
+    const n = 4, id = (i, j, k) => 1 + i + (n + 1) * (j + (n + 1) * k), nodes = [], cells = [], levels = dim === 3 ? n : 0;
+    for (let k = 0; k <= levels; k++) for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) nodes.push([i, j, k]);
+    for (let k = 0; k < Math.max(1, levels); k++) for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const low = [id(i, j, k), id(i + 1, j, k), id(i + 1, j + 1, k), id(i, j + 1, k)];
+      cells.push(dim === 3 ? [...low, ...low.map((v) => v + (n + 1) ** 2)] : low);
+    }
+    const on = (pick) => nodes.flatMap((x, i) => (pick(x) ? [i + 1] : []));
+    return ["Begin Properties 0", "End Properties", "Begin Nodes", ...nodes.map((x, i) => `${i + 1} ${x.join(" ")}`), "End Nodes", `Begin Elements ${dim === 3 ? "Element3D8N" : "Element2D4N"}`, ...cells.map((c, i) => `${i + 1} 0 ${c.join(" ")}`), "End Elements",
+      smp("Body", on(() => true), cells.map((_, i) => i + 1)), smp("Skin", on((x) => x.slice(0, dim).some((v) => v === 0 || v === n))), smp("X0", on((x) => x[0] === 0)), smp("XL", on((x) => x[0] === n))].join("\n");
+  };
+  const heat = (problem, rows, materials) => {
+    const state = defaultCaseState(convectionDiffusion.decl);
+    Object.assign(state.values.problem, { solverType: "stationary", timeStep: 1, endTime: 1, ...problem });
+    state.assignments = rows.map(([conditionId, smpPath, values = {}]) => ({ conditionId, smpPath, values }));
+    state.materials = materials.map(([smpPath, CONDUCTIVITY]) => ({ smpPath, lawId: "thermal", values: { DENSITY: 1, CONDUCTIVITY, SPECIFIC_HEAT: 1 } }));
+    return state;
+  };
+  const corner = (dim, a, b) => [Array(3).fill(a), dim === 3 ? Array(3).fill(b) : [b, b, 0]].map((v) => (dim === 3 ? v : [v[0], v[1], 0]));
+  for (const dim of [3, 2]) {
+    const exact = (x) => 300 + 10 * x[0] - 4 * x[1] + (dim === 3 ? 7 * x[2] : 0), want = `300+10*x-4*y${dim === 3 ? "+7*z" : ""}`;
+    for (const [where, boxes] of Object.entries({ "one corner": [corner(dim, 0, 1)], "two levels": [corner(dim, 1, 3), corner(dim, 1, 2)] })) {
+      const mesh = await refine(block(dim), boxes);
+      // Kratos steps with theta = 0.5, which rings for hundreds of steps when they are long for the smallest cell.
+      for (const [solverType, problem, limit] of [["stationary", {}, 1e-6], ["transient", { timeStep: 0.05, endTime: 10 }, 1e-3]]) {
+        const { dir } = await run(`hanging-${dim}d-${where}-${solverType}`, mesh.text, heat({ solverType, ...problem }, [["parts", "Body"], ["initialTemperature", "Body", { value: 300 }], ["temperature", "Skin", { value: want }]], [["Body", 1]]));
+        const model = (await readVtkFrames(dir)).at(-1).model, T = nodalField(model, "TEMPERATURE"), at = nodeCoords(model);
+        const error = Math.max(...Array.from(T.ids, (id, i) => Math.abs(T.values[i] - exact(at.get(id)))));
+        add(`${dim === 3 ? "hexahedra" : "quadrilaterals"}, ${where}, ${solverType}: a linear temperature is exact with ${mesh.hanging} hanging nodes`, error < limit, { error, cells: model.blocks.find((b) => b.kind === "Elements")?.count });
+      }
+    }
+  }
+  // Two materials: a node hanging between them is doubled, and both copies follow the same corners.
+  for (const [where, box] of Object.entries({ "on the conductor": [[0.5, 0, 0], [1, 0.25, 0.25]], "on the insulator": [[1, 0, 0], [1.5, 0.25, 0.25]], "on both sides": [[0.5, 0, 0], [1.5, 0.25, 0.25]] })) {
+    const mesh = await refine(layeredBar(["A", "B"], 2, 2), [box]);
+    const { dir } = await run(`hanging-layers-${where}`, mesh.text, heat({ computeReactions: true }, [["parts", "A"], ["parts", "B"], ["temperature", "X0", { value: 300 }], ["temperature", "XL", { value: 400 }]], [["A", 50], ["B", 1]]));
+    const error = await seriesError(dir, [50, 1]);
+    add(`two layers of 50 : 1 refined ${where} follow the exact profile`, error < 1e-4, { error, hanging: mesh.hanging });
+  }
+  // The heat through a wall, read at a face with hanging nodes on it.
+  const wall = await refine(layeredBar(["A"], 4, 4), [[[0, 0, 0], [0.25, 0.25, 0.25]]]);
+  const state = heat({ computeReactions: true }, [["parts", "A"], ["temperature", "X0", { value: 300 }], ["temperature", "XL", { value: 400 }]], [["A", 5]]);
+  state.output.nodalVariables = ["TEMPERATURE", "REACTION_FLUX"];
+  const walled = (await readVtkFrames((await run("hanging-wall", wall.text, state)).dir)).at(-1).model, flux = nodalField(walled, "REACTION_FLUX"), place = nodeCoords(walled);
+  const through = (x) => Array.from(flux.ids).reduce((sum, id, i) => sum + (Math.abs(place.get(id)[0] - x) < 1e-9 ? flux.values[i] : 0), 0), q = (5 * 100 * 0.25) / 1;
+  add("the heat through both faces of a wall is k·A·ΔT/L, also on the face with hanging nodes", Math.abs(Math.abs(through(0)) - q) < 1e-4 * q && Math.abs(Math.abs(through(1)) - q) < 1e-4 * q, { x0: through(0), xL: through(1), want: q });
+
+  let message = "";
+  const coupled = defaultCaseState(thermoMechanical.decl);
+  coupled.assignments = [["s_parts", "A"], ["t_parts", "A"]].map(([conditionId, smpPath]) => ({ conditionId, smpPath, values: {} }));
+  try { await run("hanging-refused", wall.text, coupled); } catch (e) { message = e.message; }
+  add("a coupled case is refused with hanging nodes", /hanging node/.test(message) && /no case files were written/.test(message), { message: message.slice(0, 300) });
+  return checks;
+}
+
 async function main() {
   const argv = process.argv.slice(2);
   let opts;
@@ -1564,7 +1644,7 @@ async function main() {
     process.exitCode = 2;
     return;
   }
-  const runners = { "57": verify57, "58": verify58, "68": verify68, "108": verify108, "109": verify109, "128": verify128, "135": verify135, "160": verify160 };
+  const runners = { "57": verify57, "58": verify58, "68": verify68, "108": verify108, "109": verify109, "128": verify128, "135": verify135, "160": verify160, hanging: verifyHanging };
   const run = makeRunner({ ...opts, python }, root);
   const results = [];
   for (const id of wanted) {

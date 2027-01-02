@@ -278,6 +278,18 @@ const CASES: ExampleCase[] = [
     values: { problem: { solverType: "eigen_value", elementBase: "SmallDisplacementMixedStrainElement" } },
   },
   {
+    label: "eigenvalues of a mesh with tied nodes",
+    file: "structural.py",
+    builtinId: "structural",
+    mdpa: MDPA + "Begin Constraints LinearMasterSlaveConstraint DISPLACEMENT_X DISPLACEMENT_X\n  1 0.0 [1.0] 4 3\nEnd Constraints\n",
+    assignments: [
+      { conditionId: "parts", smpPath: "Parts/Solid", values: {} },
+      { conditionId: "displacement", smpPath: "Support", values: {} },
+    ],
+    materials: [{ smpPath: "Parts/Solid", lawId: "linear_elastic_3d", values: {} }],
+    values: { problem: { solverType: "eigen_value" } },
+  },
+  {
     label: "buckling",
     file: "structural.py",
     builtinId: "structural",

@@ -61,6 +61,7 @@
   "src/test/gidinterfaceDemMpm.test.ts",
   "src/test/handoff.test.ts",
   "src/test/handoffSuggestions.test.ts",
+  "src/test/hangingTies.test.ts",
   "src/test/industrialPortal.test.ts",
   "src/test/interfaceCheck.test.ts",
   "src/test/jsLoader.test.ts",

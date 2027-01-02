@@ -162,4 +162,5 @@ All hook arguments and return values are plain JSON data (dicts, lists, numbers,
 | `parts_model_parts` | dotted names of the Parts assignments |
 | `skin_model_parts` | dotted names of every non-Parts assignment |
 | `sub_model_parts` | all SubModelPart paths in the mesh |
+| `tied_nodes` | how many nodes of the mesh follow others through constraints (absent when none do) |
 | `collections` | collection id → entries `{name, type, parts, values, modelParts}` (only when the problemtype declares collections) |

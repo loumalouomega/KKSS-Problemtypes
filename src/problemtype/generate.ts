@@ -60,6 +60,7 @@ import { adviseElementSize } from "./sizeAdvice";
 import { DEM_CLUSTER_CUSTOM, DEM_CLUSTER_LAW, demClusterBaseName } from "./builtins/demClusters";
 import { STRUCTURAL_SHELL_FORMULATIONS, STRUCTURAL_SOLID_FORMULATIONS } from "./builtins/structural";
 import { stepTableProblems } from "./stepTable";
+import { addTiedReactions, TIED_REACTIONS_MODULE, tiedReactionsPy, tieProblems } from "./tiedNodes";
 import { PEAK_RESPONSE, applyEarthquake, asModalCase, earthquakeFiles, earthquakeProblems, isEarthquake } from "./earthquake";
 import { collectionProblems, resolveCollections } from "./collections";
 import { applicationCheckPy, declaredPythonModules, requiredApplications } from "./applications";
@@ -194,6 +195,7 @@ export function buildGenContext(
   const partsModelParts = state.assignments.filter((a) => partIds.has(a.conditionId)).map(dotted);
   const skinModelParts = state.assignments.filter((a) => !partIds.has(a.conditionId)).map(dotted);
   const repair = constraintRepairBlocks(model.constraints);
+  const tied = new Set((model.constraints ?? []).flatMap((b) => b.rows.flatMap((r) => (r.kind === "linear" ? r.slaveIds : [])))).size;
   const ctx: GenContext = {
     mdpaStem,
     domainSize,
@@ -209,6 +211,7 @@ export function buildGenContext(
     problemtypeId: decl.id,
     loadConditionIds: decl.conditions.filter((c) => c.category === "loads").map((c) => c.id),
     ...(repair ? { constraintRepair: repair } : {}),
+    ...(tied > 0 ? { tiedNodes: tied } : {}),
   };
   if (decl.collections && decl.collections.length > 0) {
     ctx.collections = resolveCollections(decl, state, decl.modelPartName);
@@ -695,6 +698,7 @@ export async function generateCase(
     ...(collectionIssues.length === 0 ? await runtime.validate(ctx) : []),
     ...(buckling || preload ? stabilityProblems(ctx, state) : []),
     ...(earthquake ? earthquakeProblems(values, ctx.domainSize, state) : []),
+    ...(decl.id.replace(/_py$/, "") === "structural" ? tieProblems(ctx.tiedNodes, values, buckling ? "Buckling" : preload ? "Frequencies under load" : earthquake ? "Earthquake" : undefined) : []),
     ...restsOn.problems,
     ...hinges.problems,
     ...regions.problems,
@@ -786,6 +790,9 @@ export async function generateCase(
   }
   if (decl.id.replace(/_py$/, "") === "structural" && !state.parallel && addForceBalance(projectParameters, ctx.modelPartName)) {
     extraFiles.push({ name: `${FORCE_BALANCE_MODULE}.py`, content: forceBalancePy() });
+  }
+  if (ctx.tiedNodes && ["structural", "convectionDiffusion"].includes(decl.id.replace(/_py$/, "")) && state.parallel?.type !== "mpi" && addTiedReactions(projectParameters, ctx.modelPartName)) {
+    extraFiles.push({ name: `${TIED_REACTIONS_MODULE}.py`, content: tiedReactionsPy() });
   }
   if (!isMultistage && isolateFaceFlux(projectParameters, warnings)) extraFiles.push({ name: `${FACE_FLUX_MODULE}.py`, content: faceFluxProcessPy() });
   let materials: JsonObject;

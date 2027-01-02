@@ -12,11 +12,19 @@
  * node. Two neighbours therefore cut a shared face the same way, and so does a
  * boundary condition lying on it.
  *
+ * Hanging nodes count as the highest. A coarse face is then cut along the same
+ * diagonal as the four small faces on it, and the node in its middle is tied to
+ * the two ends of that diagonal instead of the four corners, so both sides of the
+ * border still have the same field.
+ *
  * Pure module: no vscode / DOM imports. The input model is never mutated.
  */
 
 import type { EntityBlock, EntityKind, FieldData, MdpaModel, SubModelPart } from "../parser/types";
 import { VtkCellType as C } from "../parser/geometryMap";
+import { writeHangingNodes, type HangingNode } from "../parser/hangingNodes";
+import { knownTies, keyOf } from "../parser/refineTied";
+import { hangingNodes } from "./hangingTies";
 
 const FACES: Partial<Record<number, number[][]>> = {
   [C.HEXAHEDRON]: [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]],
@@ -24,25 +32,64 @@ const FACES: Partial<Record<number, number[][]>> = {
   [C.PYRAMID]: [[0, 3, 2, 1], [0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]],
 };
 
-/** A polygon as triangles that all start at its lowest-numbered node, same orientation. */
-function fan(face: number[]): number[][] {
-  const at = face.indexOf(Math.min(...face));
-  const turned = [...face.slice(at), ...face.slice(0, at)];
+const SIDES = (type: number | undefined): number[][] => (type === C.QUAD ? [[0, 1, 2, 3]] : (type !== undefined && FACES[type]) || []);
+
+type Rank = (id: number) => number;
+const lowest = (ids: number[], rank: Rank): number => ids.reduce((a, b) => (rank(b) < rank(a) ? b : a), ids[0]);
+
+/** A polygon turned so that it starts at its lowest-ranked node. */
+function turn(face: number[], rank: Rank): number[] {
+  const at = face.indexOf(lowest(face, rank));
+  return [...face.slice(at), ...face.slice(0, at)];
+}
+
+/** A polygon as triangles that all start at its lowest-ranked node, same orientation. */
+function fan(face: number[], rank: Rank): number[][] {
+  const turned = turn(face, rank);
   return turned.slice(1, -1).map((id, k) => [turned[0], id, turned[k + 2]]);
 }
 
 /** The simplices of one cell, or undefined when its shape stays as it is. */
-function cut(type: number | undefined, row: number[]): number[][] | undefined {
-  if (type === C.QUAD) return fan(row);
+function cut(type: number | undefined, row: number[], rank: Rank): number[][] | undefined {
+  if (type === C.QUAD) return fan(row, rank);
   const faces = type === undefined ? undefined : FACES[type];
   if (!faces) return undefined;
-  const apex = Math.min(...row);
+  const apex = lowest(row, rank);
   // Faces are listed with outward normals, so the reversed base makes a positive tetrahedron.
   return faces
     .map((face) => face.map((k) => row[k]))
     .filter((face) => !face.includes(apex))
-    .flatMap(fan)
+    .flatMap((face) => fan(face, rank))
     .map(([a, b, c]) => [a, c, b, apex]);
+}
+
+/** Ties on a cut face, in the corners of the triangle the node lies on. */
+function tiesOnCutFaces(model: MdpaModel, nodes: HangingNode[], rank: Rank): HangingNode[] {
+  const wanted = new Map<string, number[] | undefined>(nodes.filter((n) => n.masters.length === 4).map((n) => [keyOf(n.masters), undefined]));
+  const among = new Set(nodes.flatMap((n) => (n.masters.length === 4 ? n.masters : [])));
+  if (wanted.size === 0) return nodes;
+  for (const block of model.blocks) {
+    const sides = SIDES(block.vtkCellType).filter((f) => f.length === 4);
+    for (let c = 0; sides.length > 0 && c < block.count; c++) {
+      for (const side of sides) {
+        const face = side.map((k) => block.connectivity[c * block.stride + k]);
+        if (!face.every((id) => among.has(id))) continue;
+        const key = keyOf(face);
+        if (wanted.has(key)) wanted.set(key, turn(face, rank));
+      }
+    }
+  }
+  return nodes.map((n) => {
+    const face = wanted.get(keyOf(n.masters));
+    if (!face) return n;
+    const weight = (id: number): number => n.weights[n.masters.indexOf(id)];
+    // Where the node lies on the face, from its bilinear weights; the cut runs from face[0] to face[2].
+    const u = weight(face[1]) + weight(face[2]);
+    const v = weight(face[2]) + weight(face[3]);
+    const side = u >= v ? { id: face[1], w: u - v } : { id: face[3], w: v - u };
+    const parts = [{ id: face[0], w: 1 - Math.max(u, v) }, side, { id: face[2], w: Math.min(u, v) }].filter((p) => p.w > 1e-9).sort((a, b) => a.id - b.id);
+    return { ...n, masters: parts.map((p) => p.id), weights: parts.map((p) => p.w) };
+  });
 }
 
 const KIND_OF: Record<Exclude<FieldData["kind"], "Nodal">, EntityKind> = { Elemental: "Elements", Conditional: "Conditions" };
@@ -52,6 +99,10 @@ export function splitToSimplices(model: MdpaModel): { model: MdpaModel; cells: n
   let nextId = 0;
   for (const block of model.blocks) for (const id of block.entityIds) nextId = Math.max(nextId, id);
   let cells = 0;
+  const hanging = hangingNodes(model);
+  const top = model.nodeIds.reduce((a, b) => Math.max(a, b), 0);
+  const slaves = new Set(hanging.map((n) => n.node));
+  const rank: Rank = slaves.size > 0 ? (id) => (slaves.has(id) ? id + top : id) : (id) => id;
   const blocks = model.blocks.map((block): EntityBlock => {
     if (block.vtkCellType !== C.QUAD && !FACES[block.vtkCellType as number]) return block;
     const rows: number[][] = [];
@@ -59,7 +110,7 @@ export function splitToSimplices(model: MdpaModel): { model: MdpaModel; cells: n
     const properties: number[] = [];
     for (let c = 0; c < block.count; c++) {
       const own: number[] = [];
-      for (const simplex of cut(block.vtkCellType, Array.from(block.connectivity.subarray(c * block.stride, (c + 1) * block.stride)))!) {
+      for (const simplex of cut(block.vtkCellType, Array.from(block.connectivity.subarray(c * block.stride, (c + 1) * block.stride)), rank)!) {
         const id = own.length === 0 ? block.entityIds[c] : ++nextId;
         own.push(id);
         ids.push(id);
@@ -103,5 +154,7 @@ export function splitToSimplices(model: MdpaModel): { model: MdpaModel; cells: n
       ...(field.fixed ? { fixed: Uint8Array.from(rows.map((r) => field.fixed![r.i])) } : {}),
     };
   });
-  return { model: { ...model, blocks, fields, subModelParts: model.subModelParts.map(part) }, cells };
+  const split = { ...model, blocks, fields, subModelParts: model.subModelParts.map(part) };
+  const tied = tiesOnCutFaces(model, hanging, rank);
+  return { model: tied === hanging ? split : writeHangingNodes(split, tied, knownTies(model).variables).model, cells };
 }
