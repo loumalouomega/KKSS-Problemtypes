@@ -16,7 +16,7 @@ import { beamDriver } from "../sections/driver";
  * document it always did.
  */
 
-import { SECTION_FIELDS, typedSectionField } from "../beamSection";
+import { SECTION_FIELDS, STEEL_GRADE_FIELD, typedSectionField } from "../beamSection";
 import { defineProblemtype, asNum, asStr, asBool, dottedModelPart, resolveProcessTemplate } from "../api";
 import { structuralMainKratosPy } from "../mainKratosTemplate";
 import { stepTableTimeStepping } from "../stepTable";
@@ -1069,9 +1069,9 @@ export const structural = defineProblemtype(
       { id: "thermal_plane_stress", name: "ThermalLinearPlaneStress", domainSize: 2, group: "Thermal",
         application: "ConstitutiveLawsApplication", when: forFormulations(...solidsWithout(...NOT_IN_2D), ...PLANE_STRESS_SHELLS), variables: [...ELASTIC, THICKNESS, ...THERMAL] },
       { id: "beam_2d", name: "BeamConstitutiveLaw", domainSize: 2, group: "Beam",
-        when: forFormulations(...ofKind("beam")), variables: [...ELASTIC, ...SECTION_FIELDS, shearArea("Y"), ...[CROSS_AREA, I33].map(typedSectionField)] },
+        when: forFormulations(...ofKind("beam")), variables: [...ELASTIC, ...SECTION_FIELDS, shearArea("Y"), ...[CROSS_AREA, I33].map(typedSectionField), STEEL_GRADE_FIELD] },
       { id: "beam_3d", name: "BeamConstitutiveLaw", domainSize: 3, group: "Beam",
-        when: forFormulations(...ofKind("beam")), variables: [...ELASTIC, ...SECTION_FIELDS, shearArea("Y"), shearArea("Z"), ...[CROSS_AREA, TORSIONAL_INERTIA, I22, I33].map(typedSectionField)] },
+        when: forFormulations(...ofKind("beam")), variables: [...ELASTIC, ...SECTION_FIELDS, shearArea("Y"), shearArea("Z"), ...[CROSS_AREA, TORSIONAL_INERTIA, I22, I33].map(typedSectionField), STEEL_GRADE_FIELD] },
       { id: "truss", name: "TrussConstitutiveLaw", group: "Truss & cable",
         when: forFormulations(...ofKind("truss")), variables: [DENSITY, YOUNG, ...SECTION_FIELDS, typedSectionField(CROSS_AREA), PRESTRESS] },
       { id: "shell", name: "ReissnerMindlinShellElasticConstitutiveLaw", domainSize: 3, group: "Shell",

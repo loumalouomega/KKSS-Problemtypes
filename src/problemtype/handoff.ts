@@ -55,11 +55,15 @@ export interface HandoffMaterial {
 export interface HandoffSection {
   /** SubModelPart name when listed in the top-level `sections` table. */
   part?: string;
-  shape?: "custom" | "rectangle" | "circle" | "pipe" | "ellipse" | "box";
+  shape?: "custom" | "rectangle" | "circle" | "pipe" | "ellipse" | "box" | "i" | "u";
   width?: number;
   height?: number;
   diameter?: number;
+  /** Wall thickness, or web thickness of an I, H or channel section. */
   wall?: number;
+  flange?: number;
+  /** Root radius. */
+  radius?: number;
   area?: number;
   i22?: number;
   i33?: number;
@@ -178,7 +182,7 @@ function parseHandoffMaterial(raw: unknown): HandoffMaterial | undefined {
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
-const SECTION_SHAPES = new Set(["custom", "rectangle", "circle", "pipe", "ellipse", "box"]);
+const SECTION_SHAPES = new Set(["custom", "rectangle", "circle", "pipe", "ellipse", "box", "i", "u"]);
 
 function parseHandoffSection(raw: unknown): HandoffSection | undefined {
   if (!isObject(raw)) return undefined;
@@ -197,6 +201,10 @@ function parseHandoffSection(raw: unknown): HandoffSection | undefined {
   if (diameter !== undefined) out.diameter = diameter;
   const wall = optPos(raw.wall ?? raw.thickness ?? raw.t);
   if (wall !== undefined) out.wall = wall;
+  const flange = optPos(raw.flange);
+  if (flange !== undefined) out.flange = flange;
+  const radius = optPos(raw.radius);
+  if (radius !== undefined) out.radius = radius;
   const area = optPos(raw.area ?? raw.CROSS_AREA);
   if (area !== undefined) out.area = area;
   const i22 = optPos(raw.i22 ?? raw.I22);
@@ -217,6 +225,8 @@ export function handoffSectionToFields(sec: HandoffSection): Record<string, stri
   if (sec.height !== undefined) out.sectionHeight = sec.height;
   if (sec.diameter !== undefined) out.sectionDiameter = sec.diameter;
   if (sec.wall !== undefined) out.sectionWall = sec.wall;
+  if (sec.flange !== undefined) out.sectionFlange = sec.flange;
+  if (sec.radius !== undefined) out.sectionRadius = sec.radius;
   if (!sec.shape || sec.shape === "custom") {
     if (sec.area !== undefined) out.CROSS_AREA = sec.area;
     if (sec.i22 !== undefined) out.I22 = sec.i22;

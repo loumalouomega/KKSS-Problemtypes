@@ -12,6 +12,7 @@ import { FACE_FLUX_MODULE, faceFluxProcessPy, isolateFaceFlux } from "./faceFlux
 import { PLANE_STRESS_SHELLS } from "./builtins/structural";
 import { beamLaw } from "./sections/assignment";
 import { writeSection } from "./beamSection";
+import { turnedBeams, turnedBeamsNote, turnedBeamsPy } from "./beamAxes";
 import { applyLoadSteps, cutsFailedSteps, singleStepForLaminate, wantsStepCuts } from "./loadSteps";
 import { LUMPED_MASS_MODULE, dynamicProblems, lumpRotationalMass, lumpedMassProcessPy } from "./dynamicRotations";
 import { ENERGY_MODULE, energyPy, wantsEnergy } from "./energyBalance";
@@ -66,6 +67,7 @@ import { interfacePairProblems, contactPairProblems } from "./interfaceCheck";
 import { resolveStateExpressions } from "./caseExpressions";
 import { caseEndTime, resolveStateTables } from "./caseTables";
 import { collectFieldSources, fieldSourceField, fieldSourceHold, HELD_FIELD_MODULE, isFieldSourcedAssignment } from "./fieldSource";
+import { addLoadSums, LOAD_SUMS_MODULE, loadSumsPy } from "./loadSums";
 import { addForceBalance, FORCE_BALANCE_MODULE, forceBalancePy } from "./forceBalance";
 import { heldFieldProcess, heldFieldPy, heldFieldValues } from "./heldField";
 import { addSurfaceStress, SURFACE_STRESS_MODULE, surfaceStressPy, surfaceStressRefusal, wantsSurfaceStress } from "./surfaceStress";
@@ -667,7 +669,8 @@ export async function generateCase(
   const restsOn = planRestsOn(model, ctx, state);
   const regions = planDesignRegions(model, ctx);
   const hinges = planMemberHinges(model, ctx, state);
-  warnings.push(...regions.notes, ...hinges.notes);
+  const turned = turnedBeams(model, values, ctx.domainSize);
+  warnings.push(...regions.notes, ...hinges.notes, ...(turned.length ? [turnedBeamsNote(turned)] : []));
   const processes = await buildProcesses(runtime, ctx, state, warnings, loadMeasures);
   if (hinges.ends.length > 0) processes.constraints_process_list.push(memberHingesProcess(hinges.ends, ctx.domainSize === 2 ? 2 : 3, ctx.modelPartName));
   // Collection problems come first and gate the hook: a validate hook may then
@@ -831,12 +834,16 @@ export async function generateCase(
   }
   const finalParameters = withAdditional.primary as JsonObject;
   if (ctx.values.portal) (finalParameters.solver_settings as JsonObject).move_mesh_flag = false;
+  let summed = addLoadSums(finalParameters, model);
   const finalExtraFiles = withAdditional.extraFiles.map((f) => {
     const document = f.name.startsWith("ProjectParameters") ? parseJsonOrNull(f.content) : null;
-    if (!lumpRotationalMass(document)) return f;
-    lumped = true;
+    const masses = lumpRotationalMass(document), sums = document !== null && addLoadSums(document, model);
+    if (!masses && !sums) return f;
+    lumped ||= masses;
+    summed ||= sums;
     return { ...f, content: JSON.stringify(document, null, 4) + "\n" };
   });
+  if (summed) finalExtraFiles.push({ name: `${LOAD_SUMS_MODULE}.py`, content: loadSumsPy() });
   if (lumped) finalExtraFiles.push({ name: `${LUMPED_MASS_MODULE}.py`, content: lumpedMassProcessPy() });
   const collectionValues = Object.values(state.collections ?? {}).flatMap((entries) => entries.map((e) => e.values));
   const applications = requiredApplications(
@@ -880,7 +887,7 @@ export async function generateCase(
     finalExtraFiles.push({ name: `${ENERGY_MODULE}.py`, content: energyPy() });
     restingDriver = withAnalysis(driverScript, ENERGY_MODULE, "EnergyAnalysis", "The same analysis; it records the energies of every step.");
   }
-  const mainScript = applicationCheckPy(applications) + mpiPrelude + portalDriver(restingDriver, ctx);
+  const mainScript = applicationCheckPy(applications) + mpiPrelude + (turned.length ? turnedBeamsPy(turned) : "") + portalDriver(restingDriver, ctx);
 
   // Physics-based size advice (roadmap item 33): computed from the same
   // inputs case_validate reports; published into the handoff manifest by

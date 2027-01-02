@@ -8,6 +8,8 @@ Changes to the case format must preserve existing v1 cases. Check both CAD Parts
 |---|---|---|---|---|
 | 122 | 2 | Supports in rotated or cylindrical axes | M | Delivered for Z axes and slopes, more cases open |
 
+**Delivered.** [I, H and channel sections with a steel grade](./guide/simulation.md#showing-conditions-on-the-model-and-previewing-a-value) for beams, so that Mesh can check each member of a finished run to EN 1993-1-1. Item `steel` of `verify-structural` solves the column of Access Steel SX002a and gets 84 % with N_b,Rd = 1194 kN (printed: 84 % and 1193 kN), and two factored runs add up to the run with the factored loads. The checks showed that two loads of one kind on a part replaced each other, which is corrected, and that the straight 3D Timoshenko beam of Kratos 10.4.3 is right only along global X, which a case now refuses.
+
 **Delivered (145).** [Particles on a structure](./guide/simulation.md#particles-on-a-structure): balls, rocks or grains that hit a shell or solid which bends. A steel ball on a steel plate rebounds with 0.421 m/s where a calculation without finite elements gives 0.424, and the peak force and deflection agree within 1.5 %. A particle that goes through the structure ends the run as failed. A particle aimed exactly at a mesh node gets too much force from Kratos, which the results point out.
 
 **Delivered (129).** [Beam sections from dimensions](./guide/simulation.md#beam-section-preview) now follow the member axes in the integrated 3D view. The CAD frame regression covers a rolled rectangular tube split into two elements. Custom inertia-only sections still need an outline for an exact preview.
