@@ -280,9 +280,9 @@ test("fluid: volume_model_part_name and skin_parts derive from the assignments",
     "FluidModelPart.Loaded",
     "FluidModelPart.Support",
   ]);
-  // inlet + noSlip both land in constraints; parts emits no process
-  assert.equal(pp.processes.constraints_process_list.length, 2);
-  assert.equal(pp.processes.constraints_process_list[0].Parameters.modulus, 2.0);
+  // inlet + noSlip both land in constraints, after the check of the linear solver; parts emits no process
+  assert.deepEqual(pp.processes.constraints_process_list.map((p: { python_module: string }) => p.python_module), ["kkss_force_balance", "apply_inlet_process", "apply_noslip_process"]);
+  assert.equal(pp.processes.constraints_process_list[1].Parameters.modulus, 2.0);
   assert.deepEqual(pp.processes.list_other_processes, []);
   const mats = JSON.parse(out.materials);
   assert.equal(mats.properties[0].Material.constitutive_law.name, "Newtonian3DLaw");
@@ -519,7 +519,7 @@ test('fluid axis selections become numeric Kratos direction vectors', async () =
     const state = defaultCaseState(fluid.decl);
     state.assignments = [{ conditionId: 'inlet', smpPath: 'Support', values: { direction } }];
     const out = await generateCase(fluid, parseMdpa(MDPA_3D), state, 'channel');
-    assert.deepEqual(JSON.parse(out.projectParameters).processes.constraints_process_list[0].Parameters.direction, expected);
+    assert.deepEqual(JSON.parse(out.projectParameters).processes.constraints_process_list[1].Parameters.direction, expected);
   }
 });
 

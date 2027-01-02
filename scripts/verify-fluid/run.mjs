@@ -30,7 +30,8 @@
 //
 // Three groups do compare with an exact answer: `hexahedra-*` (a channel: speed,
 // pressure gradient and wall force), `slip-*` (a bend with one wall without
-// friction) and `formulas` (the same value in Kratos as in the form).
+// friction) and `formulas` (the same value in Kratos as in the form). `balance`
+// cuts linear solvers off and expects the run to stop.
 
 import { createRequire } from "node:module";
 import * as fs from "node:fs";
@@ -574,6 +575,61 @@ function checkFormulas(python, root) {
   if (wrong.length > 0) throw new Error(wrong.map((r) => `${r.text} (sent as ${r.sent}) is ${r.value}, Kratos reads ${values[rows.indexOf(r)]}`).join("; "));
   return `${rows.length} formulas have the same value in Kratos as in the form`;
 }
+/** Runs the generated bend with a linear solver that solves it, and with one that stops early. */
+async function checkBalance(python, root) {
+  const { caseGenerate } = out("mcp/caseTools.js");
+  const amgcl = (max_iteration) => ({ solver_type: "amgcl", max_iteration, tolerance: 1e-6 });
+  const loose = { relVelTol: 1e-3, relPresTol: 1e-3 }, stokes = { strategy: "stokes" }, fractional = { strategy: "fractional_step" };
+  const krylov = (linearSolver, linearMaxIteration) => ({ linearSolver, linearMaxIteration, preconditioner: "diagonal" });
+  const left = /did not solve this step: at node \d+ a force of \S+ is left over/, lost = /no longer a number/;
+  const runs = [
+    ["as generated", loose],
+    ["with tolerances of 5 %", { relVelTol: 0.05, relPresTol: 0.05 }],
+    ["BiCGStab", { ...loose, ...krylov("bicgstab", 2000) }],
+    ["Dynamic VMS", { ...loose, elementType: "dvms" }],
+    ["FIC", { ...loose, elementType: "fic" }],
+    ["orthogonal subscales", { ...loose, oss: true }],
+    ["weakly compressible", { ...loose, elementType: "weakly_compressible", soundVelocity: 1000 }],
+    ["steady scheme", { ...loose, timeScheme: "steady" }],
+    ["Stokes", stokes],
+    ["fractional step", fractional],
+    ["gravity and an outlet under pressure", { ...loose, gravityValue: 9.81 }],
+    ["two nonlinear iterations at most", { ...loose, maxIterations: 2 }],
+    ["AMGCL cut off", loose, left, amgcl(1)],
+    ["FIC, AMGCL cut off", { ...loose, elementType: "fic" }, left, amgcl(1)],
+    ["Stokes, AMGCL cut off", stokes, left, amgcl(1)],
+    ["Stokes, BiCGStab cut off", { ...stokes, ...krylov("bicgstab", 10) }, left],
+    ["BiCGStab cut off until it overflows", { ...loose, ...krylov("bicgstab", 10), endTime: 50 }, left],
+  ];
+  const one = async ([name, problem, stops, solver]) => {
+    const dir = path.join(root, name.replace(/\W+/g, "-")), meshPath = path.join(dir, "case.mdpa");
+    fs.mkdirSync(dir);
+    fs.writeFileSync(meshPath, bendMeshText("outer"));
+    const state = bendState("outer");
+    Object.assign(state.values.problem, problem);
+    if (problem.gravityValue) state.assignments.find((a) => a.conditionId === "outlet").values.value = 50;
+    if (problem.elementType === "weakly_compressible") state.values.problem.timeScheme = "bdf2";
+    fs.writeFileSync(meshPath.replace(/\.mdpa$/, ".kratoscase.json"), serializeCase(state));
+    const made = await caseGenerate({ meshPath, problemtype: "fluid" });
+    const file = path.join(dir, "ProjectParameters.json");
+    if (!fs.existsSync(file)) return `${name}: Generate wrote no case (${JSON.stringify(made).slice(0, 300)})`;
+    if (solver) {
+      const parameters = JSON.parse(fs.readFileSync(file, "utf8"));
+      parameters.solver_settings.linear_solver_settings = solver;
+      fs.writeFileSync(file, JSON.stringify(parameters));
+    }
+    const reply = spawnSync(python, ["MainKratos.py"], { cwd: dir, encoding: "utf8", maxBuffer: 1 << 28 });
+    const said = `${reply.stdout}\n${reply.stderr}`, found = left.exec(said)?.[0] ?? lost.exec(said)?.[0];
+    if (stops ? reply.status !== 0 && stops.test(said) : reply.status === 0 && !found) return undefined;
+    return `${name}: ${stops ? "should stop" : "should end"}, but it ${reply.status === 0 ? "ended" : `stopped${found ? ` (${found})` : `: ${said.trim().split("\n").slice(-3).join(" ").slice(-300)}`}`}`;
+  };
+  const wrong = [];
+  for (const run of runs) wrong.push(await one(run));
+  const problems = wrong.filter(Boolean);
+  if (problems.length > 0) throw new Error(problems.join("; "));
+  return `${runs.filter((r) => !r[2]).length} solved runs end, and ${runs.filter((r) => r[2]).length} that were cut off stop with the node`;
+}
+
 /** Elements that integrate in time themselves give no usable force on a wall, so Generate refuses the request. */
 function withoutWallForces(state) {
   state.assignments = state.assignments.filter((a) => !["flowForces", "aerodynamicCoefficients", "yPlus"].includes(a.conditionId));
@@ -912,6 +968,13 @@ const FAMILIES = [
     describe: "formulas of x, y, z and t mean the same in Kratos as in the form",
     direct: checkFormulas,
   },
+  {
+    id: "balance",
+    apps: ["FluidDynamicsApplication"],
+    problemtype: "fluid",
+    describe: "a linear solver that stood still stops the run, and solved runs of every solver and element end",
+    direct: checkBalance,
+  },
   // Stop behavior (former roadmap item 21, delivered 2026-10-20), through case_run and case_stop.
   {
     id: "stop-fluid",
@@ -1040,7 +1103,7 @@ async function main() {
 async function runFamily(fam, { python, install, timeout, root }) {
   const dir = fs.mkdtempSync(path.join(root, `${fam.id}-`));
   if (fam.stop) return runStopFamily(fam, { python, install, dir });
-  if (fam.direct) return { family: fam.id, status: PASS, dir, detail: fam.direct(python, dir) };
+  if (fam.direct) return { family: fam.id, status: PASS, dir, detail: await fam.direct(python, dir) };
   let meshPath;
   let tunnelBuilt;
   let problemtype = fam.problemtype;

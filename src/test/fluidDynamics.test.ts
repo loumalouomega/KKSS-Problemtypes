@@ -234,7 +234,7 @@ const PAIRED = MDPA.replace("4 0.0 0.0 1.0\nEnd Nodes", "4 0.0 0.0 1.0\n5 0.0 0.
 
 test("a periodic pair writes the core process on the slave with the master and the translation", async () => {
   const { pp } = await generate({ considerPeriodic: true }, [{ conditionId: "periodic", smpPath: "Right", values: { master: "Left", translation: [0, 0, 1], magnitude: 3 } }], undefined, PAIRED);
-  const process = pp.processes.constraints_process_list[0] as JsonObject;
+  const process = pp.processes.constraints_process_list[1] as JsonObject;
   assert.equal(process.python_module, "apply_periodic_condition_process");
   assert.deepEqual(process.Parameters, {
     model_part_name: "FluidModelPart",

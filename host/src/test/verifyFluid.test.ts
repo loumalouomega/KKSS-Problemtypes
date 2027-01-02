@@ -35,6 +35,7 @@ const EXPECTED = [
   "slip-inner",
   "slip-outer",
   "formulas",
+  "balance",
   "stop-fluid",
   "stop-rans",
 ];
