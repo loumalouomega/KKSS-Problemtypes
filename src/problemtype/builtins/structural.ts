@@ -23,6 +23,7 @@ import { stepTableTimeStepping } from "../stepTable";
 import { isTableValue, parseTableText } from "../caseTables";
 import { Assignment, ConditionSpec, FieldSpec, GenContext, JsonObject, JsonValue, MeshNamingEntry, SectionSpec, VisibleRule } from "../types";
 import { siblingPathFor } from "../emitLoadConditions";
+import { withEarthquake } from "../earthquake";
 import { withStabilityAnalyses } from "../stability";
 import {
   INITIAL,
@@ -548,7 +549,7 @@ export const structural = defineProblemtype(
   {
     id: "structural",
     name: "Structural Mechanics",
-    description: "Static / dynamic / eigenvalue / buckling / harmonic solid, beam, truss, shell, membrane and mass/spring mechanics (StructuralMechanicsApplication)",
+    description: "Static / dynamic / eigenvalue / buckling / harmonic / earthquake solid, beam, truss, shell, membrane and mass/spring mechanics (StructuralMechanicsApplication)",
     icon: "ptStructural",
     family: "solid",
     analysisStage:
@@ -568,7 +569,7 @@ export const structural = defineProblemtype(
     modelPartName: "Structure",
     materialsFileName: "StructuralMaterials.json",
     domainSizes: [2, 3],
-    sections: [withStabilityAnalyses(STRUCTURAL_PROBLEM_SECTION)],
+    sections: [withEarthquake(withStabilityAnalyses(STRUCTURAL_PROBLEM_SECTION))],
     partsCondition: "parts",
     meshNaming: {
       elements: { field: "elementBase", names: STRUCTURAL_ELEMENT_NAMES },

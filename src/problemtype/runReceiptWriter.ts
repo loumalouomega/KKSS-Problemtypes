@@ -26,6 +26,7 @@ import { JOULE_RESULTS } from "./jouleHeating";
 import { ENERGY_RESULTS } from "./energyBalance";
 import { RESTS_ON_RESULTS } from "./restsOn";
 import { PARTICLE_CONTACT_RESULTS } from "./particleStructure";
+import { EARTHQUAKE_RESULTS } from "./earthquake";
 import { BUCKLING_RESULTS, PRELOAD_RESULTS } from "./stability";
 import { readAnalysisResults } from "./analysisResults";
 import { THREAD_RECEIPT } from "./threadControl";
@@ -181,6 +182,7 @@ export async function collectExecutionArtifacts(
   // Load factors, loaded frequencies, electrostatic results, currents, resting supports and energies, only while they belong to this case.
   const results = readAnalysisResults(path.dirname(receipt.meshPath));
   if (results?.buckling) add("stability", path.join(path.dirname(receipt.meshPath), BUCKLING_RESULTS));
+  if (results?.earthquake) add("earthquake", path.join(path.dirname(receipt.meshPath), EARTHQUAKE_RESULTS));
   if (results?.loadedFrequencies) add("stability", path.join(path.dirname(receipt.meshPath), PRELOAD_RESULTS));
   if (results?.electrostatics) add("electrostatics", path.join(path.dirname(receipt.meshPath), ELECTROSTATICS_RESULTS));
   if (results?.jouleHeating) add("jouleHeating", path.join(path.dirname(receipt.meshPath), JOULE_RESULTS));

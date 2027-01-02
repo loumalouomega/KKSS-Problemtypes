@@ -60,6 +60,7 @@ import { adviseElementSize } from "./sizeAdvice";
 import { DEM_CLUSTER_CUSTOM, DEM_CLUSTER_LAW, demClusterBaseName } from "./builtins/demClusters";
 import { STRUCTURAL_SHELL_FORMULATIONS, STRUCTURAL_SOLID_FORMULATIONS } from "./builtins/structural";
 import { stepTableProblems } from "./stepTable";
+import { PEAK_RESPONSE, applyEarthquake, asModalCase, earthquakeFiles, earthquakeProblems, isEarthquake } from "./earthquake";
 import { collectionProblems, resolveCollections } from "./collections";
 import { applicationCheckPy, declaredPythonModules, requiredApplications } from "./applications";
 import { isFieldVisible } from "./layout";
@@ -609,6 +610,13 @@ export async function generateCase(
   const tablesState = resolveStateTables(decl, resolvedState.state, mdpaStem, caseEndTime(decl, resolvedState.state.values));
   warnings.push(...tablesState.warnings);
   state = tablesState.state;
+  // An earthquake case is solved as an eigenvalue case, so the rules of one apply to it.
+  const earthquake = isEarthquake(decl.id, state.values.problem);
+  if (earthquake) {
+    const modal = asModalCase(state, new Set(decl.conditions.filter((c) => c.category === "loads").map((c) => c.id)));
+    state = modal.state;
+    warnings.push(...modal.notes);
+  }
   // Field-source markers are validated here (a marker on a value that is not
   // read at the nodes, or a malformed spec, refuses); the per-node sampling itself
   // runs in the caller, which owns fs and the case mesh file (fieldSourceResolve).
@@ -617,6 +625,7 @@ export async function generateCase(
   const constantFields = [...new Set(fieldUses.filter((u) => !u.initial && !u.held).map((u) => `${u.targetVariable} on ${u.smpPath}`))];
   const ctx = buildGenContext(runtime, model, state, mdpaStem, warnings);
   if (decl.id === "structural" && state.values.problem?.portal) ctx.values.portal = state.values.problem.portal;
+  if (earthquake) ctx.values[PEAK_RESPONSE] = true;
   const values = ctx.values;
   const vectorized = (decl.id === "fluid" || decl.id === "fluid_py") && values.strategy === "vectorized";
   if (vectorized) {
@@ -685,6 +694,7 @@ export async function generateCase(
     ...collectionIssues,
     ...(collectionIssues.length === 0 ? await runtime.validate(ctx) : []),
     ...(buckling || preload ? stabilityProblems(ctx, state) : []),
+    ...(earthquake ? earthquakeProblems(values, ctx.domainSize, state) : []),
     ...restsOn.problems,
     ...hinges.problems,
     ...regions.problems,
@@ -753,6 +763,8 @@ export async function generateCase(
     ? contactApplied.document
     : buckling
       ? applyBuckling(contactApplied.document, ctx)
+      : earthquake
+      ? applyEarthquake(contactApplied.document, values, ctx.domainSize, vtkOutputProcess(ctx, state, []))
       : applyLoadSteps(contactApplied.document, values, warnings, constantFields);
   // Multi-stage cases write a project file (the orchestrator's shape) instead
   // of a single solver document (roadmap item 57); the branch runs after the
@@ -816,6 +828,7 @@ export async function generateCase(
   // The per-stage analysis-stage wrapper of a multi-stage case (item 57).
   extraFiles.push(...multistageFiles);
   if (buckling || preload) extraFiles.push(...bucklingFiles());
+  if (earthquake) extraFiles.push(...earthquakeFiles());
   // Solver-live monitors (roadmap item 17): the config and the small Python
   // module the driver imports only when the config exists. Monitors created
   // after generation are picked up on the next Generate/Run.
